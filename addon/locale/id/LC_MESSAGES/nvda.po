@@ -474,9 +474,6 @@ msgstr "Panah Atas dan Bawah untuk memilih, Enter untuk menambahkan"
 msgid "Use &hints, such as which keys send or throw away a voice note"
 msgstr "Pakai pe&tunjuk, seperti tombol untuk mengirim atau membuang voice note"
 
-msgid "Voice message pla&yback speed (Ctrl+S in a chat):"
-msgstr "Ke&cepatan putar pesan suara (Ctrl+S di chat):"
-
 msgid "Voice note, {duration}, {channels}"
 msgstr "Voice note, {duration}, {channels}"
 
@@ -485,6 +482,11 @@ msgstr "{count} orang"
 
 msgid "{speed}x"
 msgstr "{speed}x"
+
+#. Translators: The button beside a voice message that changes how fast voice messages play, with the
+#. speed now, such as "Speed 1.5x (Ctrl+S)".
+msgid "Speed {speed}x (Ctrl+S)"
+msgstr "Kecepatan {speed}x (Ctrl+S)"
 
 msgid "&Details:"
 msgstr "&Rincian:"
@@ -2423,8 +2425,8 @@ msgid "Play or pause a voice message; open a photo, video or document"
 msgstr "Putar atau jeda pesan suara; buka foto, video, atau dokumen"
 
 #. Translators: In the keyboard shortcuts list.
-msgid "Voice message speed: 1x, 1.5x, 2x"
-msgstr "Kecepatan pesan suara: 1x, 1,5x, 2x"
+msgid "Voice message speed: 1x, 1.5x, 2x, 2.5x"
+msgstr "Kecepatan pesan suara: 1x, 1,5x, 2x, 2,5x"
 
 #. Translators: In the keyboard shortcuts list.
 msgid "Reply"

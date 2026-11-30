@@ -69,9 +69,11 @@ def _ensureConfigSection() -> None:
 	if CONFIG_SECTION not in config.conf.spec:
 		config.conf.spec[CONFIG_SECTION] = CONFIG_SPEC
 		return
+	# After NVDA+Ctrl+F3 the section is the old version's: a setting whose choices grew, such as the
+	# 2.5x speed, would refuse the new value, so changed settings are replaced too, not only missing ones.
 	sectionSpec = config.conf.spec[CONFIG_SECTION]
 	for key, spec in CONFIG_SPEC.items():
-		if key not in sectionSpec:
+		if sectionSpec.get(key) != spec:
 			sectionSpec[key] = spec
 
 
@@ -1306,14 +1308,6 @@ class WhatsAppSettingsPanel(SettingsPanel):
 		self.myLanguageChoice.SetSelection(
 			languages.index(mine) if mine in languages else languages.index("en")
 		)
-		speedLabels = ("1x", "1.5x", "2x")
-		self.speedChoice = helper.addLabeledControl(
-			# Translators: The label of a choice in this add-on's settings: how fast voice messages play.
-			_("Voice message pla&yback speed (Ctrl+S in a chat):"),
-			wx.Choice,
-			choices=list(speedLabels),
-		)
-		self.speedChoice.SetSelection(("1", "1.5", "2").index(settings["playbackSpeed"]))
 		self.stereoBox = helper.addItem(
 			wx.CheckBox(
 				self,
@@ -1465,7 +1459,6 @@ class WhatsAppSettingsPanel(SettingsPanel):
 		settings["sayNextVoiceMessage"] = self.sayNextVoiceBox.GetValue()
 		settings["translateMessagesTo"] = self.messagesLanguages[self.messagesLanguageChoice.GetSelection()]
 		settings["translateMyTextTo"] = self.myLanguages[self.myLanguageChoice.GetSelection()]
-		settings["playbackSpeed"] = ("1", "1.5", "2")[self.speedChoice.GetSelection()]
 		replace = self.replaceBox.GetValue()
 		settings["replaceNotifications"] = replace
 		showNumbers = self.numbersBox.GetValue()

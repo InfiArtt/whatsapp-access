@@ -182,8 +182,8 @@ dinyalakan di sana untuk mikrofon dua kanal, tetapi WhatsApp di iPhone tidak mem
 
 | Tombol | Fungsinya |
 |---|---|
-| Enter | Memutar pesan suara atau suara video (Enter lagi menjeda, lalu melanjutkan; Escape menghentikan); membuka foto atau dokumen; memilih di polling; detail acara. Pesan suara yang berurutan diputar beruntun, dan kursor ikut pindah. Di pesan suara, Tab menuju slider posisinya: panah kiri dan kanan mundur dan maju 5 detik, Page Up dan Page Down 30 detik. |
-| Ctrl+S | Pesan suara 1x, 1,5x, atau 2x, seperti di WhatsApp. |
+| Enter | Memutar pesan suara atau suara video (Enter lagi menjeda, lalu melanjutkan; Escape menghentikan); membuka foto atau dokumen; memilih di polling; detail acara. Pesan suara yang berurutan diputar beruntun, dan kursor ikut pindah. Di pesan suara, Tab menuju slider posisinya: panah kiri dan kanan mundur dan maju 5 detik, Page Up dan Page Down 30 detik. Tab lagi menuju tombol **Kecepatan**. Shift+Tab dari kotak pesan langsung ke daftar pesan. |
+| Ctrl+S | Pesan suara 1x, 1,5x, 2x, atau 2,5x, sama seperti tombol **Kecepatan** di sebelah slider. |
 | Alt+C | Menampilkan teks pesan saja, untuk dibaca per huruf, kata, atau baris. |
 | Ctrl+C | Menyalin teks pesan. |
 | Alt+Y | Memberi reaksi emoji. |
@@ -309,7 +309,7 @@ Menu NVDA, Preferences, Settings, **WhatsApp Access**:
   menggantikannya. Folder itu berisi daftar namanya;
 - mikrofon dan speaker, dan pengolahan suara di panggilan;
 - voice note: stereo, suara asli mikrofon, kualitas;
-- kecepatan putar, lima volume, suara add-on, dan petunjuk (tombol yang perlu ditekan berikutnya);
+- lima volume, suara add-on, dan petunjuk (tombol yang perlu ditekan berikutnya);
 - pemeriksaan versi baru.
 
 ## Pembaruan
