@@ -39,7 +39,7 @@ CONFIG_SPEC = {
 	"translateMessagesTo": 'string(default="")',
 	"translateMyTextTo": 'string(default="en")',
 	# How fast voice messages play: 1, 1.5 or 2 times, as in WhatsApp.
-	"playbackSpeed": 'option("1", "1.5", "2", default="1")',
+	"playbackSpeed": 'option("1", "1.5", "2", "2.5", default="1")',
 	# The sound of a new message in a personal chat and in a group, unless a chat has its own.
 	"personalSound": 'string(default="received")',
 	# Different from personal chats at first, so a group's message can be told apart by its sound.

@@ -179,8 +179,8 @@ play stereo voice notes.
 
 | Key | What it does |
 |---|---|
-| Enter | Play a voice message or a video's sound (Enter again pauses, and again goes on; Escape stops); open a photo or document; vote in a poll; an event's details. Voice messages right after each other play one after another, and the cursor follows. On a voice message, Tab reaches its position slider: Left and Right go back and on 5 seconds, Page Up and Page Down 30. |
-| Ctrl+S | Voice messages at 1x, 1.5x or 2x, as in WhatsApp. |
+| Enter | Play a voice message or a video's sound (Enter again pauses, and again goes on; Escape stops); open a photo or document; vote in a poll; an event's details. Voice messages right after each other play one after another, and the cursor follows. On a voice message, Tab reaches its position slider: Left and Right go back and on 5 seconds, Page Up and Page Down 30. Tab again reaches the **Speed** button. Shift+Tab from the message box goes straight to the messages. |
+| Ctrl+S | Voice messages at 1x, 1.5x, 2x or 2.5x, as the **Speed** button beside the slider does. |
 | Alt+C | Show the message's text alone, to read it by character, word or line. |
 | Ctrl+C | Copy the message's text. |
 | Alt+Y | React with an emoji. |
@@ -295,7 +295,7 @@ NVDA menu, Preferences, Settings, **WhatsApp Access**:
   The folder lists the names;
 - the microphone and the speaker, and the sound processing in calls;
 - voice notes: stereo, the microphone's own sound, quality;
-- playback speed, the five volumes, the add-on's sounds, and hints (which keys to press next);
+- the five volumes, the add-on's sounds, and hints (which keys to press next);
 - checking for new versions.
 
 ## Updates

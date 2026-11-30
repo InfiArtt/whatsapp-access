@@ -140,7 +140,7 @@ def sections() -> list[tuple[str, list[tuple[str, str]]]]:
 				# Translators: In the keyboard shortcuts list.
 				("Enter", _("Play or pause a voice message; open a photo, video or document")),
 				# Translators: In the keyboard shortcuts list.
-				("Ctrl+S", _("Voice message speed: 1x, 1.5x, 2x")),
+				("Ctrl+S", _("Voice message speed: 1x, 1.5x, 2x, 2.5x")),
 				# Translators: In the keyboard shortcuts list.
 				("Alt+R", _("Reply")),
 				# Translators: In the keyboard shortcuts list.

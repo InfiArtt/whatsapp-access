@@ -78,7 +78,7 @@ ACK_ANNOUNCE_SECONDS = 15 * 60
 ACK_GROUP_MS = 700
 
 
-PLAYBACK_SPEEDS = ("1", "1.5", "2")
+PLAYBACK_SPEEDS = ("1", "1.5", "2", "2.5")
 
 
 def ignoreError(error: Exception) -> None:
@@ -363,8 +363,12 @@ class ChatWindow(wx.Dialog):
 		self._selectedChatIds: set[str] = set()
 		self.conversationPanel = wx.Panel(self)
 		self._buildConversationPanel(self.conversationPanel)
+		# Shift still held from Shift+Tab when a list got the focus: Shift+arrows only move until it is released.
+		self._shiftHeldOnArrival = False
 		for listBox in (self.chatList, self.archivedList, self.messageList):
 			listBox.Bind(wx.EVT_LISTBOX, self._onListMoved)
+			listBox.Bind(wx.EVT_SET_FOCUS, self._onSelectableListFocus)
+			listBox.Bind(wx.EVT_KEY_UP, self._onSelectableListKeyUp)
 		# Made after the sections, so Tab from a section's last control reaches it.
 		self.sectionsPanel = wx.Panel(self)
 		sectionsSizer = wx.BoxSizer(wx.VERTICAL)
@@ -1025,9 +1029,16 @@ class ChatWindow(wx.Dialog):
 		self.positionSlider.SetLineSize(POSITION_STEP_SECONDS)
 		self.positionSlider.SetPageSize(POSITION_PAGE_SECONDS)
 		self.positionSlider.Bind(wx.EVT_SLIDER, lambda evt: self._seek())
-		sizer.Add(self.positionSlider, 0, wx.EXPAND | wx.BOTTOM, 6)
+		voiceControls = wx.BoxSizer(wx.HORIZONTAL)
+		voiceControls.Add(self.positionSlider, 1, wx.EXPAND | wx.RIGHT, 6)
+		# Beside the slider, as WhatsApp's speed button beside a voice message: 1x, 1.5x, 2x, 2.5x.
+		self.speedButton = wx.Button(panel, label=self._speedLabel())
+		self.speedButton.Bind(wx.EVT_BUTTON, lambda evt: self._nextSpeed())
+		voiceControls.Add(self.speedButton, 0)
+		sizer.Add(voiceControls, 0, wx.EXPAND | wx.BOTTOM, 6)
 		self.positionLabel.Hide()
 		self.positionSlider.Hide()
+		self.speedButton.Hide()
 		self.messageList.Bind(wx.EVT_LISTBOX, self._onMessageMoved)
 		# A wx.Timer owned by this window crashed NVDA when it fired after the window was destroyed, as on
 		# reloading plugins during playback; a CallLater that checks the window is still there cannot.
@@ -4530,12 +4541,21 @@ class ChatWindow(wx.Dialog):
 		if text:
 			ui.message(text)
 
+	@staticmethod
+	def _speedLabel() -> str:
+		speed = config.conf[CONFIG_SECTION]["playbackSpeed"]
+		# Translators: The button beside a voice message that changes how fast voice messages play, with the
+		# speed now, such as "Speed 1.5x (Ctrl+S)".
+		return _("Speed {speed}x (Ctrl+S)").format(speed=speed)
+
 	def _nextSpeed(self) -> None:
-		"""Ctrl+S: voice messages play at 1, 1.5 or 2 times, as in WhatsApp. Kept for next time."""
+		"""Ctrl+S or the Speed button: voice messages play at 1, 1.5, 2 or 2.5 times. Kept for next time."""
 		settings = config.conf[CONFIG_SECTION]
 		current = settings["playbackSpeed"]
-		speed = PLAYBACK_SPEEDS[(PLAYBACK_SPEEDS.index(current) + 1) % len(PLAYBACK_SPEEDS)]
+		index = PLAYBACK_SPEEDS.index(current) if current in PLAYBACK_SPEEDS else 0
+		speed = PLAYBACK_SPEEDS[(index + 1) % len(PLAYBACK_SPEEDS)]
 		settings["playbackSpeed"] = speed
+		self.speedButton.SetLabel(self._speedLabel())
 		# Translators: Reported when the user changes how fast voice messages play, such as "1.5x".
 		ui.message(_("{speed}x").format(speed=speed))
 		self._run(lambda: self.session.setPlaybackRate(float(speed)))
@@ -4667,6 +4687,7 @@ class ChatWindow(wx.Dialog):
 		if self.positionSlider.IsShown() != show:
 			self.positionLabel.Show(show)
 			self.positionSlider.Show(show)
+			self.speedButton.Show(show)
 			self.conversationPanel.Layout()
 
 	def positionText(self) -> str:
@@ -4799,13 +4820,23 @@ class ChatWindow(wx.Dialog):
 			else _("Not selected, {count} selected").format(count=count)
 		)
 
+	def _onSelectableListFocus(self, evt: wx.FocusEvent) -> None:
+		# Shift+Tab into a list leaves Shift down: the arrows pressed before letting go of it were selecting.
+		self._shiftHeldOnArrival = wx.GetKeyState(wx.WXK_SHIFT)
+		evt.Skip()
+
+	def _onSelectableListKeyUp(self, evt: wx.KeyEvent) -> None:
+		if evt.GetKeyCode() == wx.WXK_SHIFT:
+			self._shiftHeldOnArrival = False
+		evt.Skip()
+
 	def _handleSelectionKey(self, listBox: wx.ListBox, evt: wx.KeyEvent) -> bool:
 		key, modifiers = evt.GetKeyCode(), evt.GetModifiers()
 		index = listBox.GetSelection()
 		if key == wx.WXK_SPACE and modifiers == wx.MOD_NONE:
 			self._sayCount(listBox, self._setSelected(listBox, index))
 			return True
-		if key in (wx.WXK_DOWN, wx.WXK_UP) and modifiers == wx.MOD_SHIFT:
+		if key in (wx.WXK_DOWN, wx.WXK_UP) and modifiers == wx.MOD_SHIFT and not self._shiftHeldOnArrival:
 			# As in WhatsApp: the item left and the one reached are both selected.
 			self._setSelected(listBox, index, True)
 			target = index + (1 if key == wx.WXK_DOWN else -1)
@@ -5177,6 +5208,16 @@ class ChatWindow(wx.Dialog):
 			return
 		if modifiers == wx.MOD_CONTROL and ord("1") <= key <= ord("8"):
 			self.showTab(key - ord("1"))
+			return
+		if (
+			key == wx.WXK_TAB
+			and modifiers == wx.MOD_SHIFT
+			and focus in (self.composeBox, self.cannotSendBox)
+			and self.positionSlider.IsShown()
+		):
+			# The slider and speed button of a voice message come after the messages, for Tab from them;
+			# Shift+Tab from the message box goes back to the messages, not to them.
+			self.messageList.SetFocus()
 			return
 		if (
 			not inConversation
