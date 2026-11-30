@@ -11,11 +11,11 @@ import threading
 import time
 import urllib.parse
 import webbrowser
+from bisect import bisect_right
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-import addonHandler
 import api
 import config
 import ui
@@ -25,6 +25,7 @@ from logHandler import log
 from . import dataFolder, fileSafety, messageText, notifications, shortcuts, sounds, volumes
 from . import translate as translator
 from .configSpec import CONFIG_SECTION
+from .localization import gettext as _
 from .moreDialogs import (
 	CreateEventDialog,
 	CreatePollDialog,
@@ -35,8 +36,6 @@ from .moreDialogs import (
 )
 from .questions import askThreeWay, askYesNo
 from .whatsApp import WhatsAppError, WhatsAppSession
-
-addonHandler.initTranslation()
 
 MESSAGES_TO_LOAD = 50
 MAX_MESSAGES_TO_REACH_UNREAD = 400
@@ -549,8 +548,11 @@ class ChatWindow(wx.Dialog):
 			(_("Privacy: last seen, read receipts, groups and more"), self._editPrivacy),
 			# Translators: An item in the Settings section.
 			(_("Blocked contacts"), self._showBlocked),
-			# Translators: An item in the Settings section: the add-on's own settings in NVDA.
-			(_("Add-on settings: sounds, volumes, microphone, notifications"), self._openAddonSettings),
+			(
+				# Translators: An item in the Settings section: the add-on's own settings in NVDA.
+				_("Add-on settings: language, sounds, volumes, microphone, notifications"),
+				self._openAddonSettings,
+			),
 			# Translators: An item in the Settings section: checks whether WhatsApp still has everything the
 			# add-on uses, so a feature WhatsApp broke is known before it is needed, such as in a call.
 			(_("Check what works with WhatsApp now"), self._checkFeatures),
@@ -1182,12 +1184,13 @@ class ChatWindow(wx.Dialog):
 			self.chatList.SetFocus()
 
 	def _showChats(self) -> None:
-		query = self.searchBox.GetValue().strip().lower()
+		query = messageText.nameSearchKey(self.searchBox.GetValue().strip())
 		chatFilter = FILTERS[max(0, self.filterChoice.GetSelection())]
 		shown = [
 			c
 			for c in self._chats
-			if (not query or query in c.get("title", "").lower()) and _passesFilter(c, chatFilter)
+			if (not query or query in messageText.nameSearchKey(c.get("title", "")))
+			and _passesFilter(c, chatFilter)
 		]
 		# The chat list's own selection, also while another section such as Archived is open.
 		current = self.chatList.GetSelection()
@@ -1752,10 +1755,17 @@ class ChatWindow(wx.Dialog):
 		if not self.chat or self.chat["id"] != chatId:
 			return
 		if opening:
-			# Messages that arrived while the chat loaded are already in the list; they stay, after the
-			# loaded ones, rather than vanish until the chat is opened again.
+			# Retain events that arrived while the chat loaded, in chronological order.
 			loadedIds = {m.get("id") for m in messages}
-			messages = messages + [m for m in self._messages if m.get("id") not in loadedIds]
+			oldest = messageText.messageTime(messages[0]) if messages else 0
+			pending = [
+				m
+				for m in self._messages
+				if m.get("id") not in loadedIds
+				and (not messageText.isChatNotice(m) or messageText.messageTime(m) >= oldest)
+			]
+			if pending:
+				messages = sorted([*messages, *pending], key=messageText.messageTime)
 		if opening and wx.Window.FindFocus() is self.composeBox:
 			# The user started typing while the chat loaded: the messages come, the focus stays.
 			self._messages = messages
@@ -1790,11 +1800,12 @@ class ChatWindow(wx.Dialog):
 			self.messageList.SetSelection(len(messages) - 1)
 		self.messageList.SetFocus()
 
-	def _selectedMessage(self) -> dict | None:
+	def _selectedMessage(self, includeNotices: bool = False) -> dict | None:
 		index = self.messageList.GetSelection()
 		if index == wx.NOT_FOUND or index >= len(self._messages):
 			return None
-		return self._messages[index]
+		message = self._messages[index]
+		return message if includeNotices or message.get("type") != "group_departure" else None
 
 	def _onMessageListKey(self, evt: wx.KeyEvent) -> None:
 		key = evt.GetKeyCode()
@@ -1813,7 +1824,7 @@ class ChatWindow(wx.Dialog):
 		evt.Skip()
 
 	def _activateMessage(self) -> None:
-		message = self._selectedMessage()
+		message = self._selectedMessage(includeNotices=True)
 		if message is None:
 			return
 		if message.get("type") == "poll_creation":
@@ -2235,10 +2246,12 @@ class ChatWindow(wx.Dialog):
 
 	def _readText(self) -> None:
 		"""Alt+C: the message's text alone, in a box to read by character, word or line."""
-		message = self._selectedMessage()
+		message = self._selectedMessage(includeNotices=True)
 		if message is None:
 			return
 		text = message.get("text") or message.get("caption") or ""
+		if message.get("type") == "group_departure":
+			text = messageText.content(message)
 		if not text:
 			# Translators: Reported when the selected message has no text to read, such as a sticker.
 			ui.message(_("This message has no text"))
@@ -2255,9 +2268,11 @@ class ChatWindow(wx.Dialog):
 		if len(chosen) > 1:
 			self._copy(messageText.copiedText(chosen))
 			return
-		message = self._selectedMessage()
+		message = self._selectedMessage(includeNotices=True)
 		if message is not None:
 			text = message.get("text") or message.get("caption") or ""
+			if message.get("type") == "group_departure":
+				text = messageText.content(message)
 			if text:
 				self._copy(text)
 			else:
@@ -2370,6 +2385,8 @@ class ChatWindow(wx.Dialog):
 		self._loadingEarlier = False
 		if not self.chat or self.chat["id"] != chatId:
 			return
+		loadedIds = {message["id"] for message in self._messages}
+		earlier = [message for message in earlier if message["id"] not in loadedIds]
 		if not earlier:
 			# Translators: Reported at the top of a conversation when there are no older messages.
 			ui.message(_("No earlier messages"))
@@ -2666,7 +2683,7 @@ class ChatWindow(wx.Dialog):
 		if not match:
 			self._closeMentions()
 			return
-		typed = match.group(1).lower()
+		typed = messageText.nameSearchKey(match.group(1))
 		matches = [p for p in self._participants if _nameMatches(p, typed)][:MENTION_SUGGESTIONS]
 		hadMatches = bool(self._mentionMatches)
 		self._mentionMatches = matches
@@ -3321,7 +3338,11 @@ class ChatWindow(wx.Dialog):
 
 	def _editLastMessage(self) -> None:
 		"""Up arrow in the empty message box: edit the user's last message, as in WhatsApp."""
-		mine = [m for m in self._messages if m.get("fromMe") and m.get("type") not in ("revoked", "call_log")]
+		mine = [
+			m
+			for m in self._messages
+			if m.get("fromMe") and m.get("type") != "revoked" and not messageText.isChatNotice(m)
+		]
 		if not mine:
 			# Translators: Said when Up arrow in the empty message box finds no message of the user's.
 			ui.message(_("No message of yours to edit here"))
@@ -4465,9 +4486,21 @@ class ChatWindow(wx.Dialog):
 		messageId = message.get("id")
 		if messageId and any(m.get("id") == messageId for m in self._messages):
 			return True
-		self._messages.append(message)
-		self.messageList.Append(messageText.messageLine(message, self.chat.get("isGroup", False)))
-		if not message.get("fromMe"):
+		timestamp = messageText.messageTime(message)
+		index = bisect_right(self._messages, timestamp, key=messageText.messageTime)
+		if not index and self._messages and messageText.isChatNotice(message):
+			# A synced notice older than the loaded range can still be reached via Load earlier.
+			return True
+		line = messageText.messageLine(message, self.chat.get("isGroup", False))
+		if index == len(self._messages):
+			self.messageList.Append(line)
+		else:
+			selected = self.messageList.GetSelection()
+			self.messageList.InsertItems([line], index)
+			if selected >= index:
+				self.messageList.SetSelection(selected + 1)
+		self._messages.insert(index, message)
+		if not message.get("fromMe") and not messageText.isChatNotice(message):
 			self._markSeenSoon()
 		return True
 
@@ -4744,7 +4777,7 @@ class ChatWindow(wx.Dialog):
 
 	def _setSelected(self, listBox: wx.ListBox, index: int, selected: bool | None = None) -> bool:
 		chosen, items = self._selectionOf(listBox)
-		if not 0 <= index < len(items):
+		if not 0 <= index < len(items) or items[index].get("type") == "group_departure":
 			return False
 		itemId = items[index]["id"]
 		selected = itemId not in chosen if selected is None else selected
@@ -4784,7 +4817,7 @@ class ChatWindow(wx.Dialog):
 			return True
 		if key == ord("A") and modifiers == wx.MOD_CONTROL:
 			chosen, items = self._selectionOf(listBox)
-			chosen.update(item["id"] for item in items)
+			chosen.update(item["id"] for item in items if item.get("type") != "group_departure")
 			self._sayCount(listBox, True)
 			return True
 		return False
@@ -5170,6 +5203,9 @@ class ChatWindow(wx.Dialog):
 		if modifiers == wx.MOD_ALT and key == ord("U"):
 			self._nextUnread()
 			return
+		if modifiers == wx.MOD_ALT and key == ord("O") and self.tabs.GetSelection() == 0:
+			self._optionsMenu()
+			return
 		if modifiers == wx.MOD_CONTROL and key == ord("M") and self.calls and self.calls.inCall:
 			self.calls.toggleMute()
 			return
@@ -5280,8 +5316,8 @@ def _nameMatches(person: dict, typed: str) -> bool:
 		return True
 	# The name as a mention writes it, without the words saying someone is not a contact.
 	name = _mentionText(person)
-	words = f"{name} {person.get('pushname', '')}".lower().split()
-	return any(word.startswith(typed) for word in words) or name.lower().startswith(typed)
+	words = messageText.nameSearchKey(f"{name} {person.get('pushname', '')}").split()
+	return any(word.startswith(typed) for word in words) or messageText.nameSearchKey(name).startswith(typed)
 
 
 def _mentionText(person: dict) -> str:
@@ -5762,13 +5798,13 @@ class NewChatDialog(wx.Dialog):
 		self.searchBox.SetFocus()
 
 	def _fill(self) -> None:
-		query = self.searchBox.GetValue().strip().lower()
+		query = messageText.nameSearchKey(self.searchBox.GetValue().strip())
 		digits = "".join(ch for ch in query if ch.isdigit())
 		self.shown = [
 			c
 			for c in self.contacts
 			if not query
-			or query in c.get("title", "").lower()
+			or query in messageText.nameSearchKey(c.get("title", ""))
 			or (len(digits) >= 3 and digits in c["id"].split("@")[0])
 		][:300]
 		self.list.Set([c.get("title", "") for c in self.shown])
@@ -5825,8 +5861,10 @@ class ChatPickerDialog(wx.Dialog):
 		self.searchBox.SetFocus()
 
 	def _fill(self) -> None:
-		query = self.searchBox.GetValue().strip().lower()
-		self.shown = [c for c in self.chats if not query or query in c.get("title", "").lower()][:200]
+		query = messageText.nameSearchKey(self.searchBox.GetValue().strip())
+		self.shown = [
+			c for c in self.chats if not query or query in messageText.nameSearchKey(c.get("title", ""))
+		][:200]
 		self.list.Set([c.get("title", "") for c in self.shown])
 		for index, chat in enumerate(self.shown):
 			self.list.Check(index, chat["id"] in self.checked)

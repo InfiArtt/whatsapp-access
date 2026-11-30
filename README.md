@@ -25,6 +25,12 @@ record or choose, when you choose to send it. It never answers or sends anything
 
 New versions come the same way, by themselves: see [Updates](#updates).
 
+## Interface language
+
+From the NVDA menu, choose **Preferences > Settings > WhatsApp Access**. Choose **Language / Dil**
+at the top of the panel, save your settings, then restart NVDA. The add-on can follow the NVDA language
+or use English, Turkish or Indonesian. This setting applies to the add-on's interface and announcements.
+
 ## The first time
 
 Press **NVDA+Shift+W**. The add-on asks how to reach WhatsApp:

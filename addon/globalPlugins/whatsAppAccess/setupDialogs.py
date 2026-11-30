@@ -8,15 +8,13 @@ import threading
 import time
 from collections.abc import Callable
 
-import addonHandler
 import api
 import ui
 import wx
 from logHandler import log
 
+from .localization import gettext as _
 from .whatsApp import WhatsAppError
-
-addonHandler.initTranslation()
 
 # WhatsApp keeps a link code valid for a few minutes; the add-on waits that long for the phone.
 LINK_WAIT_SECONDS = 300

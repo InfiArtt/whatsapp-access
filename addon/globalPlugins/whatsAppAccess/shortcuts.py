@@ -2,20 +2,9 @@
 # Copyright (C) 2026 InfiArtt
 # This file is covered by the GNU General Public License.
 
-"""The keyboard shortcuts, as WhatsApp lists its own with Ctrl+/, named in WhatsApp's words.
+"""The keyboard shortcuts, as WhatsApp lists its own with Ctrl+/, named in WhatsApp's words."""
 
-It imports nothing from NVDA apart from _(), which addonHandler.initTranslation() installs.
-"""
-
-try:
-	import addonHandler
-except ImportError:
-	# Outside NVDA, as in the tests: _() is the test's own.
-	addonHandler = None
-if addonHandler is not None:
-	# Each module needs its own call: NVDA puts the add-on's _() in the calling module only. Without it,
-	# NVDA's own _() is used, which does not know the add-on's strings, and they stay in English.
-	addonHandler.initTranslation()
+from .localization import gettext as _
 
 
 def sections() -> list[tuple[str, list[tuple[str, str]]]]:

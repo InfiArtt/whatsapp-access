@@ -20,7 +20,11 @@ EXCLUDED_SUFFIXES = {".po", ".pyc"}
 # Development-only files that live next to the add-on code. Hidden files and folders (caches) are skipped too.
 EXCLUDED_NAMES = {"ruff.toml"}
 # The help page for each language, made from these files. NVDA opens doc/<language>/readme.html.
-HELP_SOURCES = {"en": ROOT / "README.md", "id": ROOT / "docs" / "README.id.md"}
+HELP_SOURCES = {
+    "en": ROOT / "README.md",
+    "id": ROOT / "docs" / "README.id.md",
+    "tr": ROOT / "docs" / "README.tr.md",
+}
 LICENSE_FILE = ROOT / "COPYING.txt"
 # Markdown links that are not web addresses or anchors, such as docs/using.md.
 _RELATIVE_LINK = re.compile(r"\]\((?!https?:|#|mailto:)([^)\s]+)\)")

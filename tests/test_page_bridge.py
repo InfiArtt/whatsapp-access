@@ -612,3 +612,92 @@ def test_pinned_messages_include_ones_not_loaded_yet():
     )
     # The older pin is read from storage instead of being left out; oldest first, as WhatsApp lists them.
     assert json.loads(result.stdout) == ["old", "new"]
+
+
+TIMELINE_HELPER = r"""
+const fs = require("fs");
+const admin = process.argv[2] === "true";
+const remote = { _serialized: "test@g.us", server: "g.us", toString: () => "test@g.us" };
+const record = (id, type, t, details = {}) => ({
+    id: { _serialized: id, remote, fromMe: false },
+    type, t, body: type === "chat" ? id : "", ...details,
+});
+const departure = record("left", "gp2", 25, {
+    subtype: "leave", isNotification: true, author: "1001@c.us", isNewMsg: true,
+});
+const kicked = record("kicked", "gp2", 26, {
+    subtype: "remove", isNotification: true, author: "admin@c.us", isNewMsg: true,
+});
+// A sync appends older call records in storage after the last chat message.
+const history = [record("older", "chat", 10), record("latest", "chat", 30), departure,
+    kicked, record("call", "call_log", 5)];
+const chat = {
+    id: remote, name: "Test group", archive: false, t: 30,
+    msgs: { get length() { return history.length; }, getModelsArray: () => history },
+    groupMetadata: { participants: { iAmAdmin: () => admin } },
+};
+const listeners = new Map();
+const collections = {
+    Chat: { get: () => chat, getModelsArray: () => [chat] },
+    Msg: { on: (name, callback) => listeners.set(name, callback) },
+    Contact: { get: () => ({ name: "Member", id: { user: "123" } }) },
+};
+const events = [];
+globalThis.window = {
+    require(name) {
+        if (name === "WAWebCollections") return collections;
+        if (name === "WAWebWidFactory") return {
+            createWid: (wid) => {
+                const [user, server] = wid.split("@");
+                return { user, server, toString: () => wid };
+            },
+        };
+        throw new Error("Unavailable module: " + name);
+    },
+    __waAccessEvent: (event) => events.push(JSON.parse(event)),
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const bridge = window.__waAccess;
+
+(async () => {
+    const newest = await bridge.messages("test@g.us", 2);
+    const earlier = await bridge.loadEarlier("test@g.us", newest[0].id);
+    bridge.install();
+    try {
+        listeners.get("add")(departure);
+        listeners.get("add")(kicked);
+        process.stdout.write(JSON.stringify({
+            newest: newest.map((m) => m.id),
+            earlier: earlier.map((m) => m.id),
+            preview: bridge.chats()[0].last.id,
+            original: history.map((m) => m.id._serialized),
+            notices: events.filter((e) => e.type === "message").map((e) => e.message),
+        }));
+    } finally {
+        bridge.unhook();
+    }
+})();
+"""
+
+
+@pytest.mark.parametrize("admin", [True, False])
+def test_synced_call_logs_and_admin_departures_in_the_conversation(admin):
+    result = subprocess.run(
+        [NODE, "-e", TIMELINE_HELPER, str(PACKAGE_DIR / "pageBridge.js"), json.dumps(admin)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=10,
+    )
+    data = json.loads(result.stdout)
+    assert data["newest"] == (["left", "latest"] if admin else ["older", "latest"])
+    assert data["earlier"] == (["call", "older"] if admin else ["call"])
+    assert data["preview"] == "latest"
+    assert data["original"] == ["older", "latest", "left", "kicked", "call"]
+    if admin:
+        assert len(data["notices"]) == 1
+        assert data["notices"][0]["type"] == "group_departure"
+        assert data["notices"][0]["sender"] == "Member"
+    else:
+        assert data["notices"] == []

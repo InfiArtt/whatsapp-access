@@ -8,7 +8,6 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-import addonHandler
 import api
 import ui
 import wx
@@ -18,7 +17,7 @@ from .questions import askYesNo
 if TYPE_CHECKING:
 	from .chatWindow import ChatWindow
 
-addonHandler.initTranslation()
+from .localization import gettext as _
 
 
 def _labeled(parent: wx.Window, sizer: wx.Sizer, label: str, make: Callable[[], wx.Window]) -> Any:

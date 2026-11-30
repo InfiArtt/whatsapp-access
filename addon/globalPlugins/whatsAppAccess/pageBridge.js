@@ -329,12 +329,23 @@
 
 	function messageInfo(m) {
 		const type = m.type;
+		if (isGroupDeparture(m)) {
+			const actor = m.author || (m.recipients || [])[0];
+			return {
+				id: msgId(m),
+				chatId: m.id.remote && m.id.remote._serialized,
+				fromMe: !!m.id.fromMe,
+				type: "group_departure",
+				t: messageTime(m),
+				sender: actor ? contactName(actor) : "",
+			};
+		}
 		const info = {
 			id: msgId(m),
 			chatId: m.id.remote && m.id.remote._serialized,
 			fromMe: !!m.id.fromMe,
 			type: type,
-			t: m.t || 0,
+			t: messageTime(m),
 			sender: senderName(m) || (m.id.fromMe ? null : remoteTitle(m)),
 			ack: typeof m.ack === "number" ? m.ack : null,
 			text: "",
@@ -426,9 +437,9 @@
 		const msgs = chat.msgs ? chat.msgs.getModelsArray() : [];
 		let last = null;
 		for (let i = msgs.length - 1; i >= 0; i--) {
-			if (!msgs[i].isNotification && !HIDDEN_TYPES.has(msgs[i].type)) {
-				last = messageInfo(msgs[i]);
-				break;
+			const candidate = msgs[i];
+			if ((!last || messageTime(candidate) > messageTime(last)) && isRegularMessage(candidate)) {
+				last = candidate;
 			}
 		}
 		const info = {
@@ -445,7 +456,7 @@
 			favorite: !!chat.isFavorite,
 			// Meta AI: no presence to watch, and its answers are said once written.
 			isAi: isAiChat(chat),
-			last: last,
+			last: last ? messageInfo(last) : null,
 			disappearing: 0,
 			ongoingCall: false,
 		};
@@ -499,8 +510,35 @@
 
 	const HIDDEN_TYPES = new Set(["e2e_notification", "notification_template", "gp2", "protocol", "ciphertext"]);
 
+	function messageTime(m) {
+		return Number(m.t) || 0;
+	}
+
+	function isGroupDeparture(m) {
+		return m.type === "gp2" && m.subtype === "leave";
+	}
+
+	function isRegularMessage(m) {
+		return !HIDDEN_TYPES.has(m.type) && !m.isNotification && !isAiPlaceholder(m);
+	}
+
+	function isVisibleMessage(m, chat) {
+		if (!isGroupDeparture(m)) {
+			return isRegularMessage(m);
+		}
+		// WhatsApp shows voluntary departures only to group admins. Display its actual notice.
+		try {
+			return isGroupChat(chat) && !!chat.groupMetadata.participants.iAmAdmin();
+		} catch (e) {
+			return false;
+		}
+	}
+
 	function visibleMessages(chat) {
-		return chat.msgs.getModelsArray().filter((m) => !HIDDEN_TYPES.has(m.type) && !m.isNotification && !isAiPlaceholder(m));
+		// History sync can append older call records after current messages in the model collection.
+		return chat.msgs.getModelsArray()
+			.filter((m) => isVisibleMessage(m, chat))
+			.sort((a, b) => messageTime(a) - messageTime(b));
 	}
 
 	// Meta AI ---------------------------------------------------------------------------------------------
@@ -4114,11 +4152,11 @@
 				emitRevoked(m);
 				return;
 			}
-			if (!m.isNewMsg || HIDDEN_TYPES.has(m.type) || m.isNotification) {
+			if (!m.isNewMsg) {
 				return;
 			}
-			const chat = m.id.remote && C.Chat.get(m.id.remote);
-			if (!chat || !isListedChat(chat) || isAiPlaceholder(m)) {
+			const chat = m.id && m.id.remote && C.Chat.get(m.id.remote);
+			if (!chat || !isListedChat(chat) || !isVisibleMessage(m, chat)) {
 				return;
 			}
 			if (isAiAnswer(m) && !isAiWriting(m)) {
