@@ -948,8 +948,14 @@ msgstr "Her zaman, sohbet sessize alınmış olsa bile"
 msgid "Archived (Ctrl+4)"
 msgstr "Arşivlenenler (Ctrl+4)"
 
-msgid "Arrows: next and previous. Ctrl+arrows: next and previous person. Voice and video statuses play by themselves; Enter stops or plays again, and describes a photo. Alt+Y: like. Alt+R: reply. Alt+D: download. Escape: close."
-msgstr "Ok tuşlarıyla önceki ve sonraki duruma, Ctrl ile birlikte önceki ve sonraki kişiye geçin. Sesli ve videolu durumlar kendiliğinden oynar. Enter oynatır, durdurur veya fotoğrafı betimler. Alt+Y beğenir, Alt+R yanıtlar, Alt+D indirir. Escape kapatır."
+msgid "Arrows: next and previous status."
+msgstr "Ok tuşlarıyla önceki ve sonraki duruma geçin."
+
+msgid "Ctrl+arrows: next and previous person."
+msgstr "Ctrl ve ok tuşlarıyla önceki ve sonraki kişiye geçin."
+
+msgid "Voice and video statuses play by themselves; Enter stops or plays again, and describes a photo. Alt+Y: like. Alt+R: reply. Alt+D: download. Escape: close."
+msgstr "Sesli ve videolu durumlar kendiliğinden oynar. Enter oynatır, durdurur veya fotoğrafı betimler. Alt+Y beğenir, Alt+R yanıtlar, Alt+D indirir. Escape kapatır."
 
 msgid "As in the general settings"
 msgstr "Genel ayarları kullan"
@@ -2846,3 +2852,57 @@ msgstr "{name} gruptan ayrıldı"
 
 msgid "A member left the group"
 msgstr "Bir üye gruptan ayrıldı"
+
+msgid "&Open private chat"
+msgstr "&Özel sohbet aç"
+
+msgid "&View profile"
+msgstr "&Profili görüntüle"
+
+msgid "&Name"
+msgstr "&Ad"
+
+msgid "&Phone number"
+msgstr "&Telefon numarası"
+
+msgid "&Username"
+msgstr "&Kullanıcı adı"
+
+msgid "Username: {username}"
+msgstr "Kullanıcı adı: {username}"
+
+msgid "&Member filter:"
+msgstr "Ü&ye filtresi:"
+
+msgid "All members"
+msgstr "Tüm üyeler"
+
+msgid "Administrators only"
+msgstr "Yalnızca yöneticiler"
+
+msgid "1 status update"
+msgstr "1 durum güncellemesi"
+
+msgid "{count} status updates"
+msgstr "{count} durum güncellemesi"
+
+msgid "unseen"
+msgstr "görülmedi"
+
+msgid "&View status"
+msgstr "&Durumu görüntüle"
+
+msgid "No active status updates"
+msgstr "Aktif durum güncellemesi yok"
+
+msgid "&Search participants:"
+msgstr "Katılımcı a&ra:"
+
+msgid "No About information is available."
+msgstr "Gösterilebilecek Hakkında bilgisi yok."
+
+msgid "Could not load About information."
+msgstr "Hakkında bilgisi alınamadı."
+
+msgid "Could not save your About."
+msgstr "Hakkında değişikliği kaydedilemedi."

@@ -666,9 +666,9 @@ class WhatsAppSession:
 		"""Send text, as a reply to quotedId if given. mentions are {id, name} of people written as "@name"."""
 		self._bridge("sendText", chatId, text, quotedId, mentions or [], timeout=60)
 
-	def participants(self, chatId: str) -> list[dict]:
+	def participants(self, chatId: str, includeAbout: bool = False) -> list[dict]:
 		"""The people in a group other than the user: id, name (as saved in contacts) and pushname."""
-		return self._bridge("participants", chatId)
+		return self._bridge("participants", chatId, includeAbout)
 
 	def messageActions(self, messageId: str) -> dict:
 		"""Which of WhatsApp's message menu items apply: star, starred, edit, deleteForEveryone, react, text."""
@@ -688,6 +688,14 @@ class WhatsAppSession:
 	def chatWithNumber(self, phone: str) -> dict:
 		"""The chat with a phone number, made if needed. Fails with notOnWhatsApp."""
 		return self._bridge("chatWithNumber", phone, timeout=60)
+
+	def chatWithGroupMember(self, groupId: str, memberId: str) -> dict:
+		"""Find or create the direct chat with the selected group member."""
+		return self._bridge("chatWithGroupMember", groupId, memberId, timeout=60)
+
+	def groupMemberInfo(self, groupId: str, memberId: str) -> dict:
+		"""Read a member's profile from the group without opening a direct chat."""
+		return self._bridge("groupMemberInfo", groupId, memberId)
 
 	def linkInfo(self, url: str) -> dict:
 		"""What a WhatsApp link leads to, without acting on it. kind is group (code, name, description,
@@ -911,9 +919,9 @@ class WhatsAppSession:
 	def profile(self) -> dict:
 		return self._bridge("profile", timeout=30)
 
-	def setProfile(self, field: str, value: str) -> None:
-		"""field is name or about."""
-		self._bridge("setProfile", field, value, timeout=60)
+	def setProfile(self, field: str, value: str) -> bool:
+		"""Save a name or About. False means this WhatsApp build cannot clear About."""
+		return self._bridge("setProfile", field, value, timeout=60)
 
 	def setProfilePhoto(self, path: str | None) -> None:
 		"""A picture file, cropped square as WhatsApp does; None removes the photo."""
@@ -1114,9 +1122,13 @@ class WhatsAppSession:
 		common; for a group, its description, who created it and when, and its people."""
 		return self._bridge("contactInfo", chatId, timeout=60)
 
-	def statuses(self) -> list[dict]:
+	def contactAbout(self, personId: str) -> str | None:
+		"""Visible About text, empty when not shared, or None when WhatsApp could not be queried."""
+		return self._bridge("contactAbout", personId, True, timeout=8)
+
+	def statuses(self, personId: str = "") -> list[dict]:
 		"""People who posted statuses, unseen first: id, name, unread, t, and items (messages, with viewed)."""
-		return self._bridge("statuses")
+		return self._bridge("statuses", personId)
 
 	def statusSeen(self, messageId: str) -> None:
 		self._bridge("statusSeen", messageId)

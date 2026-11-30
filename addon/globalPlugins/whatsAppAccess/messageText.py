@@ -20,6 +20,29 @@ def nameSearchKey(text: str) -> str:
 	return unicodedata.normalize("NFC", text).casefold().replace("i\u0307", "i").replace("ı", "i")
 
 
+def aboutLine(text: str) -> str:
+	# Translators: The About text in a WhatsApp contact's profile.
+	return _("About: {text}").format(text=text or "-")
+
+
+def memberAboutLine(text: str | None) -> str:
+	if text is None:
+		# Translators: Reported when the request for the group member's About fails.
+		return _("Could not load About information.")
+	text = " ".join(text.split())
+	if text:
+		return aboutLine(text)
+	# Translators: Reported when WhatsApp provides no About text for the group member.
+	return _("No About information is available.")
+
+
+def groupMemberLine(label: str, about: str) -> str:
+	"""Keep the member's name, role and About text in one list row."""
+	label = " ".join(label.split())
+	text = " ".join(about.split())
+	return f"{label}, {aboutLine(text)}" if text else label
+
+
 def messageTime(message: dict) -> int | float:
 	return message.get("t") or 0
 
@@ -396,8 +419,17 @@ def isUnread(chat: dict) -> bool:
 
 
 def chatLine(chat: dict, now: float | None = None) -> str:
-	"""One chat in the list: name, unread count, then the last message."""
+	"""One chat in the list: name, any unseen status notice, unread count, then the last message."""
 	parts = [chat.get("title", "")]
+	if (status := chat.get("status")) and not status.get("seen") and (count := status.get("count", 0)):
+		if count == 1:
+			# Translators: After a name in the chat list, when this person has one active WhatsApp status.
+			parts.append(_("1 status update"))
+		else:
+			# Translators: After a name in the chat list, how many active WhatsApp statuses this person posted.
+			parts.append(_("{count} status updates").format(count=count))
+		# Translators: In the chat list, at least one of this contact's active statuses is unseen.
+		parts.append(_("unseen"))
 	unread = chat.get("unread", 0)
 	if unread:
 		# Translators: How many messages in a chat the user has not read.

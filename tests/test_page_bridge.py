@@ -701,3 +701,491 @@ def test_synced_call_logs_and_admin_departures_in_the_conversation(admin):
         assert data["notices"][0]["sender"] == "Member"
     else:
         assert data["notices"] == []
+
+
+CHAT_STATUS_HELPER = r"""
+const fs = require("fs");
+const wid = (value) => {
+    const [user, server] = value.split("@");
+    return { user, server, _serialized: value, toString: () => value };
+};
+const now = 2e9;
+let time = now;
+Date.now = () => time * 1000;
+const oneDay = 86400;
+const item = (key, t, fields = {}) => ({
+    id: { _serialized: key, toString: () => key },
+    t, type: "chat", body: key, ...fields,
+});
+const author = (id, items, fields = {}) => ({
+    id: wid(id), msgs: { length: items.length, getModelsArray: () => items }, ...fields,
+});
+const people = [
+    author("101@lid", [
+        item("new", now - 10),
+        item("seen", now - oneDay + 5),
+        item("expired", now - oneDay),
+        item("revoked", now - 1, { type: "revoked" }),
+        item("notice", now - 1, { isNotification: true }),
+    ], { readKeys: { seen: true }, unreadCount: 1 }),
+    author("202@c.us", [item("seen-on-phone", now - 20)], { unreadCount: 0 }),
+    author("999@c.us", [item("own", now - 1)]),
+    author("303@c.us", [item("expired-only", now - oneDay - 1)]),
+];
+const chats = [
+    { id: wid("1010@c.us"), name: "Same display name" },
+    { id: wid("2020@lid"), name: "Archived person", archive: true },
+    { id: wid("888@c.us"), name: "Same display name" },
+    { id: wid("999@c.us"), name: "My own chat" },
+    { id: wid("303@c.us"), name: "Expired statuses" },
+];
+const listeners = new Map();
+const events = [];
+const C = {
+    Chat: { getModelsArray: () => chats, on() {} },
+    Contact: { get: () => null },
+    Msg: { on() {} },
+    Status: {
+        getModelsArray: () => people,
+        on: (name, callback) => listeners.set(name, callback),
+    },
+};
+globalThis.window = {
+    require(name) {
+        if (name === "WAWebCollections") return C;
+        if (name === "WAWebUserPrefsMeUser") return { getMaybeMePnUser: () => wid("999@c.us") };
+        if (name === "WAWebApiContact") return {
+            getPhoneNumber: (id) => id.user === "101" ? wid("1010@c.us") : null,
+            getCurrentLid: (id) => id.user === "202" ? wid("2020@lid") : null,
+        };
+        throw new Error("Unavailable module: " + name);
+    },
+    __waAccessEvent: (event) => events.push(JSON.parse(event).type),
+};
+const timers = new Map();
+globalThis.setTimeout = (callback, delay) => {
+    const id = Symbol();
+    timers.set(id, { callback, delay });
+    return id;
+};
+globalThis.clearTimeout = (id) => timers.delete(id);
+function runTimer(delay) {
+    const [id, timer] = [...timers].find(([, t]) => t.delay === delay);
+    timers.delete(id);
+    timer.callback();
+}
+
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const bridge = window.__waAccess;
+bridge.install();
+const chatSummaries = (options) => bridge.chats(options).map((c) => [c.id, c.status || null]);
+const main = chatSummaries();
+const archived = chatSummaries({ archived: true });
+const chosen = bridge.statuses("101@lid").map((person) => ({
+    id: person.id, unread: person.unread, items: person.items.map((m) => [m.id, m.viewed]),
+}));
+time += 5;
+runTimer(5000);
+runTimer(700);
+const afterExpiry = chatSummaries();
+listeners.get("change:unreadCount")();
+runTimer(700);
+const expired = bridge.statuses("303@c.us");
+bridge.unhook();
+process.stdout.write(JSON.stringify({ main, archived, chosen, afterExpiry, expired, events }));
+"""
+
+
+def test_chat_statuses_are_active_matched_by_identity_and_open_only_the_chosen_poster():
+    result = subprocess.run(
+        [NODE, "-e", CHAT_STATUS_HELPER, str(PACKAGE_DIR / "pageBridge.js")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=10,
+    )
+    report = json.loads(result.stdout)
+    assert dict(report["main"]) == {
+        "1010@c.us": {"id": "101@lid", "count": 2, "seen": False},
+        "888@c.us": None,
+        "999@c.us": None,
+        "303@c.us": None,
+    }
+    assert report["archived"] == [["2020@lid", {"id": "202@c.us", "count": 1, "seen": True}]]
+    assert report["chosen"] == [{"id": "101@lid", "unread": 1, "items": [["seen", True], ["new", False]]}]
+    assert dict(report["afterExpiry"])["1010@c.us"]["count"] == 1
+    assert report["expired"] == []
+    assert report["events"] == ["chatsChanged", "chatsChanged"]
+
+
+MEMBER_ABOUT_HELPER = r"""
+const fs = require("fs");
+const [mode, personId, cacheCase] = JSON.parse(process.argv[2]);
+const wid = (value) => {
+    const [user, server] = value.split("@");
+    return { user, server, toString: () => value };
+};
+const id = wid(personId);
+const calls = [];
+let now = 2000000000000;
+Date.now = () => now;
+const others = cacheCase ? Array.from({ length: 200 }, (_, index) => ({ id: wid(index + "@lid") })) : [];
+let aboutLoaded = mode !== "lazy";
+const group = {
+    id: wid("group@g.us"),
+    name: "Test group",
+    groupMetadata: { participants: { getModelsArray: () => [{ id, isAdmin: true }, ...others] } },
+};
+globalThis.window = {
+    require(name) {
+        if (name === "WAWebCollections") return {
+            Chat: { get: () => group },
+            Contact: { get: (id) => ({ id, name: "Member" }) },
+        };
+        if (name === "WAWebUserPrefsMeUser") return {};
+        if (name === "WAWebWidFactory") return { createWid: wid };
+        if (name === "JSResourceForInteraction") return (bundle) => ({
+            load: async () => {
+                if (mode === "lazy" && bundle === "WAWebProfileDrawer.react") {
+                    calls.push(["load-profile"]);
+                    aboutLoaded = true;
+                }
+            },
+        });
+        if (name === "WAWebContactTextStatusBridge" && aboutLoaded
+            && ["modern", "lazy", "denied", "failed", "empty-modern"].includes(mode)) {
+            const about = {
+                getTextStatus: async (wid) => {
+                    calls.push(["text-status", String(wid)]);
+                    if (mode === "denied") return { error: { statusCode: 401 } };
+                    if (mode === "failed") return { error: { statusCode: 500 } };
+                    if (mode === "empty-modern") return { text: null };
+                    if (cacheCase === "expires-early") return {
+                        text: "New About text", lastUpdateTime: now / 1000, ephemeralDurationSeconds: 2,
+                    };
+                    return { text: "  New About text  " };
+                },
+            };
+            return mode === "lazy" ? { default: about } : about;
+        }
+        if (name === "WAWebTextStatusCollection" && mode === "collection") return {
+            TextStatusCollection: {
+                find: async (wid) => {
+                    calls.push(["collection", String(wid)]);
+                    return { status: "Cached WhatsApp About" };
+                },
+            },
+        };
+        if (name === "WAWebContactStatusBridge" && !["legacy", "unavailable"].includes(mode)) return {
+            getStatus: async ({ token, wid }) => {
+                calls.push(["current", token, String(wid)]);
+                if (mode === "private") throw Object.assign(new Error("not-authorized"), { statusCode: 401 });
+                return mode === "empty" ? {} : { status: "  My About  " };
+            },
+        };
+        if (name === "WAWebStatusContactAction" && mode !== "unavailable") return {
+            getStatus: async (wid) => {
+                calls.push(["legacy", String(wid)]);
+                return { attributes: { status: "Older WhatsApp About" } };
+            },
+        };
+        throw new Error("Unavailable module: " + name);
+    },
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+
+(async () => {
+    const bridge = window.__waAccess;
+    const info = await bridge.contactInfo("group@g.us");
+    const callsBeforeSelection = calls.length;
+    const about = await bridge.contactAbout(info.participants[0].id, !!cacheCase);
+    const report = { members: info.participants, callsBeforeSelection, about, calls };
+    if (cacheCase) {
+        report.reopened = (await bridge.contactInfo("group@g.us")).participants.filter((member) => member.about);
+        report.manage = bridge.participants("group@g.us", true).filter((member) => member.about);
+        report.mentions = bridge.participants("group@g.us").some((member) => member.about);
+        report.reused = await bridge.contactAbout(personId, true);
+        now += cacheCase === "expires-early" ? 2000 : 30000;
+        report.expired = (await bridge.contactInfo("group@g.us")).participants.some((member) => member.about);
+    }
+    process.stdout.write(JSON.stringify(report));
+})();
+"""
+
+
+@pytest.mark.parametrize(
+    ("mode", "person_id", "about", "expected_calls"),
+    [
+        ("modern", "1234@lid", "New About text", [["text-status", "1234@lid"]]),
+        ("modern", "15555551234@c.us", "New About text", [["text-status", "15555551234@c.us"]]),
+        ("lazy", "1234@lid", "New About text", [["load-profile"], ["text-status", "1234@lid"]]),
+        ("denied", "1234@lid", "", [["text-status", "1234@lid"]]),
+        ("failed", "1234@lid", None, [["text-status", "1234@lid"]]),
+        ("empty-modern", "1234@lid", "", [["text-status", "1234@lid"]]),
+        ("collection", "1234@lid", "Cached WhatsApp About", [["collection", "1234@lid"]]),
+        ("current", "1234@lid", "My About", [["current", "", "1234@lid"]]),
+        ("legacy", "1234@lid", "Older WhatsApp About", [["legacy", "1234@lid"]]),
+        ("private", "1234@lid", "", [["current", "", "1234@lid"]]),
+        ("empty", "1234@lid", "", [["current", "", "1234@lid"]]),
+        ("unavailable", "1234@lid", None, []),
+    ],
+)
+def test_member_about_is_loaded_by_id_only_after_a_member_is_selected(mode, person_id, about, expected_calls):
+    result = subprocess.run(
+        [NODE, "-e", MEMBER_ABOUT_HELPER, str(PACKAGE_DIR / "pageBridge.js"), json.dumps([mode, person_id])],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=10,
+    )
+    assert json.loads(result.stdout) == {
+        "members": [
+            {
+                "id": person_id,
+                "name": "Member",
+                "admin": True,
+                "isMe": False,
+                **({"phone": "+15555551234"} if person_id == "15555551234@c.us" else {}),
+            }
+        ],
+        "callsBeforeSelection": 0,
+        "about": about,
+        "calls": expected_calls,
+    }
+
+
+GROUP_MEMBER_CHAT_HELPER = r"""
+const fs = require("fs");
+const [memberId, mode, username] = JSON.parse(process.argv[2]);
+const wid = (value) => {
+    const [user, server] = value.split("@");
+    return { user, server, toString: () => value };
+};
+const member = { id: wid(memberId) };
+const other = { id: wid("999@lid") };
+const contact = { id: member.id, name: "Member", pushname: "Display name", username };
+const group = {
+    id: wid("group@g.us"),
+    groupMetadata: {
+        participants: { getModelsArray: () => mode === "left" ? [other] : [other, member] },
+    },
+};
+const finds = [];
+globalThis.window = {
+    require(name) {
+        if (name === "WAWebCollections") return {
+            Chat: { get: () => group },
+            Contact: { get: (id) => String(id) === memberId ? contact : null },
+        };
+        if (name === "WAWebUserPrefsMeUser") return { getMaybeMeLidUser: () => mode === "self" ? member.id : null };
+        if (name === "WAWebContactTextStatusBridge") return {
+            getTextStatus: async (id) => {
+                if (id !== member.id) throw new Error("Must read the selected member's About");
+                return { text: "Visible About" };
+            },
+        };
+        if (name === "WAWebFindCommonGroupsContactAction") return {
+            findCommonGroups: async (c) => c === contact ? [{ id: group.id }] : [],
+        };
+        if (name === "WAWebFindChatAction") return {
+            findOrCreateLatestChat: async (id) => {
+                if (id !== member.id) throw new Error("Must use the chosen participant's original identity");
+                finds.push(String(id));
+                const chat = { id: mode === "wrong-chat-type" ? group.id : id, name: "Member" };
+                return mode === "direct-result" ? chat : { chat };
+            },
+        };
+        throw new Error("Unexpected module: " + name);
+    },
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+(async () => {
+    let result;
+    try {
+        const bridge = window.__waAccess;
+        const groupId = String(group.id);
+        if (mode === "profile") {
+            const profile = await bridge.groupMemberInfo(groupId, memberId);
+            const group = await bridge.contactInfo(groupId);
+            const participant = group.participants.find((p) => p.id === memberId);
+            const managed = bridge.participants(groupId, true).find((p) => p.id === memberId);
+            result = { profile, participant, managed };
+        } else {
+            const chat = await bridge.chatWithGroupMember(groupId, memberId);
+            result = chat.id;
+        }
+    } catch (e) {
+        result = e.message;
+    }
+    process.stdout.write(JSON.stringify({ result, finds }));
+})();
+"""
+
+
+@pytest.mark.parametrize(
+    ("member_id", "mode", "opens", "looks_up"),
+    [
+        ("1234@lid", "wrapped-result", True, True),
+        ("15555551234@c.us", "direct-result", True, True),
+        ("1234@lid", "left", False, False),
+        ("1234@lid", "self", False, False),
+        ("1234@g.us", "invalid-id", False, False),
+        ("1234@lid", "wrong-chat-type", False, True),
+    ],
+)
+def test_private_chat_uses_the_selected_group_members_whatsapp_identity(member_id, mode, opens, looks_up):
+    result = subprocess.run(
+        [
+            NODE,
+            "-e",
+            GROUP_MEMBER_CHAT_HELPER,
+            str(PACKAGE_DIR / "pageBridge.js"),
+            json.dumps([member_id, mode]),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=10,
+    )
+    assert json.loads(result.stdout) == {
+        "result": member_id if opens else "chatNotFound",
+        "finds": [member_id] if looks_up else [],
+    }
+
+
+@pytest.mark.parametrize(
+    ("username", "displayed"), [(None, None), ("other@lid", None), ("@member.name", "@member.name")]
+)
+def test_group_member_profile_and_menus_use_only_the_actual_username_without_opening_a_chat(
+    username, displayed
+):
+    result = subprocess.run(
+        [
+            NODE,
+            "-e",
+            GROUP_MEMBER_CHAT_HELPER,
+            str(PACKAGE_DIR / "pageBridge.js"),
+            json.dumps(["1234@lid", "profile", username]),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=10,
+    )
+    data = json.loads(result.stdout)
+    assert data["finds"] == []
+    profile = data["result"]["profile"]
+    assert profile["title"] == "Member"
+    assert profile["pushname"] == "Display name"
+    assert profile["about"] == "Visible About"
+    assert profile["commonGroups"] == ["group"]
+    assert profile["phone"] == ""
+    assert all(details.get("username") == displayed for details in data["result"].values())
+
+
+@pytest.mark.parametrize("cache_case", ["ttl", "expires-early"])
+def test_group_lists_reuse_only_recent_visible_about_without_more_network_queries(cache_case):
+    result = subprocess.run(
+        [
+            NODE,
+            "-e",
+            MEMBER_ABOUT_HELPER,
+            str(PACKAGE_DIR / "pageBridge.js"),
+            json.dumps(["modern", "1234@lid", cache_case]),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=10,
+    )
+    info = json.loads(result.stdout)
+    assert len(info["members"]) == 201
+    assert info["callsBeforeSelection"] == 0
+    assert not any(member.get("about") for member in info["members"])
+    assert [member["about"] for member in info["reopened"]] == ["New About text"]
+    assert [member["about"] for member in info["manage"]] == ["New About text"]
+    assert info["reused"] == "New About text"
+    assert not info["mentions"]
+    assert not info["expired"]
+    assert info["calls"] == [["text-status", "1234@lid"]]
+
+
+PROFILE_ABOUT_HELPER = r"""
+const fs = require("fs");
+const [mode, requested] = JSON.parse(process.argv[2]);
+const me = { toString: () => "me@lid" };
+let about = "My current text";
+const writes = [];
+globalThis.window = {
+    require(name) {
+        if (name === "WAWebUserPrefsMeUser") return { getMeUserOrThrow: () => me };
+        if (name === "WAWebConnModel") return { Conn: { pushname: "My name" } };
+        if (name === "WAWebContactTextStatusBridge" && mode !== "legacy") return {
+            getTextStatus: async (id) => {
+                if (id !== me) throw new Error("Expected the account owner's Wid");
+                if (mode === "read-fails") return { error: { statusCode: 500 } };
+                return { text: about, emoji: "!", ephemeralDurationSeconds: 7200 };
+            },
+            setTextStatus: async (text, emoji, duration) => {
+                writes.push([text, emoji, duration]);
+                if (mode === "save-fails") return { result: "FAILURE" };
+                about = text;
+                return { result: "SUCCESS" };
+            },
+        };
+        if (name === "WAWebStatusContactAction" && mode === "legacy") return {
+            getStatus: async () => ({ status: about }),
+            setMyStatus: async (text) => { writes.push([text]); about = text; },
+        };
+        throw new Error("Unavailable module: " + name);
+    },
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+
+(async () => {
+    const before = await window.__waAccess.profile();
+    let saved;
+    try {
+        saved = await window.__waAccess.setProfile("about", requested);
+    } catch (e) {
+        saved = e.message;
+    }
+    const after = await window.__waAccess.profile();
+    process.stdout.write(JSON.stringify({ before, saved, after, writes }));
+})();
+"""
+
+
+@pytest.mark.parametrize(
+    ("mode", "requested", "saved", "after", "writes"),
+    [
+        ("modern", "New text", True, "New text", [["New text", "!", 7200]]),
+        ("modern", "", True, "", [[None, None, None]]),
+        ("legacy", "New text", True, "New text", [["New text"]]),
+        ("legacy", "", False, "My current text", []),
+        ("save-fails", "New text", "aboutSaveFailed", "My current text", [["New text", "!", 7200]]),
+        ("read-fails", "New text", "aboutSaveFailed", None, []),
+    ],
+)
+def test_own_profile_reads_about_and_saves_through_whatsapps_matching_action(
+    mode, requested, saved, after, writes
+):
+    result = subprocess.run(
+        [NODE, "-e", PROFILE_ABOUT_HELPER, str(PACKAGE_DIR / "pageBridge.js"), json.dumps([mode, requested])],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=10,
+    )
+    assert json.loads(result.stdout) == {
+        "before": {"name": "My name", "about": None if mode == "read-fails" else "My current text"},
+        "saved": saved,
+        "after": {"name": "My name", "about": after},
+        "writes": writes,
+    }

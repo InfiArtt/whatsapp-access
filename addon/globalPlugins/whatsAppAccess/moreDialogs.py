@@ -12,12 +12,55 @@ import api
 import ui
 import wx
 
+from . import messageText
 from .questions import askYesNo
 
 if TYPE_CHECKING:
 	from .chatWindow import ChatWindow
 
 from .localization import gettext as _
+
+
+def selectMemberForMenu(listBox: wx.ListBox, event: wx.ContextMenuEvent) -> int:
+	"""Use the focused row from the keyboard and the clicked row from the mouse."""
+	position = event.GetPosition()
+	if position == wx.DefaultPosition:
+		return listBox.GetSelection()
+	index = listBox.HitTest(listBox.ScreenToClient(position))
+	if index != wx.NOT_FOUND:
+		listBox.SetSelection(index)
+	return index
+
+
+def addMemberActions(
+	menu: wx.Menu,
+	window: "ChatWindow",
+	person: dict,
+	openPrivateChat: Callable[[], None],
+	viewProfile: Callable[[], None],
+) -> None:
+	"""Actions available to anyone who can view a group participant."""
+
+	def add(target: wx.Menu, label: str, action: Callable[[], None]) -> None:
+		item = target.Append(wx.ID_ANY, label)
+		target.Bind(wx.EVT_MENU, lambda evt: action(), item)
+
+	if not person.get("isMe"):
+		# Translators: A group member's menu item that opens a one-to-one conversation.
+		add(menu, _("&Open private chat"), openPrivateChat)
+	# Translators: A group member's menu item that opens their profile details without leaving the group.
+	add(menu, _("&View profile"), viewProfile)
+	copyMenu = wx.Menu()
+	# Translators: An item in the Copy submenu that copies the group member's name.
+	add(copyMenu, _("&Name"), lambda: window._copy(person["name"]))
+	if phone := person.get("phone"):
+		# Translators: An item in the Copy submenu that copies the group member's visible phone number.
+		add(copyMenu, _("&Phone number"), lambda: window._copy(phone))
+	if username := person.get("username"):
+		# Translators: An item in the Copy submenu that copies the group member's WhatsApp @username.
+		add(copyMenu, _("&Username"), lambda: window._copy(username))
+	# Translators: A group member's submenu for copying the name, phone number, or username.
+	menu.AppendSubMenu(copyMenu, _("&Copy"))
 
 
 def _labeled(parent: wx.Window, sizer: wx.Sizer, label: str, make: Callable[[], wx.Window]) -> Any:
@@ -216,12 +259,17 @@ class ProfileDialog(wx.Dialog):
 			_("Your &name:"),
 			lambda: wx.TextCtrl(self, value=profile.get("name", ""), size=(420, -1)),
 		)
+		# Translators: The label of the user's About text.
+		aboutLabel = _("&About:")
+		if profile.get("about") is None:
+			aboutLabel += " " + messageText.memberAboutLine(None)
 		self.about = _labeled(
 			self,
 			sizer,
-			# Translators: The label of the user's About text.
-			_("&About:"),
-			lambda: wx.TextCtrl(self, value=profile.get("about", "")),
+			aboutLabel,
+			lambda: wx.TextCtrl(
+				self, value=profile.get("about") or "", style=wx.TE_MULTILINE, size=(420, 60)
+			),
 		)
 		buttons = wx.BoxSizer(wx.HORIZONTAL)
 		# Translators: A button that chooses a picture for the user's profile photo.
@@ -267,7 +315,8 @@ class ProfileDialog(wx.Dialog):
 
 	def values(self) -> tuple[str, str, str | None]:
 		"""The name, About, and the new photo's path: "" removes it, None leaves it."""
-		return self.name.GetValue().strip(), self.about.GetValue().strip(), self.photo
+		about = self.about.GetValue().replace("\r\n", "\n").strip()
+		return self.name.GetValue().strip(), about, self.photo
 
 
 def privacyChoices() -> list[tuple[str, str, list[tuple[str, str]]]]:
@@ -359,6 +408,7 @@ class ManageGroupDialog(wx.Dialog):
 	def __init__(self, parent: "ChatWindow", chat: dict, abilities: dict) -> None:
 		# Translators: The title of the dialog that manages a group, with its name.
 		super().__init__(parent, title=_("Manage {name}").format(name=chat.get("title", "")))
+		self.privateMemberId: str | None = None
 		self.window = parent
 		self.chat = chat
 		chatId = chat["id"]
@@ -480,11 +530,21 @@ class ManageGroupDialog(wx.Dialog):
 				# Nothing to show, or the dialog was closed before WhatsApp answered.
 				return
 			# Translators: Added to a group member who is an admin.
-			lines = [p["name"] + (", " + _("admin") if p.get("isAdmin") else "") for p in people]
+			labels = [p["name"] + (", " + _("admin") if p.get("isAdmin") else "") for p in people]
+			lines = [
+				messageText.groupMemberLine(label, person.get("about") or "")
+				for label, person in zip(labels, people, strict=True)
+			]
 			from .chatWindow import ListDialog
 
 			# Translators: The title of the list of a group's members; its button shows what can be done.
 			picker = ListDialog(self, _("Members"), lines, okLabel=_("&Choose"))
+
+			def chooseFromMenu(evt: wx.ContextMenuEvent) -> None:
+				if selectMemberForMenu(picker.list, evt) != wx.NOT_FOUND:
+					picker.EndModal(wx.ID_OK)
+
+			picker.list.Bind(wx.EVT_CONTEXT_MENU, chooseFromMenu)
 			try:
 				if picker.ShowModal() != wx.ID_OK:
 					return
@@ -508,10 +568,24 @@ class ManageGroupDialog(wx.Dialog):
 					lambda evt, action=action, label=label: self._change(person, action, label),
 					item,
 				)
-			self.PopupMenu(menu)
-			menu.Destroy()
+			menu.AppendSeparator()
+			addMemberActions(
+				menu,
+				self.window,
+				person,
+				lambda: self._choosePrivateMember(person["id"]),
+				lambda: self.window._showMemberProfile(self, chatId, person["id"]),
+			)
+			try:
+				self.PopupMenu(menu)
+			finally:
+				menu.Destroy()
 
-		self.window._run(lambda: session.participants(chatId), show)
+		self.window._run(lambda: session.participants(chatId, includeAbout=True), show)
+
+	def _choosePrivateMember(self, personId: str) -> None:
+		self.privateMemberId = personId
+		self.EndModal(wx.ID_OK)
 
 	def _change(self, person: dict, action: str, label: str) -> None:
 		if action == "remove" and not askYesNo(
