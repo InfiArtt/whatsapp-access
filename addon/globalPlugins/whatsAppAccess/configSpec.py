@@ -9,6 +9,7 @@ CONFIG_SECTION = "whatsAppAccess"
 ANNOUNCE_CHOICES = ("all", "personal", "openChat", "off")
 
 CONFIG_SPEC = {
+	"interfaceLanguage": 'option("nvda", "en", "tr", "id", default="nvda")',
 	# How the add-on reaches WhatsApp: its own hidden browser, or the WhatsApp Web tab in the user's browser.
 	"connection": 'option("hidden", "ownBrowser", default="hidden")',
 	# Start the hidden browser when NVDA starts, so new messages are read out without opening the window.

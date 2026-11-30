@@ -3066,3 +3066,27 @@ msgstr "Panggilan suara baru"
 
 msgid "C&all"
 msgstr "P&anggil"
+
+msgid "&Language / Dil:"
+msgstr "&Bahasa:"
+
+msgid "Same as NVDA"
+msgstr "Sama seperti NVDA"
+
+msgid "Save your settings and restart NVDA to apply the language."
+msgstr "Simpan pengaturan lalu mulai ulang NVDA untuk menerapkan bahasa."
+
+msgid "Add-on settings: language, sounds, volumes, microphone, notifications"
+msgstr "Pengaturan add-on: bahasa, bunyi, volume, mikrofon, dan notifikasi"
+
+msgid "&Yes"
+msgstr "&Ya"
+
+msgid "&No"
+msgstr "&Tidak"
+
+msgid "{name} left the group"
+msgstr "{name} keluar dari grup"
+
+msgid "A member left the group"
+msgstr "Seorang anggota keluar dari grup"

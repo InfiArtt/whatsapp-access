@@ -14,11 +14,11 @@ import shutil
 import threading
 import time
 
-import addonHandler
 import config
 import globalPluginHandler
 import globalVars
 import gui
+import languageHandler
 import ui
 import wx
 from gui import guiHelper, nvdaControls
@@ -27,15 +27,14 @@ from logHandler import log
 from NVDAObjects import NVDAObject
 from scriptHandler import script
 
-from . import browserLauncher, dataFolder, messageText, notifications, sounds, updateCheck
+from . import browserLauncher, dataFolder, localization, messageText, notifications, sounds, updateCheck
 from .callWindow import CallAnnouncer
 from .chatWindow import ChatWindow, errorText
 from .configSpec import ANNOUNCE_CHOICES, CONFIG_SECTION, CONFIG_SPEC
+from .localization import gettext as _
 from .questions import askYesNo
 from .setupDialogs import LinkDialog, SetupDialog
 from .whatsApp import HiddenOptions, WhatsAppError, WhatsAppSession
-
-addonHandler.initTranslation()
 
 # Translators: The name of the category of this add-on's commands in the Input Gestures dialog.
 SCRCAT_WHATSAPP = _("WhatsApp Access")
@@ -87,6 +86,11 @@ def _disabledOnSecureScreens(
 	if globalVars.appArgs.secure:
 		return globalPluginHandler.GlobalPlugin
 	return pluginClass
+
+
+if not globalVars.appArgs.secure:
+	_ensureConfigSection()
+	localization.setLanguage(config.conf[CONFIG_SECTION]["interfaceLanguage"], languageHandler.getLanguage())
 
 
 @_disabledOnSecureScreens
@@ -764,7 +768,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			message, chat = event.get("message", {}), event.get("chat", {})
 			inOpenChat = bool(window and window.onMessage(message, chat))
 			# Meta AI's answer is said when it is finished, which comes as this event again.
-			if not message.get("fromMe") and not message.get("aiWriting") and not message.get("describing"):
+			if (
+				not message.get("fromMe")
+				and not message.get("aiWriting")
+				and not message.get("describing")
+				and not messageText.isChatNotice(message)
+			):
 				settings = config.conf[CONFIG_SECTION]
 				rule = notifications.loadRules(settings["chatRules"]).get(chat.get("id", ""))
 				decision = notifications.decide(
@@ -944,7 +953,8 @@ class CloseFullyDialog(wx.Dialog):
 		buttons = wx.BoxSizer(wx.HORIZONTAL)
 		# Translators: The button that closes WhatsApp fully.
 		closeButton = wx.Button(self, wx.ID_OK, label=_("&Close WhatsApp"))
-		cancelButton = wx.Button(self, wx.ID_CANCEL)
+		# Translators: The button that keeps WhatsApp running.
+		cancelButton = wx.Button(self, wx.ID_CANCEL, label=_("Cancel"))
 		buttons.Add(closeButton, 0, wx.RIGHT, 6)
 		buttons.Add(cancelButton)
 		sizer.Add(buttons, 0, wx.ALIGN_RIGHT | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
@@ -1053,6 +1063,26 @@ class WhatsAppSettingsPanel(SettingsPanel):
 	def makeSettings(self, settingsSizer: wx.BoxSizer) -> None:
 		settings = config.conf[CONFIG_SECTION]
 		helper = guiHelper.BoxSizerHelper(self, sizer=settingsSizer)
+		self.languageChoice = helper.addLabeledControl(
+			# Translators: The label of the add-on's interface language selector.
+			_("&Language / Dil:"),
+			wx.Choice,
+			choices=[
+				# Translators: Automatically use the same interface language as NVDA.
+				_("Same as NVDA"),
+				"English",
+				"Türkçe",
+				"Bahasa Indonesia",
+			],
+		)
+		self.languageChoice.SetSelection(localization.LANGUAGES.index(settings["interfaceLanguage"]))
+		languageHint = wx.StaticText(
+			self,
+			# Translators: Instructions below the add-on's interface language selector.
+			label=_("Save your settings and restart NVDA to apply the language."),
+		)
+		languageHint.Wrap(420)
+		helper.addItem(languageHint)
 		self.connectionChoice = helper.addLabeledControl(
 			# Translators: The label of a choice in this add-on's settings: how to reach WhatsApp.
 			_("&Connect to WhatsApp through:"),
@@ -1424,13 +1454,16 @@ class WhatsAppSettingsPanel(SettingsPanel):
 		sounds.stopRing()
 		settings = config.conf[CONFIG_SECTION]
 		connection = "hidden" if self.connectionChoice.GetSelection() == 0 else "ownBrowser"
-		changed = connection != settings["connection"] or (
-			self.browserKeys[self.browserChoice.GetSelection()] != settings["hiddenBrowser"]
-		)
+		browser = self.browserKeys[self.browserChoice.GetSelection()]
+		startWithNVDA = self.startBox.GetValue()
+		changed = connection != settings["connection"] or browser != settings["hiddenBrowser"]
+		# Saving only the language (or another unrelated preference) still leaves first-time setup available.
+		if changed or startWithNVDA != settings["startWithNVDA"]:
+			settings["setupDone"] = True
+		settings["interfaceLanguage"] = localization.LANGUAGES[self.languageChoice.GetSelection()]
 		settings["connection"] = connection
-		settings["startWithNVDA"] = self.startBox.GetValue()
-		settings["hiddenBrowser"] = self.browserKeys[self.browserChoice.GetSelection()]
-		settings["setupDone"] = True
+		settings["startWithNVDA"] = startWithNVDA
+		settings["hiddenBrowser"] = browser
 		settings["checkUpdates"] = self.checkUpdatesBox.GetValue()
 		# Before the call audio is applied, which includes the call volume.
 		for key, spin in self.volumeSpins.items():

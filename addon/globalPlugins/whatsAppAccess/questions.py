@@ -12,6 +12,8 @@ default and what Escape or closing the window gives, so Enter alone never delete
 import wx
 from gui.message import DialogType, MessageDialog, ReturnCode
 
+from .localization import gettext as _
+
 
 def askYesNo(parent: wx.Window | None, message: str, title: str, warning: bool = True) -> bool:
 	"""Ask Yes or No; No is focused first and is also the answer to Escape.
@@ -30,6 +32,12 @@ def askYesNo(parent: wx.Window | None, message: str, title: str, warning: bool =
 		buttons=None,
 	)
 	dialog.addYesButton().addNoButton(defaultFocus=True, fallbackAction=True)
+	dialog.setYesNoLabels(
+		# Translators: Confirms the action in an add-on dialog.
+		_("&Yes"),
+		# Translators: Declines the action in an add-on dialog.
+		_("&No"),
+	)
 	# The dialog destroys itself when it closes.
 	return dialog.ShowModal() == ReturnCode.YES
 

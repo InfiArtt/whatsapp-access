@@ -9,7 +9,6 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-import addonHandler
 import config
 import ui
 import wx
@@ -17,9 +16,8 @@ from logHandler import log
 
 from . import messageText, sounds, volumes
 from .configSpec import CONFIG_SECTION
+from .localization import gettext as _
 from .whatsApp import WhatsAppError, WhatsAppSession
-
-addonHandler.initTranslation()
 
 
 def callKind(call: dict) -> str:
@@ -692,7 +690,8 @@ class AudioDevicesDialog(wx.Dialog):
 		self.speakerChoice.SetSelection([n for n, label in self.speakers].index(settings["speaker"]))
 		self.microphoneChoice.Bind(wx.EVT_CHOICE, lambda evt: self._apply())
 		self.speakerChoice.Bind(wx.EVT_CHOICE, lambda evt: self._apply())
-		closeButton = wx.Button(self, wx.ID_CLOSE)
+		# Translators: Closes the microphone and speaker selection dialog.
+		closeButton = wx.Button(self, wx.ID_CLOSE, label=_("Close"))
 		closeButton.Bind(wx.EVT_BUTTON, lambda evt: self.EndModal(wx.ID_CLOSE))
 		self.SetEscapeId(wx.ID_CLOSE)
 		sizer.Add(closeButton, 0, wx.ALIGN_RIGHT | wx.ALL, 8)

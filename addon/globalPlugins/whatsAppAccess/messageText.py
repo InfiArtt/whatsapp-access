@@ -2,27 +2,31 @@
 # Copyright (C) 2026 InfiArtt
 # This file is covered by the GNU General Public License.
 
-"""What NVDA says for chats and messages. Short and most important first, since it is read many times.
-
-It imports nothing from NVDA apart from _(), which addonHandler.initTranslation() installs.
-"""
+"""What NVDA says for chats and messages. Short and most important first, since it is read many times."""
 
 import os
 import re
 import time
+import unicodedata
 
-try:
-	import addonHandler
-except ImportError:
-	# Outside NVDA, as in the tests: _() is the test's own.
-	addonHandler = None
-if addonHandler is not None:
-	# Each module needs its own call: NVDA puts the add-on's _() in the calling module only. Without it,
-	# NVDA's own _() is used, which does not know the add-on's strings, and they stay in English.
-	addonHandler.initTranslation()
+from .localization import gettext as _
 
 PREVIEW_CHARS = 120
 QUOTE_CHARS = 50
+
+
+def nameSearchKey(text: str) -> str:
+	"""Fold case for name searches, accepting dotted and dotless I from either keyboard layout."""
+	return unicodedata.normalize("NFC", text).casefold().replace("i\u0307", "i").replace("ı", "i")
+
+
+def messageTime(message: dict) -> int | float:
+	return message.get("t") or 0
+
+
+def isChatNotice(message: dict) -> bool:
+	"""A timeline entry that does not count as an incoming chat message."""
+	return message.get("type") in ("call_log", "group_departure")
 
 
 def _shorten(text: str, limit: int) -> str:
@@ -64,6 +68,12 @@ def plainText(text: str) -> str:
 def content(message: dict) -> str:
 	"""What a message says or holds, without who sent it."""
 	kind = message.get("type", "")
+	if kind == "group_departure":
+		if message.get("sender"):
+			# Translators: In a group's message list, when a member leaves the group.
+			return _("{name} left the group").format(name=message["sender"])
+		# Translators: A group member left, but WhatsApp did not provide their name.
+		return _("A member left the group")
 	text = plainText(message.get("text", ""))
 	caption = plainText(message.get("caption", ""))
 	if kind == "chat":
@@ -276,6 +286,8 @@ def messageLine(message: dict, isGroup: bool, now: float | None = None) -> str:
 
 	isGroup is kept for callers; the sender is named in every chat, as the user asked.
 	"""
+	if message.get("type") == "group_departure":
+		return ", ".join(filter(None, (content(message), timeText(messageTime(message), now))))
 	parts = [f"{sender(message)}: {content(message)}"]
 	quoted = message.get("quoted")
 	if quoted:
@@ -595,15 +607,9 @@ def firstUnreadId(messages: list[dict], unread: int) -> str | None:
 	"""The first of the last `unread` messages from other people: where WhatsApp's "unread" divider is."""
 	if unread <= 0:
 		return None
-	seen = 0
-	for message in reversed(messages):
-		if message.get("fromMe"):
-			continue
-		seen += 1
-		if seen == unread:
-			return message.get("id")
+	incoming = [m for m in messages if not m.get("fromMe") and not isChatNotice(m)]
 	# Fewer were loaded than were unread: the oldest loaded one from someone else.
-	return next((m.get("id") for m in messages if not m.get("fromMe")), None)
+	return incoming[-min(unread, len(incoming))].get("id") if incoming else None
 
 
 def statusLine(person: dict, now: float | None = None) -> str:

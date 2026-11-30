@@ -21,8 +21,7 @@ from logHandler import log
 
 from . import updates
 from .configSpec import CONFIG_SECTION
-
-addonHandler.initTranslation()
+from .localization import gettext as _
 
 # Checked by itself at most once a day, a while after NVDA starts.
 AUTO_CHECK_DELAY_MS = 30000

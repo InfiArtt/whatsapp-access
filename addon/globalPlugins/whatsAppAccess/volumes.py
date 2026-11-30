@@ -7,7 +7,6 @@
 import threading
 from typing import TYPE_CHECKING
 
-import addonHandler
 import config
 import ui
 from logHandler import log
@@ -18,7 +17,7 @@ from .configSpec import CONFIG_SECTION
 if TYPE_CHECKING:
 	from .whatsApp import WhatsAppSession
 
-addonHandler.initTranslation()
+from .localization import gettext as _
 
 KINDS = ("effectsVolume", "notificationVolume", "voiceVolume", "statusVolume", "callVolume")
 STEP = 5

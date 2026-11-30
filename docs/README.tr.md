@@ -1,0 +1,51 @@
+# WhatsApp Access
+
+WhatsApp Access, WhatsApp sohbetlerini, sesli mesajları, durumları ve aramaları NVDA ile kullanılabilen
+bir pencerede sunar. WhatsApp Web arka planda çalışır. Penceredeki listeleri ok tuşlarıyla, denetimleri
+Tab ve Shift+Tab ile gezebilirsiniz.
+
+## Kurulum ve dil
+
+1. `.nvda-addon` dosyasını açın. NVDA yüklemeyi onaylamanızı ve ardından yeniden başlatmanızı ister.
+2. **NVDA menüsü → Tercihler → Ayarlar → WhatsApp Access** yolunu izleyin.
+3. Panelin başındaki **Dil** veya **Language / Dil** listesinden **Türkçe** seçeneğini seçin.
+4. Ayarları kaydedip NVDA'yı yeniden başlatın. Bu seçim eklentinin arayüzü ve bildirimleri için geçerlidir.
+
+Windows 10 veya 11, NVDA 2025.1 ya da sonrası ve Chromium tabanlı bir tarayıcının en az 120. sürümü
+gerekir. Örneğin Chrome, Brave veya Microsoft Edge kullanabilirsiniz.
+
+## İlk bağlantı
+
+1. **NVDA+Shift+W** tuşlarına basın. Kurulumda eklentiye ait gizli tarayıcıyı seçebilirsiniz.
+2. Telefon numaranızı ülke koduyla birlikte girin. Örneğin `+90 532 123 45 67`.
+3. Eklenti sekiz karakterli bağlantı kodunu okur. Telefonunuzdaki WhatsApp'ta **Ayarlar → Bağlı cihazlar
+   → Cihaz bağla → Telefon numarasıyla bağla** yolunu izleyip kodu girin.
+4. Telefonunuz onayladığında sohbetler açılır. Bağlantı sonraki açılışlarda korunur.
+
+## Sık kullanılan kısayollar
+
+| Tuş | İşlev |
+| --- | --- |
+| NVDA+Shift+W | WhatsApp penceresini açar. |
+| Ctrl+1 ile Ctrl+8 arası | Sırayla sohbetler, durum, aramalar, arşivlenenler, yıldızlılar, kanallar, topluluklar ve ayarları açar. |
+| Alt+S | Sohbet arama kutusuna gider. |
+| Alt+E | Mesaj yazma kutusuna gider. Enter gönderir, Shift+Enter yeni satır açar. |
+| Alt+1, Alt+2, Alt+3, Alt+4 | Sırayla mesajlara, ilk okunmamış mesaja, sohbet listesine ve sabitlenmiş mesaja gider. |
+| Uygulama tuşu | Seçili sohbetin veya mesajın menüsünü açar. |
+| Ctrl+R, Ctrl+Shift+R, Ctrl+D | Sesli mesaj kaydını başlatır veya durdurur, kaydı gönderir ya da siler. |
+| NVDA+Alt+A, NVDA+Alt+H | Aramayı yanıtlar, reddeder veya bitirir. |
+| NVDA+Alt+M | Arama sırasında mikrofonu açar veya kapatır. |
+| Escape | Açık sohbeti veya pencereyi kapatır. WhatsApp arka planda çalışmayı sürdürür. |
+| Ctrl+/ | Kısayolların tamamını gösterir. |
+
+## Ayarlar ve yardım
+
+WhatsApp penceresinde Ctrl+8 ile **Ayarlar** bölümüne geçip **Eklenti ayarları** öğesini açabilirsiniz.
+Bu panelden bildirimlerin hangi sohbetler için seslendirileceğini, sesleri, mikrofonu ve hoparlörü
+seçebilirsiniz. Ctrl+T ile mesaj çevirisinin hedef dili ayrı bir ayardır.
+
+Aramalar veya başka bir özellik çalışmazsa Ctrl+8 bölümündeki **WhatsApp özelliklerini denetle**
+öğesini çalıştırabilirsiniz. Bu araç, eklentinin kullandığı WhatsApp Web özelliklerini kontrol eder.
+WhatsApp Web değişiklikleri eklentide güncelleme gerektirebilir.
+
+Ayrıntılar için [İngilizce kullanım kılavuzuna](https://github.com/InfiArtt/whatsapp-access#readme) bakın.

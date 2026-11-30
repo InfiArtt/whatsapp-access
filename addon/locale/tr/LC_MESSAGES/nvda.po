@@ -1,0 +1,2848 @@
+# Turkish translation of the WhatsApp Access add-on.
+# This file is covered by the GNU General Public License.
+msgid ""
+msgstr ""
+"Project-Id-Version: whatsAppAccess 0.7.0\n"
+"Language: tr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "WhatsApp Access"
+msgstr "WhatsApp Access"
+
+msgid "Opens the WhatsApp window, connecting to WhatsApp Web first if needed"
+msgstr "WhatsApp penceresini açar. Gerekirse önce WhatsApp Web'e bağlanır"
+
+msgid "All chats that are not muted"
+msgstr "Sessize alınmamış tüm sohbetler"
+
+msgid "Personal chats only, not groups"
+msgstr "Yalnızca bire bir sohbetler"
+
+msgid "Only the chat open in the WhatsApp window"
+msgstr "Yalnızca WhatsApp penceresinde açık olan sohbet"
+
+msgid "None"
+msgstr "Hiçbiri"
+
+msgid "Read out new &messages from:"
+msgstr "&Yeni mesajları seslendir:"
+
+msgid "Browser default"
+msgstr "Tarayıcı varsayılanı"
+
+msgid "Micro&phone for voice notes and calls:"
+msgstr "Sesli mesaj ve aramalar için &mikrofon:"
+
+msgid "Voice note &quality, in kilobits per second:"
+msgstr "Sesli mesaj &kalitesi (kilobit/saniye):"
+
+msgid "Still connecting to WhatsApp Web"
+msgstr "WhatsApp Web'e bağlanılıyor"
+
+msgid "Connecting to WhatsApp Web in {browser}. {browser} now asks whether to allow remote debugging: choose Allow with Shift+Tab, then Enter. If it asks at any other time, choose Cancel: another program is trying to control your browser."
+msgstr "{browser} üzerinden WhatsApp Web'e bağlanılıyor. {browser} şimdi uzaktan hata ayıklamaya izin verip vermediğinizi soracak. Shift+Tab, ardından Enter ile İzin ver'i seçin. Bu soru başka bir zamanda çıkarsa İptal'i seçin, çünkü başka bir program tarayıcınızı denetlemeye çalışıyor."
+
+msgid "Record voice notes in &stereo when the microphone has two channels (iPhones cannot play them)"
+msgstr "Mikrofon iki kanallıysa sesli mesajları &stereo kaydet (iPhone'larda çalınamaz)"
+
+msgid "Use the microphone's own sound: no echo cancellation, noise suppression or automatic volume"
+msgstr "Mikrofonun ham sesini kullan (yankı giderme, gürültü azaltma ve otomatik ses seviyesi kapalı)"
+
+msgid "Connect with NVDA+Shift+W to choose from all your microphones."
+msgstr "Tüm mikrofonlar arasından seçim yapmak için NVDA+Shift+W ile bağlanın."
+
+msgid "Something went wrong. Details are in NVDA's log."
+msgstr "Bir sorun oluştu. Ayrıntılar NVDA günlüğünde."
+
+msgid "Remote debugging is not turned on in your browser. In Brave, open a new tab, go to brave://inspect/#remote-debugging and check Allow remote debugging for this browser instance. Then press NVDA+Shift+W again."
+msgstr "Tarayıcınızda uzaktan hata ayıklama açık değil. Brave'de yeni bir sekme açıp brave://inspect/#remote-debugging adresine gidin ve bu tarayıcı oturumu için uzaktan hata ayıklamaya izin veren seçeneği işaretleyin. Ardından NVDA+Shift+W tuşlarına tekrar basın."
+
+msgid "WhatsApp Web is still loading. Try again in a moment."
+msgstr "WhatsApp Web hâlâ yükleniyor. Biraz sonra tekrar deneyin."
+
+msgid "The connection to WhatsApp Web was lost. Press NVDA+Shift+W to connect again."
+msgstr "WhatsApp Web bağlantısı kesildi. Yeniden bağlanmak için NVDA+Shift+W tuşlarına basın."
+
+msgid "This chat is no longer in WhatsApp."
+msgstr "Bu sohbet artık WhatsApp'ta yok."
+
+msgid "Nothing was recorded."
+msgstr "Ses kaydedilmedi."
+
+msgid "This voice message cannot be downloaded any more. Listen to it in WhatsApp on your phone."
+msgstr "Bu sesli mesaj artık indirilemiyor. Telefonunuzdaki WhatsApp'tan dinleyin."
+
+msgid "{browser} did not allow the connection. Press NVDA+Shift+W to try again, and choose Allow."
+msgstr "{browser} bağlantıya izin vermedi. Tekrar denemek için NVDA+Shift+W tuşlarına basın ve İzin ver'i seçin."
+
+msgid "{browser}'s question was not answered. Press NVDA+Shift+W to try again."
+msgstr "{browser} tarafından gösterilen soru yanıtlanmadı. Tekrar denemek için NVDA+Shift+W tuşlarına basın."
+
+msgid "WhatsApp Web is not open in {browser}. Open web.whatsapp.com, log in, then try again."
+msgstr "WhatsApp Web {browser} tarayıcısında açık değil. web.whatsapp.com adresini açıp oturum açın, ardından tekrar deneyin."
+
+msgid "The microphone could not be used ({reason}). Check that WhatsApp Web may use the microphone in {browser}, and that no other program is holding it."
+msgstr "Mikrofon kullanılamadı ({reason}). {browser} tarayıcısında WhatsApp Web'in mikrofon izni olduğundan ve mikrofonu başka bir programın kullanmadığından emin olun."
+
+msgid "WhatsApp did not send it ({reason})."
+msgstr "WhatsApp gönderemedi ({reason})."
+
+msgid "WhatsApp"
+msgstr "WhatsApp"
+
+msgid "&Open chat"
+msgstr "&Sohbeti aç"
+
+msgid "Close"
+msgstr "Kapat"
+
+msgid "&Send"
+msgstr "&Gönder"
+
+msgid "{chat} - WhatsApp"
+msgstr "{chat} - WhatsApp"
+
+msgid "No chat open"
+msgstr "Açık sohbet yok"
+
+msgid "Close the open chat; the chat list stays"
+msgstr "Sohbeti kapat, sohbet listesi açık kalsın"
+
+msgid "No earlier messages"
+msgstr "Daha eski mesaj yok"
+
+msgid "Sent"
+msgstr "Gönderildi"
+
+msgid "stereo"
+msgstr "stereo"
+
+msgid "mono"
+msgstr "mono"
+
+msgid "Voice note discarded"
+msgstr "Sesli mesaj silindi"
+
+msgid "Voice note sent"
+msgstr "Sesli mesaj gönderildi"
+
+msgid "&Search chats:"
+msgstr "&Sohbet ara:"
+
+msgid "&Chats:"
+msgstr "So&hbetler:"
+
+msgid "&Messages:"
+msgstr "&Mesajlar:"
+
+msgid "{count} earlier messages"
+msgstr "{count} eski mesaj"
+
+msgid "played"
+msgstr "dinlendi"
+
+msgid "You"
+msgstr "Siz"
+
+msgid "Unknown"
+msgstr "Bilinmiyor"
+
+msgid "delivered"
+msgstr "iletildi"
+
+msgid "read"
+msgstr "okundu"
+
+msgid "{seconds} sec"
+msgstr "{seconds} saniye"
+
+msgid "forwarded"
+msgstr "yönlendirildi"
+
+msgid "starred"
+msgstr "yıldızlı"
+
+msgid "pinned"
+msgstr "sabitlendi"
+
+msgid "muted"
+msgstr "sessize alındı"
+
+msgid "{minutes} min {seconds} sec"
+msgstr "{minutes} dakika {seconds} saniye"
+
+msgid "Voice message, {duration}"
+msgstr "Sesli mesaj, {duration}"
+
+msgid "Photo"
+msgstr "Fotoğraf"
+
+msgid "yesterday {time}"
+msgstr "dün {time}"
+
+msgid "Audio, {duration}"
+msgstr "Ses, {duration}"
+
+msgid "Video"
+msgstr "Video"
+
+msgid "quoting {sender}: \"{text}\""
+msgstr "{sender} adlı kişiden alıntı: “{text}”"
+
+msgid "{count} unread"
+msgstr "{count} okunmamış mesaj"
+
+msgid "Sticker"
+msgstr "Çıkartma"
+
+msgid "Location"
+msgstr "Konum"
+
+msgid "Document {name}"
+msgstr "Belge: {name}"
+
+msgid "This message was deleted"
+msgstr "Bu mesaj silindi"
+
+msgid "Call"
+msgstr "Arama"
+
+msgid "Contact {name}"
+msgstr "Kişi: {name}"
+
+msgid "Message of type {type}"
+msgstr "Mesaj türü: {type}"
+
+msgid "Cancel reply"
+msgstr "Yanıtı iptal et"
+
+msgid "Replying to {message}"
+msgstr "Yanıtlanan mesaj: {message}"
+
+msgid "Reply cancelled"
+msgstr "Yanıt iptal edildi"
+
+msgid "&Play"
+msgstr "&Oynat"
+
+msgid "&Reply\tAlt+R"
+msgstr "&Yanıtla\tAlt+R"
+
+msgid "Remove my reaction"
+msgstr "Tepkimi kaldır"
+
+msgid "R&eact\tAlt+Y"
+msgstr "&Tepki ver\tAlt+Y"
+
+msgid "&Copy"
+msgstr "&Kopyala"
+
+msgid "Un&star"
+msgstr "Yıldızı &kaldır"
+
+msgid "&Star"
+msgstr "&Yıldızla"
+
+msgid "E&dit"
+msgstr "&Düzenle"
+
+msgid "Delete for &me"
+msgstr "&Benden sil"
+
+msgid "Delete for &everyone"
+msgstr "&Herkesten sil"
+
+msgid "Reacted {emoji}"
+msgstr "Tepki verildi: {emoji}"
+
+msgid "Reaction removed"
+msgstr "Tepki kaldırıldı"
+
+msgid "Copied"
+msgstr "Kopyalandı"
+
+msgid "Starred"
+msgstr "Yıldızlandı"
+
+msgid "Unstarred"
+msgstr "Yıldız kaldırıldı"
+
+msgid "Edited"
+msgstr "Düzenlendi"
+
+msgid "Delete this message for everyone?\n\n{message}"
+msgstr "Bu mesaj herkesten silinsin mi?\n\n{message}"
+
+msgid "Delete this message for you?\n\n{message}"
+msgstr "Bu mesaj sizden silinsin mi?\n\n{message}"
+
+msgid "Delete message"
+msgstr "Mesajı sil"
+
+msgid "Deleted"
+msgstr "Silindi"
+
+msgid "&Open"
+msgstr "&Aç"
+
+msgid "Un&archive chat"
+msgstr "Sohbeti arşivden çı&kar"
+
+msgid "&Archive chat"
+msgstr "Sohbeti &arşivle"
+
+msgid "Unarchived"
+msgstr "Arşivden çıkarıldı"
+
+msgid "Archived"
+msgstr "Arşivlenenler"
+
+msgid "Unmute n&otifications"
+msgstr "Bildirimlerin sesini a&ç"
+
+msgid "Mute n&otifications"
+msgstr "Bildirimleri &sessize al"
+
+msgid "8 hours"
+msgstr "8 saat"
+
+msgid "1 week"
+msgstr "1 hafta"
+
+msgid "Always"
+msgstr "Her zaman"
+
+msgid "Muted"
+msgstr "Sessize alındı"
+
+msgid "Unmuted"
+msgstr "Sesi açıldı"
+
+msgid "Unpin &chat"
+msgstr "Sohbetin s&abitlemesini kaldır"
+
+msgid "Pin &chat"
+msgstr "Sohbeti &sabitle"
+
+msgid "Unpinned"
+msgstr "Sabitleme kaldırıldı"
+
+msgid "Pinned"
+msgstr "Sabitlendi"
+
+msgid "Mark as &read"
+msgstr "&Okundu olarak işaretle"
+
+msgid "Ma&rk as unread"
+msgstr "Ok&unmadı olarak işaretle"
+
+msgid "Marked as read"
+msgstr "Okundu olarak işaretlendi"
+
+msgid "Marked as unread"
+msgstr "Okunmadı olarak işaretlendi"
+
+msgid "Typ&e a message:"
+msgstr "M&esaj yazın:"
+
+msgid "Record voice note (Ctrl+R)"
+msgstr "Sesli mesaj kaydet (Ctrl+R)"
+
+msgid "Stop and listen (Ctrl+R)"
+msgstr "Kaydı durdur ve dinle (Ctrl+R)"
+
+msgid "Pause (Ctrl+Shift+D)"
+msgstr "Duraklat (Ctrl+Shift+D)"
+
+msgid "Resume (Ctrl+Shift+D)"
+msgstr "Sürdür (Ctrl+Shift+D)"
+
+msgid "Send voice note (Ctrl+Shift+R)"
+msgstr "Sesli mesajı gönder (Ctrl+Shift+R)"
+
+msgid "Listen (Ctrl+R)"
+msgstr "Dinle (Ctrl+R)"
+
+msgid "Discard (Ctrl+D)"
+msgstr "Kaydı sil (Ctrl+D)"
+
+msgid "Paused"
+msgstr "Duraklatıldı"
+
+msgid "Recording"
+msgstr "Kayıt yapılıyor"
+
+msgid "{first} and {last}"
+msgstr "{first} ve {last}"
+
+msgid "{names} typing…"
+msgstr "{names} yazıyor…"
+
+msgid "{names} recording audio…"
+msgstr "{names} ses kaydediyor…"
+
+msgid "typing…"
+msgstr "yazıyor…"
+
+msgid "recording audio…"
+msgstr "ses kaydediyor…"
+
+msgid "online"
+msgstr "çevrimiçi"
+
+msgid "last seen {time}"
+msgstr "son görülme {time}"
+
+msgid "no info"
+msgstr "bilgi yok"
+
+msgid "New message from {sender}: {message}"
+msgstr "{sender} adlı kişiden yeni mesaj: {message}"
+
+msgid "New message in {chat} from {sender}: {message}"
+msgstr "{chat} sohbetinde {sender} adlı kişiden yeni mesaj: {message}"
+
+msgid "Play the add-on's so&unds"
+msgstr "&Eklenti seslerini çal"
+
+msgid "Read out new messages &instead of WhatsApp's notifications and sound"
+msgstr "WhatsApp bildirimleri &yerine yeni mesajları seslendir"
+
+msgid "Suggestions closed"
+msgstr "Öneriler kapatıldı"
+
+msgid "{name} mentioned"
+msgstr "{name} etiketlendi"
+
+msgid "{name}, {position} of {count}"
+msgstr "{name}, {position}/{count}"
+
+msgid "Ctrl+R stops and plays it, Ctrl+Shift+R sends it, Ctrl+D throws it away"
+msgstr "Ctrl+R kaydı durdurup oynatır, Ctrl+Shift+R gönderir, Ctrl+D siler"
+
+msgid "Ctrl+Shift+D resumes"
+msgstr "Ctrl+Shift+D kaydı sürdürür"
+
+msgid "Ctrl+Shift+R sends it, Ctrl+D throws it away"
+msgstr "Ctrl+Shift+R gönderir, Ctrl+D siler"
+
+msgid "Escape cancels the reply"
+msgstr "Escape yanıtı iptal eder"
+
+msgid "Up and Down Arrow to choose, Enter to add"
+msgstr "Yukarı ve aşağı okla seçin, Enter ile ekleyin"
+
+msgid "Use &hints, such as which keys send or throw away a voice note"
+msgstr "Sesli mesajı gönderme veya silme tuşları gibi &ipuçlarını seslendir"
+
+msgid "Voice message pla&yback speed (Ctrl+S in a chat):"
+msgstr "Sesli mesaj oynatma &hızı (sohbette Ctrl+S):"
+
+msgid "Voice note, {duration}, {channels}"
+msgstr "Sesli mesaj, {duration}, {channels}"
+
+msgid "{count} people"
+msgstr "{count} kişi"
+
+msgid "{speed}x"
+msgstr "{speed} kat"
+
+msgid "&Details:"
+msgstr "&Ayrıntılar:"
+
+msgid "&Groups in common ({count}):"
+msgstr "&Ortak gruplar ({count}):"
+
+msgid "&Participants ({count}):"
+msgstr "&Katılımcılar ({count}):"
+
+msgid "About: {text}"
+msgstr "Hakkında: {text}"
+
+msgid "Blocked"
+msgstr "Engellendi"
+
+msgid "Business account"
+msgstr "İşletme hesabı"
+
+msgid "Contact info"
+msgstr "Kişi bilgileri"
+
+msgid "Created by {name} on {date}"
+msgstr "Oluşturan: {name}, tarih: {date}"
+
+msgid "Created on {date}"
+msgstr "Oluşturulma tarihi: {date}"
+
+msgid "Description: {text}"
+msgstr "Açıklama: {text}"
+
+msgid "Group info"
+msgstr "Grup bilgileri"
+
+msgid "Phone: {number}"
+msgstr "Telefon: {number}"
+
+msgid "WhatsApp name: {name}"
+msgstr "WhatsApp adı: {name}"
+
+msgid "{name}, admin"
+msgstr "{name}, yönetici"
+
+msgid "&Options:"
+msgstr "&Seçenekler:"
+
+msgid "&View poll and vote"
+msgstr "&Anketi aç ve oy ver"
+
+msgid "&Vote"
+msgstr "&Oy ver"
+
+msgid "Voted &by:"
+msgstr "&Oy verenler:"
+
+msgid "Nobody yet"
+msgstr "Henüz oy veren yok"
+
+msgid "Poll"
+msgstr "Anket"
+
+msgid "Poll: {question}, {options} options, {votes} voted"
+msgstr "Anket: {question}, {options} seçenek, {votes} oy"
+
+msgid "Select one"
+msgstr "Bir seçenek seçin"
+
+msgid "Select one or more"
+msgstr "Bir veya daha fazla seçenek seçin"
+
+msgid "Vote removed"
+msgstr "Oy geri alındı"
+
+msgid "Voted"
+msgstr "Oy verildi"
+
+msgid "{option}, {count} votes"
+msgstr "{option}, {count} oy"
+
+msgid "{question}. {howMany}. {count} voted."
+msgstr "{question}. {howMany}. {count} kişi oy verdi."
+
+msgid "&Attach"
+msgstr "Dosy&a ekle"
+
+msgid "Attach files"
+msgstr "Dosya ekle"
+
+msgid "Attachments removed"
+msgstr "Ekler kaldırıldı"
+
+msgid "Sending {count}…"
+msgstr "{count} dosya gönderiliyor…"
+
+msgid "This file is larger than {size} MB. Send it from WhatsApp on your phone."
+msgstr "Bu dosya {size} MB sınırını aşıyor. Telefonunuzdaki WhatsApp'tan gönderin."
+
+msgid "Type a caption if you like. Enter sends, Escape removes the files"
+msgstr "İsterseniz bir açıklama yazın. Enter gönderir, Escape ekleri kaldırır"
+
+msgid "audio"
+msgstr "ses"
+
+msgid "document"
+msgstr "belge"
+
+msgid "photo"
+msgstr "fotoğraf"
+
+msgid "video"
+msgstr "video"
+
+msgid "{count} attached: {files}"
+msgstr "{count} ek eklendi: {files}"
+
+msgid "{count} sent"
+msgstr "{count} dosya gönderildi"
+
+msgid "&Download\tAlt+D"
+msgstr "&İndir\tAlt+D"
+
+msgid "Cancel"
+msgstr "İptal"
+
+msgid "Delete this message?\n\n{message}"
+msgstr "Bu mesaj silinsin mi?\n\n{message}"
+
+msgid "Message from {sender}"
+msgstr "{sender} adlı kişiden mesaj"
+
+msgid "Opening…"
+msgstr "Açılıyor…"
+
+msgid "Save file"
+msgstr "Dosyayı kaydet"
+
+msgid "Saved {name} in {folder}"
+msgstr "{name}, {folder} klasörüne kaydedildi"
+
+msgid "Saving…"
+msgstr "Kaydediliyor…"
+
+msgid "This message has no file"
+msgstr "Bu mesajda dosya yok"
+
+msgid "This message has no text"
+msgstr "Bu mesajda metin yok"
+
+msgid "Windows has no program to open {name}"
+msgstr "Windows'ta {name} dosyasını açabilecek bir program yok"
+
+msgid "{reaction} (yours)"
+msgstr "{reaction} (sizin tepkiniz)"
+
+msgid "reactions: {counts}, yours {mine}"
+msgstr "tepkiler: {counts}, sizin tepkiniz: {mine}"
+
+msgid "reactions: {counts}"
+msgstr "tepkiler: {counts}"
+
+msgid "&Chats (Space checks):"
+msgstr "&Sohbetler (Boşluk tuşuyla seçin):"
+
+msgid "&Filter (Alt+Shift+1 to Alt+Shift+4):"
+msgstr "&Filtre (Alt+Shift+1 ile Alt+Shift+4 arası):"
+
+msgid "&Forward"
+msgstr "&İlet"
+
+msgid "&Go to message"
+msgstr "&Mesaja git"
+
+msgid "All"
+msgstr "Tümü"
+
+msgid "Delivered to"
+msgstr "İletilen kişiler"
+
+msgid "Favorites"
+msgstr "Favoriler"
+
+msgid "Find messages containing:"
+msgstr "Şu metni içeren mesajları bul:"
+
+msgid "Forward to"
+msgstr "İletilecek sohbetler"
+
+msgid "Forwarded to {chats}"
+msgstr "İletildi: {chats}"
+
+msgid "Groups"
+msgstr "Gruplar"
+
+msgid "Message info"
+msgstr "Mesaj bilgisi"
+
+msgid "Message info is only for your own messages"
+msgstr "Yalnızca kendi gönderdiğiniz mesajların bilgisini görebilirsiniz"
+
+msgid "New chat"
+msgstr "Yeni sohbet"
+
+msgid "No links in this message"
+msgstr "Bu mesajda bağlantı yok"
+
+msgid "No messages contain {text}"
+msgstr "{text} içeren mesaj bulunamadı"
+
+msgid "No unread chats"
+msgstr "Okunmamış sohbet yok"
+
+msgid "Not delivered yet to {count}"
+msgstr "Henüz {count} kişiye iletilmedi"
+
+msgid "Not read yet by {count}"
+msgstr "Henüz {count} kişi okumadı"
+
+msgid "Opening {link}"
+msgstr "Açılıyor: {link}"
+
+msgid "&Search contacts, or type a phone number with country code:"
+msgstr "&Kişi arayın veya ülke koduyla bir telefon numarası yazın:"
+
+msgid "Played by"
+msgstr "Dinleyenler"
+
+msgid "Read by"
+msgstr "Okuyanlar"
+
+msgid "Search messages"
+msgstr "Mesajlarda ara"
+
+msgid "Searching…"
+msgstr "Aranıyor…"
+
+msgid "Sent {time}"
+msgstr "Gönderilme zamanı: {time}"
+
+msgid "This message has no photo"
+msgstr "Bu mesajda fotoğraf yok"
+
+msgid "Unread"
+msgstr "Okunmamış"
+
+msgid "draft: {text}"
+msgstr "taslak: {text}"
+
+msgid "{count} messages found"
+msgstr "{count} mesaj bulundu"
+
+msgid "{filter}, {count} chats"
+msgstr "{filter}, {count} sohbet"
+
+msgid "This number is not on WhatsApp."
+msgstr "Bu numara WhatsApp'ta kayıtlı değil."
+
+msgid "Type a phone number with its country code, such as +62 812 3456 7890."
+msgstr "Telefon numarasını ülke koduyla birlikte yazın. Örneğin +90 532 123 45 67."
+
+msgid "No unread messages"
+msgstr "Okunmamış mesaj yok"
+
+msgid "{count} unread messages"
+msgstr "{count} okunmamış mesaj"
+
+msgid "&Browser for the hidden mode:"
+msgstr "Gizli mod için &tarayıcı:"
+
+msgid "&Connect to WhatsApp through:"
+msgstr "WhatsApp'a &bağlanma yöntemi:"
+
+msgid "&Copy code"
+msgstr "Kodu &kopyala"
+
+msgid "&Get code"
+msgstr "&Kod al"
+
+msgid "&Hidden browser. Needs Brave, Google Chrome or another Chromium browser, version 120 or newer. None was found on this computer."
+msgstr "&Gizli tarayıcı. Brave, Google Chrome veya başka bir Chromium tarayıcısının 120 ya da daha yeni sürümü gerekir. Bu bilgisayarda uygun bir tarayıcı bulunamadı."
+
+msgid "&Hidden {browser} (recommended). WhatsApp runs in its own hidden browser, with no window. You link it once with a code on your phone. It uses about 400 to 600 MB of memory."
+msgstr "&Gizli {browser} (önerilen). WhatsApp, pencere açmadan ayrı bir tarayıcıda çalışır. Telefonunuzda bir kez kod girerek bağlantı kurarsınız. Yaklaşık 400–600 MB bellek kullanır."
+
+msgid "&New code"
+msgstr "&Yeni kod"
+
+msgid "&Start WhatsApp when NVDA starts, so new messages are read out"
+msgstr "Yeni mesajların seslendirilmesi için NVDA ile WhatsApp'ı da &başlat"
+
+msgid "Unlin&k this computer and remove its WhatsApp data…"
+msgstr "Bu bilgisayarın bağlantısını &kaldır ve WhatsApp verilerini sil…"
+
+msgid "&WhatsApp Web in your own browser. Uses the WhatsApp Web tab you have open in Brave or Chrome. Less safe: remote debugging stays on in that browser, and a program that is allowed in can control all of it, your other sites too. Use a browser profile only for WhatsApp."
+msgstr "Kendi tarayıcınızda &WhatsApp Web. Brave veya Chrome'da açık WhatsApp Web sekmesini kullanır. Bu yöntem daha az güvenlidir. Uzaktan hata ayıklama açık kalır ve izin verdiğiniz program, diğer siteler de dahil olmak üzere tüm tarayıcıyı denetleyebilir. Yalnızca WhatsApp için ayırdığınız bir tarayıcı profili kullanın."
+
+msgid "A hidden browser of the add-on's own"
+msgstr "Eklentiye ait gizli tarayıcı"
+
+msgid "Automatic (Brave first)"
+msgstr "Otomatik (önce Brave)"
+
+msgid "C&ode to type on your phone:"
+msgstr "Telefonunuza gireceğiniz &kod:"
+
+msgid "Code copied"
+msgstr "Kod kopyalandı"
+
+msgid "Code: {code}. Type it on your phone. Waiting for your phone…"
+msgstr "Kod: {code}. Kodu telefonunuza girin. Telefonunuz bekleniyor…"
+
+msgid "Getting a code…"
+msgstr "Kod alınıyor…"
+
+msgid "Link WhatsApp"
+msgstr "WhatsApp'a bağlan"
+
+msgid "Linked. Loading your chats…"
+msgstr "Bağlantı kuruldu. Sohbetler yükleniyor…"
+
+msgid "Log out of WhatsApp on this computer and remove the chats it keeps here? Your phone and your other linked devices keep everything. To use the hidden browser again, you link it again."
+msgstr "Bu bilgisayarda WhatsApp oturumu kapatılsın ve burada saklanan sohbet verileri silinsin mi? Telefonunuzdaki ve diğer bağlı cihazlardaki veriler kalır. Gizli tarayıcıyı tekrar kullanmak için yeniden bağlantı kurmanız gerekir."
+
+msgid "No browser on this computer can run WhatsApp hidden. Install Brave or Google Chrome, version 120 or newer, or choose WhatsApp Web in your own browser in NVDA's settings, WhatsApp Access."
+msgstr "Bu bilgisayarda WhatsApp'ı gizli çalıştırabilecek bir tarayıcı bulunamadı. Brave veya Google Chrome'un 120 ya da daha yeni bir sürümünü yükleyin. Kendi tarayıcınızı kullanmak için NVDA ayarlarından WhatsApp Access bölümünü açın ve WhatsApp Web seçeneğini seçin."
+
+msgid "On your phone, open WhatsApp, then Settings, Linked devices, Link a device. Choose Link with phone number instead, and type the code. Your phone may also show a notification asking for it."
+msgstr "Telefonunuzda WhatsApp'ı açın. Ayarlar, Bağlı cihazlar, Cihaz bağla yolunu izleyin. Telefon numarasıyla bağla seçeneğini seçip kodu girin. Telefonunuzda kod girmenizi isteyen bir bildirim de çıkabilir."
+
+msgid "Set up WhatsApp Access"
+msgstr "WhatsApp Access kurulumu"
+
+msgid "Start WhatsApp &when NVDA starts (hidden browser only)"
+msgstr "&NVDA açılınca WhatsApp'ı başlat (yalnızca gizli tarayıcı)"
+
+msgid "Starting WhatsApp…"
+msgstr "WhatsApp başlatılıyor…"
+
+msgid "The code expired. Press New code to get another one."
+msgstr "Kodun süresi doldu. Tekrar kod almak için Yeni kod düğmesine basın."
+
+msgid "This computer was unlinked from WhatsApp, and its data was removed."
+msgstr "Bu bilgisayarın WhatsApp bağlantısı kaldırıldı ve yerel WhatsApp verileri silindi."
+
+msgid "Unlink WhatsApp"
+msgstr "WhatsApp bağlantısını kaldır"
+
+msgid "WhatsApp Web in your own browser"
+msgstr "Kendi tarayıcınızda WhatsApp Web"
+
+msgid "WhatsApp Web is not logged in in {browser}. Log in there, then try again."
+msgstr "{browser} tarayıcısında WhatsApp Web oturumu açık değil. Oturum açıp tekrar deneyin."
+
+msgid "WhatsApp keeps stopping. Press NVDA+Shift+W to start it again."
+msgstr "WhatsApp sürekli kapanıyor. Yeniden başlatmak için NVDA+Shift+W tuşlarına basın."
+
+msgid "WhatsApp stopped. Starting it again…"
+msgstr "WhatsApp kapandı. Yeniden başlatılıyor…"
+
+msgid "Your &phone number, with country code, such as +62 812 3456 7890:"
+msgstr "Ülke koduyla birlikte &telefon numaranız. Örneğin +90 532 123 45 67:"
+
+msgid "Answer (NVDA+Alt+A)"
+msgstr "Yanıtla (NVDA+Alt+A)"
+
+msgid "Decline (NVDA+Alt+H)"
+msgstr "Reddet (NVDA+Alt+H)"
+
+msgid "End call (NVDA+Alt+H)"
+msgstr "Aramayı bitir (NVDA+Alt+H)"
+
+msgid "Mute (Ctrl+M)"
+msgstr "Mikrofonu kapat (Ctrl+M)"
+
+msgid "Unmute (Ctrl+M)"
+msgstr "Mikrofonu aç (Ctrl+M)"
+
+msgid "Answers a WhatsApp call, or shows the window of the call in progress"
+msgstr "WhatsApp aramasını yanıtlar veya devam eden aramanın penceresini gösterir"
+
+msgid "Declines a ringing WhatsApp call, or ends the call in progress"
+msgstr "Gelen WhatsApp aramasını reddeder veya devam eden aramayı bitirir"
+
+msgid "Call ended"
+msgstr "Arama sona erdi"
+
+msgid "Call ended, {duration}"
+msgstr "Arama sona erdi. Süre: {duration}"
+
+msgid "Calling {name}…"
+msgstr "{name} aranıyor…"
+
+msgid "Connected"
+msgstr "Bağlandı"
+
+msgid "Group calls are not supported yet"
+msgstr "Grup aramaları henüz desteklenmiyor"
+
+msgid "Incoming {kind} from {name}"
+msgstr "{name} adlı kişiden gelen {kind}"
+
+msgid "Microphone off"
+msgstr "Mikrofon kapalı"
+
+msgid "Microphone on"
+msgstr "Mikrofon açık"
+
+msgid "NVDA+Alt+A answers, NVDA+Alt+H declines"
+msgstr "NVDA+Alt+A yanıtlar, NVDA+Alt+H reddeder"
+
+msgid "No WhatsApp call"
+msgstr "Etkin WhatsApp araması yok"
+
+msgid "No answer"
+msgstr "Yanıt yok"
+
+msgid "The call did not respond. {detail}"
+msgstr "Aramadan yanıt alınamadı. {detail}"
+
+msgid "WhatsApp call"
+msgstr "WhatsApp araması"
+
+msgid "WhatsApp did not start the call. Try calling once from WhatsApp on your phone or in a browser."
+msgstr "WhatsApp aramayı başlatamadı. Telefonunuzdaki WhatsApp'tan veya tarayıcıdan bir kez aramayı deneyin."
+
+msgid "calling"
+msgstr "aranıyor"
+
+msgid "ended"
+msgstr "sona erdi"
+
+msgid "ringing"
+msgstr "çalıyor"
+
+msgid "video call"
+msgstr "görüntülü arama"
+
+msgid "voice call"
+msgstr "sesli arama"
+
+msgid "Declined"
+msgstr "Reddedildi"
+
+msgid "Sound processing in ca&lls:"
+msgstr "Aramalarda &ses işleme:"
+
+msgid "WhatsApp's own: echo cancellation and noise suppression (safest with speakers)"
+msgstr "WhatsApp varsayılanı: yankı giderme ve gürültü azaltma (hoparlör için en uygun)"
+
+msgid "Echo cancellation only: more natural, still fine with speakers"
+msgstr "Yalnızca yankı giderme: daha doğal ses, hoparlörle kullanılabilir"
+
+msgid "None: clearest, for headphones only"
+msgstr "Kapalı: en net ses, yalnızca kulaklıkla kullanın"
+
+msgid "&Archived chats:"
+msgstr "&Arşivlenen sohbetler:"
+
+msgid "&Call back"
+msgstr "&Geri ara"
+
+msgid "&Choose WAV file…"
+msgstr "&WAV dosyası seç…"
+
+msgid "&Like"
+msgstr "&Beğen"
+
+msgid "&Notifications for this chat…"
+msgstr "&Bu sohbetin bildirimleri…"
+
+msgid "&Play, stop or describe"
+msgstr "&Oynat, durdur veya betimle"
+
+msgid "&Play sound"
+msgstr "&Sesi çal"
+
+msgid "&Recent calls (Enter calls back):"
+msgstr "&Son aramalar (Enter ile geri arayın):"
+
+msgid "&Reply"
+msgstr "&Yanıtla"
+
+msgid "&What to say:"
+msgstr "&Seslendirilecek bilgiler:"
+
+msgid "&Sound:"
+msgstr "&Ses:"
+
+msgid "&Status updates:"
+msgstr "&Durum güncellemeleri:"
+
+msgid "A WAV file of your own"
+msgstr "Kendi WAV dosyanız"
+
+msgid "Always, even when the chat is muted"
+msgstr "Her zaman, sohbet sessize alınmış olsa bile"
+
+msgid "Archived (Ctrl+4)"
+msgstr "Arşivlenenler (Ctrl+4)"
+
+msgid "Arrows: next and previous. Ctrl+arrows: next and previous person. Voice and video statuses play by themselves; Enter stops or plays again, and describes a photo. Alt+Y: like. Alt+R: reply. Alt+D: download. Escape: close."
+msgstr "Ok tuşlarıyla önceki ve sonraki duruma, Ctrl ile birlikte önceki ve sonraki kişiye geçin. Sesli ve videolu durumlar kendiliğinden oynar. Enter oynatır, durdurur veya fotoğrafı betimler. Alt+Y beğenir, Alt+R yanıtlar, Alt+D indirir. Escape kapatır."
+
+msgid "As in the general settings"
+msgstr "Genel ayarları kullan"
+
+msgid "Bell"
+msgstr "Çan"
+
+msgid "Calls (Ctrl+3)"
+msgstr "Aramalar (Ctrl+3)"
+
+msgid "Chats (Ctrl+1)"
+msgstr "Sohbetler (Ctrl+1)"
+
+msgid "Choose a WAV file"
+msgstr "WAV dosyası seçin"
+
+msgid "Classic"
+msgstr "Klasik"
+
+msgid "Flute"
+msgstr "Flüt"
+
+msgid "Kalimba"
+msgstr "Kalimba"
+
+msgid "Never"
+msgstr "Hiçbir zaman"
+
+msgid "New message from {sender}"
+msgstr "{sender} adlı kişiden yeni mesaj"
+
+msgid "New message in {chat} from {sender}"
+msgstr "{chat} sohbetinde {sender} adlı kişiden yeni mesaj"
+
+msgid "No more status updates"
+msgstr "Başka durum güncellemesi yok"
+
+msgid "Notifications for {chat}"
+msgstr "{chat} bildirimleri"
+
+msgid "Only who it is from"
+msgstr "Yalnızca gönderen"
+
+msgid "Read out new &messages:"
+msgstr "&Yeni mesajları seslendir:"
+
+msgid "Read out what new messages say, not only who they are &from"
+msgstr "&Gönderenle birlikte mesajın içeriğini de seslendir"
+
+msgid "Show the phone number of people who are not in your &contacts"
+msgstr "Kişi &listenizde olmayanların telefon numarasını göster"
+
+msgid "Reply to status"
+msgstr "Durumu yanıtla"
+
+msgid "Reply to {name}'s status:"
+msgstr "{name} adlı kişinin durumuna yanıt yazın:"
+
+msgid "Saved"
+msgstr "Kaydedildi"
+
+msgid "Sound for new messages in &groups:"
+msgstr "&Gruptan gelen yeni mesajların sesi:"
+
+msgid "Sound for new messages in pe&rsonal chats:"
+msgstr "&Bire bir sohbetten gelen yeni mesajların sesi:"
+
+msgid "Status"
+msgstr "Durum"
+
+msgid "Status (Ctrl+2)"
+msgstr "Durum (Ctrl+2)"
+
+msgid "Who it is from and what it says"
+msgstr "Gönderen ve mesajın içeriği"
+
+msgid "incoming {kind}"
+msgstr "gelen {kind}"
+
+msgid "missed {kind}"
+msgstr "cevapsız {kind}"
+
+msgid "outgoing {kind}"
+msgstr "giden {kind}"
+
+msgid "{count} new"
+msgstr "{count} yeni"
+
+msgid "{count} seen"
+msgstr "{count} görüldü"
+
+msgid "{position} of {count}"
+msgstr "{position}/{count}"
+
+msgid "&Delete\tDelete"
+msgstr "&Sil\tDelete"
+
+msgid "&Delete chats\tDelete"
+msgstr "&Sohbetleri sil\tDelete"
+
+msgid "&Forward\tAlt+F"
+msgstr "&İlet\tAlt+F"
+
+msgid "C&lear selection\tEscape"
+msgstr "Seçimi &temizle\tEscape"
+
+msgid "Delete chats"
+msgstr "Sohbetleri sil"
+
+msgid "Delete {count} chats? Their messages are removed from this device.\n\n{names}"
+msgstr "{count} sohbet silinsin mi? Mesajları bu cihazdan kaldırılır.\n\n{names}"
+
+msgid "Not selected, {count} selected"
+msgstr "Seçim kaldırıldı, {count} öğe seçili"
+
+msgid "Selected, {count} selected"
+msgstr "Seçildi, {count} öğe seçili"
+
+msgid "Selection cleared"
+msgstr "Seçim temizlendi"
+
+msgid "{count} chats selected"
+msgstr "{count} sohbet seçili"
+
+msgid "{count} deleted"
+msgstr "{count} öğe silindi"
+
+msgid "{count} groups were kept: exit a group before deleting it"
+msgstr "{count} grup silinmedi. Bir grubu silmeden önce gruptan çıkın"
+
+msgid "{count} messages selected"
+msgstr "{count} mesaj seçili"
+
+msgid "{count} selected messages"
+msgstr "{count} seçili mesaj"
+
+msgid "Voice call (Ctrl+Shift+C)"
+msgstr "Sesli arama (Ctrl+Shift+C)"
+
+msgid "More options"
+msgstr "Diğer seçenekler"
+
+msgid "Group &info"
+msgstr "Grup &bilgileri"
+
+msgid "Contact &info"
+msgstr "Kişi &bilgileri"
+
+msgid "&Search in chat\tCtrl+F"
+msgstr "Sohbette &ara\tCtrl+F"
+
+msgid "Select &messages"
+msgstr "&Mesajları seç"
+
+msgid "Close chat"
+msgstr "Sohbeti kapat"
+
+msgid "Space selects a message, Shift+arrows select as you move, Escape clears the selection"
+msgstr "Boşluk bir mesajı seçer. Shift ve ok tuşları ilerlerken seçim yapar. Escape seçimi temizler"
+
+msgid "Sections (Enter opens):"
+msgstr "Bölümler (Enter ile açın):"
+
+msgid "{section}, current"
+msgstr "{section}, açık bölüm"
+
+msgid "&Download"
+msgstr "&İndir"
+
+msgid "This status is only text"
+msgstr "Bu durum yalnızca metin içeriyor"
+
+msgid "Volume of new message sounds and the ring, in percent:"
+msgstr "Yeni mesajların ve zilin ses seviyesi (yüzde):"
+
+msgid "Volume of other sounds (sent, recording, selecting), in percent:"
+msgstr "Diğer ses efektlerinin seviyesi (gönderme, kayıt ve seçim, yüzde):"
+
+msgid "Volume of voice notes and videos in chats, in percent:"
+msgstr "Sohbetteki sesli mesajların ve videoların ses seviyesi (yüzde):"
+
+msgid "Volume of statuses, in percent:"
+msgstr "Durumların ses seviyesi (yüzde):"
+
+msgid "Volume of the other person in calls, in percent:"
+msgstr "Aramada karşı tarafın ses seviyesi (yüzde):"
+
+msgid "Sound effects"
+msgstr "Ses efektleri"
+
+msgid "Notifications"
+msgstr "Bildirimler"
+
+msgid "Voice notes"
+msgstr "Sesli mesajlar"
+
+msgid "Statuses"
+msgstr "Durumlar"
+
+msgid "In call"
+msgstr "Arama sesi"
+
+msgid "{name} volume, {value} percent"
+msgstr "{name}, ses seviyesi yüzde {value}"
+
+msgid "{value} percent"
+msgstr "yüzde {value}"
+
+msgid "Sections:"
+msgstr "Bölümler:"
+
+msgid "&Recent calls:"
+msgstr "&Son aramalar:"
+
+msgid "Check for new versions on GitHub once a day (required updates are always looked for)"
+msgstr "Yeni sürümler için GitHub'ı günde bir kez denetle (zorunlu güncellemeler her zaman denetlenir)"
+
+msgid "not a contact"
+msgstr "rehberinizde kayıtlı değil"
+
+msgid "Check for updates now"
+msgstr "Güncellemeleri şimdi denetle"
+
+msgid "Checking for updates…"
+msgstr "Güncellemeler denetleniyor…"
+
+msgid "You have the newest version, {version}"
+msgstr "En yeni sürümü kullanıyorsunuz: {version}"
+
+msgid "No version has been published on GitHub yet."
+msgstr "GitHub'da henüz bir sürüm yayımlanmamış."
+
+msgid "Could not check for updates. Check your internet connection and try again."
+msgstr "Güncellemeler denetlenemedi. İnternet bağlantınızı denetleyip tekrar deneyin."
+
+msgid "Downloading version {version}…"
+msgstr "{version} sürümü indiriliyor…"
+
+msgid "The new version could not be downloaded. Try again later."
+msgstr "Yeni sürüm indirilemedi. Daha sonra tekrar deneyin."
+
+msgid "WhatsApp Access update"
+msgstr "WhatsApp Access güncellemesi"
+
+msgid "Version {new} is available. You have version {current}."
+msgstr "{new} sürümü yayımlandı. Yüklü sürümünüz: {current}."
+
+msgid "&What's new:"
+msgstr "&Yenilikler:"
+
+msgid "No description."
+msgstr "Açıklama yok."
+
+msgid "&Download and install"
+msgstr "&İndir ve yükle"
+
+msgid "&Not now"
+msgstr "&Şimdi değil"
+
+msgid "&About:"
+msgstr "&Hakkında:"
+
+msgid "&Add"
+msgstr "&Ekle"
+
+msgid "Add mem&bers…"
+msgstr "Üye &ekle…"
+
+msgid "Bloc&k…"
+msgstr "&Engelle…"
+
+msgid "&Choose"
+msgstr "&Seç"
+
+msgid "&Contact…"
+msgstr "&Kişi…"
+
+msgid "&Copy invite link"
+msgstr "Davet bağlantısını &kopyala"
+
+msgid "&Create"
+msgstr "&Oluştur"
+
+msgid "&Date (day/month/year):"
+msgstr "&Tarih (gün/ay/yıl):"
+
+msgid "&Delete this status"
+msgstr "Bu durumu &sil"
+
+msgid "&Description:"
+msgstr "&Açıklama:"
+
+msgid "&Documents"
+msgstr "&Belgeler"
+
+msgid "&End time (may be empty):"
+msgstr "&Bitiş saati (boş bırakılabilir):"
+
+msgid "&Event…"
+msgstr "&Etkinlik…"
+
+msgid "&Exit"
+msgstr "&Çık"
+
+msgid "&Find channels…"
+msgstr "Kanal &bul…"
+
+msgid "&Follow or open"
+msgstr "&Takip et veya aç"
+
+msgid "&Font:"
+msgstr "&Yazı tipi:"
+
+msgid "Join &the group call"
+msgstr "&Grup aramasına katıl"
+
+msgid "&Last seen:"
+msgstr "&Son görülme:"
+
+msgid "&Links"
+msgstr "&Bağlantılar"
+
+msgid "&Location (may be empty):"
+msgstr "&Konum (boş bırakılabilir):"
+
+msgid "&My status"
+msgstr "&Durumum"
+
+msgid "&Open in chat"
+msgstr "Sohbette &aç"
+
+msgid "&Open or join"
+msgstr "&Aç veya katıl"
+
+msgid "&Options, one per line:"
+msgstr "&Seçenekler (her satıra bir tane):"
+
+msgid "&Photos, videos and audio"
+msgstr "&Fotoğraflar, videolar ve sesler"
+
+msgid "&Post"
+msgstr "&Paylaş"
+
+msgid "&Question:"
+msgstr "&Soru:"
+
+msgid "&Read receipts:"
+msgstr "Okundu &bilgisi:"
+
+msgid "&Remove photo"
+msgstr "Fotoğrafı &kaldır"
+
+msgid "&Report only"
+msgstr "Yalnızca &şikâyet et"
+
+msgid "Report…"
+msgstr "Şikâyet et…"
+
+msgid "&Save"
+msgstr "&Kaydet"
+
+msgid "&Start time (hours:minutes):"
+msgstr "&Başlangıç saati (saat:dakika):"
+
+msgid "&Status:"
+msgstr "&Durum:"
+
+msgid "&Sticker…"
+msgstr "&Çıkartma…"
+
+msgid "&Unblock"
+msgstr "&Engeli kaldır"
+
+msgid "&Unfollow"
+msgstr "Takibi &bırak"
+
+msgid "&Unfollow channel"
+msgstr "Kanalı takip etmeyi &bırak"
+
+msgid "&Who can see when I'm online:"
+msgstr "Çevrimiçi &olduğumu kimler görebilir:"
+
+msgid "&Who reacted"
+msgstr "Tepki &verenler"
+
+msgid "&Write a status…"
+msgstr "Durum &yaz…"
+
+msgid "24 hours"
+msgstr "24 saat"
+
+msgid "7 days"
+msgstr "7 gün"
+
+msgid "90 days"
+msgstr "90 gün"
+
+msgid "A poll needs a question and at least two options"
+msgstr "Anket için bir soru ve en az iki seçenek gerekir"
+
+msgid "A&pprove new members"
+msgstr "Yeni üyeleri &onayla"
+
+msgid "Add a voice &call link"
+msgstr "Sesli &arama bağlantısı ekle"
+
+msgid "Add members"
+msgstr "Üye ekle"
+
+msgid "Add to &favorites"
+msgstr "&Favorilere ekle"
+
+msgid "Added"
+msgstr "Eklendi"
+
+msgid "Added to favorites"
+msgstr "Favorilere eklendi"
+
+msgid "All members can add &others"
+msgstr "Tüm üyeler başka &kişileri ekleyebilir"
+
+msgid "Allow &multiple answers"
+msgstr "Birden &fazla yanıta izin ver"
+
+msgid "Announcements: {name}"
+msgstr "Duyurular: {name}"
+
+msgid "Answered: {answer}"
+msgstr "Verilen yanıt: {answer}"
+
+msgid "Background &colour:"
+msgstr "&Arka plan rengi:"
+
+msgid "Block"
+msgstr "Engelle"
+
+msgid "Block {name}? Blocked contacts can't call you or send you messages."
+msgstr "{name} engellensin mi? Engellenen kişiler sizi arayamaz veya size mesaj gönderemez."
+
+msgid "Blocked contacts"
+msgstr "Engellenen kişiler"
+
+msgid "C&hannels you follow:"
+msgstr "&Takip ettiğiniz kanallar:"
+
+msgid "Call link: {link}"
+msgstr "Arama bağlantısı: {link}"
+
+msgid "Caption (may be empty):"
+msgstr "Açıklama (boş bırakılabilir):"
+
+msgid "Channels (Ctrl+6)"
+msgstr "Kanallar (Ctrl+6)"
+
+msgid "Channels found"
+msgstr "Kanallar bulundu"
+
+msgid "Chat cleared"
+msgstr "Sohbet temizlendi"
+
+msgid "Choose &photo…"
+msgstr "&Fotoğraf seç…"
+
+msgid "Choose a photo or video for your status"
+msgstr "Durumunuz için fotoğraf veya video seçin"
+
+msgid "Choose a profile photo"
+msgstr "Profil fotoğrafı seçin"
+
+msgid "Clear &all"
+msgstr "&Tümünü temizle"
+
+msgid "Clear c&hat…"
+msgstr "Sohbeti te&mizle…"
+
+msgid "Clear all messages in {name}? The chat stays in your list."
+msgstr "{name} sohbetindeki tüm mesajlar temizlensin mi? Sohbet, listenizde kalır."
+
+msgid "Clear chat"
+msgstr "Sohbeti temizle"
+
+msgid "Clear, &keep starred"
+msgstr "Yıldızlıları &koruyarak temizle"
+
+msgid "Co&mmunities:"
+msgstr "&Topluluklar:"
+
+msgid "Colour {number}"
+msgstr "Renk {number}"
+
+msgid "Communities (Ctrl+7)"
+msgstr "Topluluklar (Ctrl+7)"
+
+msgid "Create event"
+msgstr "Etkinlik oluştur"
+
+msgid "Create poll"
+msgstr "Anket oluştur"
+
+msgid "Default"
+msgstr "Varsayılan"
+
+msgid "Delete chat…"
+msgstr "Sohbeti sil…"
+
+msgid "Delete the chat with {name}? Its messages are removed from this device."
+msgstr "{name} ile sohbet silinsin mi? Mesajları bu cihazdan kaldırılır."
+
+msgid "Delete this status for everyone?"
+msgstr "Bu durum herkesten silinsin mi?"
+
+msgid "Desc&ription (may be empty):"
+msgstr "&Açıklama (boş bırakılabilir):"
+
+msgid "&Disappearing messages"
+msgstr "&Süreli mesajlar"
+
+msgid "Disappearing messages: {choice}"
+msgstr "Süreli mesajlar: {choice}"
+
+msgid "Dismiss as admin"
+msgstr "Yöneticilikten çıkar"
+
+msgid "Documents"
+msgstr "Belgeler"
+
+msgid "Done: {action}"
+msgstr "Tamamlandı: {action}"
+
+msgid "E&xit group…"
+msgstr "Gruptan &çık…"
+
+msgid "Ends: {when}"
+msgstr "Bitiş: {when}"
+
+msgid "Event &details"
+msgstr "Etkinlik &ayrıntıları"
+
+msgid "Event &name:"
+msgstr "Etkinlik &adı:"
+
+msgid "Event sent"
+msgstr "Etkinlik gönderildi"
+
+msgid "Event: {name}, {when}"
+msgstr "Etkinlik: {name}, {when}"
+
+msgid "Everyone"
+msgstr "Herkes"
+
+msgid "Exit and &delete"
+msgstr "Çık ve &sil"
+
+msgid "Exit group"
+msgstr "Gruptan çık"
+
+msgid "Exit {name}? Only the group's admins are told."
+msgstr "{name} grubundan çıkılsın mı? Yalnızca grup yöneticilerine bildirilir."
+
+msgid "Find channels"
+msgstr "Kanal bul"
+
+msgid "Find channels named:"
+msgstr "Şu ada sahip kanalları bul:"
+
+msgid "Find messages in all chats containing:"
+msgstr "Tüm sohbetlerde şu metni içeren mesajları bul:"
+
+msgid "Following {name}"
+msgstr "{name} takip ediliyor"
+
+msgid "For 24 hours"
+msgstr "24 saat boyunca"
+
+msgid "For 30 days"
+msgstr "30 gün boyunca"
+
+msgid "For 7 days"
+msgstr "7 gün boyunca"
+
+msgid "Going"
+msgstr "Katılacağım"
+
+msgid "Going ({count}): {names}"
+msgstr "Katılacaklar ({count}): {names}"
+
+msgid "Group &name:"
+msgstr "Grup &adı:"
+
+msgid "Group name:"
+msgstr "Grup adı:"
+
+msgid "Group {name} created"
+msgstr "{name} grubu oluşturuldu"
+
+msgid "Invite link copied"
+msgstr "Davet bağlantısı kopyalandı"
+
+msgid "Join {name}?"
+msgstr "{name} grubuna katılmak ister misiniz?"
+
+msgid "Joined {name}"
+msgstr "{name} grubuna katıldınız"
+
+msgid "Links"
+msgstr "Bağlantılar"
+
+msgid "Location: {place}"
+msgstr "Konum: {place}"
+
+msgid "Make group admin"
+msgstr "Grup yöneticisi yap"
+
+msgid "Manage &group…"
+msgstr "Grubu &yönet…"
+
+msgid "Manage group"
+msgstr "Grubu yönet"
+
+msgid "Manage {name}"
+msgstr "{name} grubunu yönet"
+
+msgid "Maybe"
+msgstr "Belki"
+
+msgid "Maybe ({count}): {names}"
+msgstr "Belki katılacaklar ({count}): {names}"
+
+msgid "Media, &links and docs"
+msgstr "Medya, &bağlantılar ve belgeler"
+
+msgid "Membe&rs…"
+msgstr "&Üyeler…"
+
+msgid "Members"
+msgstr "Üyeler"
+
+msgid "Messages found"
+msgstr "Bulunan mesajlar"
+
+msgid "My contacts"
+msgstr "Kişilerim"
+
+msgid "My contacts except some (set on your phone)"
+msgstr "Şu kişiler hariç kişilerim (telefondan ayarlayın)"
+
+msgid "My status"
+msgstr "Durumum"
+
+msgid "New group"
+msgstr "Yeni grup"
+
+msgid "New link copied"
+msgstr "Yeni bağlantı kopyalandı"
+
+msgid "New photo: {name}"
+msgstr "Yeni fotoğraf: {name}"
+
+msgid "No channels found"
+msgstr "Kanal bulunamadı"
+
+msgid "No messages found"
+msgstr "Mesaj bulunamadı"
+
+msgid "No pinned messages"
+msgstr "Sabitlenmiş mesaj yok"
+
+msgid "No starred messages"
+msgstr "Yıldızlı mesaj yok"
+
+msgid "No stickers yet. Stickers you send or favorite on your phone appear here."
+msgstr "Henüz çıkartma yok. Telefonunuzdan gönderdiğiniz veya favorilere eklediğiniz çıkartmalar burada görünür."
+
+msgid "No unread mentions"
+msgstr "Okunmamış bahsetme yok"
+
+msgid "Nobody"
+msgstr "Hiç kimse"
+
+msgid "Not going"
+msgstr "Katılmayacağım"
+
+msgid "Not going ({count}): {names}"
+msgstr "Katılmayacaklar ({count}): {names}"
+
+msgid "Nothing here yet"
+msgstr "Burada henüz bir şey yok"
+
+msgid "Off"
+msgstr "Kapalı"
+
+msgid "On"
+msgstr "Açık"
+
+msgid "Only &admins can send messages"
+msgstr "Yalnızca &yöneticiler mesaj gönderebilir"
+
+msgid "Only admins can &edit group info"
+msgstr "Grup bilgilerini yalnızca yöneticiler &düzenleyebilir"
+
+msgid "Only the number of reactions is known"
+msgstr "Yalnızca tepki sayısı biliniyor"
+
+msgid "Photos and videos"
+msgstr "Fotoğraflar ve videolar"
+
+msgid "Photos, videos and audio"
+msgstr "Fotoğraflar, videolar ve sesler"
+
+msgid "Pi&n"
+msgstr "&Sabitle"
+
+msgid "Pictures"
+msgstr "Görseller"
+
+msgid "&Pinned messages"
+msgstr "&Sabitlenmiş mesajlar"
+
+msgid "Pinned messages"
+msgstr "Sabitlenmiş mesajlar"
+
+msgid "Poll sent"
+msgstr "Anket gönderildi"
+
+msgid "Post a &photo or video…"
+msgstr "&Fotoğraf veya video paylaş…"
+
+msgid "Posting…"
+msgstr "Paylaşılıyor…"
+
+msgid "Privacy"
+msgstr "Gizlilik"
+
+msgid "Privacy saved"
+msgstr "Gizlilik ayarları kaydedildi"
+
+msgid "Privacy: last seen, read receipts, groups and more"
+msgstr "Gizlilik: son görülme, okundu bilgisi, gruplar ve daha fazlası"
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "Profile &photo:"
+msgstr "Profil &fotoğrafı:"
+
+msgid "Profile saved"
+msgstr "Profil kaydedildi"
+
+msgid "Profile: name, about and photo"
+msgstr "Profil: ad, hakkında ve fotoğraf"
+
+msgid "Reactions"
+msgstr "Tepkiler"
+
+msgid "Remove &from favorites"
+msgstr "&Favorilerden çıkar"
+
+msgid "Remove from group"
+msgstr "Gruptan çıkar"
+
+msgid "Remove {name} from the group?"
+msgstr "{name} gruptan çıkarılsın mı?"
+
+msgid "Removed from favorites"
+msgstr "Favorilerden çıkarıldı"
+
+msgid "Reply &privately…"
+msgstr "&Özelden yanıtla…"
+
+msgid "Reply privately"
+msgstr "Özelden yanıtla"
+
+msgid "Reply privately to {name}:"
+msgstr "{name} adlı kişiye özelden yanıt yazın:"
+
+msgid "Report"
+msgstr "Şikâyet et"
+
+msgid "Report and &block"
+msgstr "Şikâyet et ve &engelle"
+
+msgid "Report and &exit group"
+msgstr "Şikâyet et ve gruptan &çık"
+
+msgid "Report {name} to WhatsApp? The last messages in this chat are sent to WhatsApp."
+msgstr "{name} WhatsApp'a şikâyet edilsin mi? Bu sohbetteki son mesajlar WhatsApp'a gönderilir."
+
+msgid "Reported"
+msgstr "Şikâyet gönderildi"
+
+msgid "Request sent to the admins"
+msgstr "İstek yöneticilere gönderildi"
+
+msgid "Res&pond"
+msgstr "&Yanıt ver"
+
+msgid "Rese&t invite link"
+msgstr "Davet bağlantısını &yenile"
+
+msgid "Reset the invite link? The old link stops working."
+msgstr "Davet bağlantısı yenilensin mi? Eski bağlantı artık çalışmaz."
+
+msgid "Same as last seen"
+msgstr "Son görülme ayarını kullan"
+
+msgid "Save descr&iption"
+msgstr "Açıklamayı &kaydet"
+
+msgid "Save na&me"
+msgstr "Adı &kaydet"
+
+msgid "Script"
+msgstr "El yazısı"
+
+msgid "Se&ttings:"
+msgstr "&Ayarlar:"
+
+msgid "Search all chats"
+msgstr "Tüm sohbetlerde ara"
+
+msgid "Send contacts"
+msgstr "Kişileri gönder"
+
+msgid "Sent to {name}"
+msgstr "{name} adlı kişiye gönderildi"
+
+msgid "Serif"
+msgstr "Serif"
+
+msgid "Settings (Ctrl+8)"
+msgstr "Ayarlar (Ctrl+8)"
+
+msgid "Silence &unknown callers:"
+msgstr "&Bilinmeyen arayanları sessize al:"
+
+msgid "Starred &messages:"
+msgstr "&Yıldızlı mesajlar:"
+
+msgid "Starred (Ctrl+5)"
+msgstr "Yıldızlılar (Ctrl+5)"
+
+msgid "S&tart a group voice call"
+msgstr "&Grup sesli araması başlat"
+
+msgid "Starts: {when}"
+msgstr "Başlangıç: {when}"
+
+msgid "Status posted"
+msgstr "Durum paylaşıldı"
+
+msgid "Sticker {number}, {kind}"
+msgstr "Çıkartma {number}, {kind}"
+
+msgid "Stickers"
+msgstr "Çıkartmalar"
+
+msgid "The photo will be removed"
+msgstr "Fotoğraf kaldırılacak"
+
+msgid "Type the event's name, and its date and time like 25/12/2026 and 10:00"
+msgstr "Etkinliğin adını, tarihini ve saatini girin. Tarih için 25/12/2026, saat için 10:00 biçimini kullanın"
+
+msgid "Unbloc&k"
+msgstr "Engeli &kaldır"
+
+msgid "Un&pin"
+msgstr "&Sabitlemeyi kaldır"
+
+msgid "Unblocked"
+msgstr "Engel kaldırıldı"
+
+msgid "Unfollowed {name}"
+msgstr "{name} artık takip edilmiyor"
+
+msgid "&Unread mentions\tCtrl+Shift+M"
+msgstr "&Okunmamış bahsetmeler\tCtrl+Shift+M"
+
+msgid "Unread mentions"
+msgstr "Okunmamış bahsetmeler"
+
+msgid "View once, open it on your phone: {content}"
+msgstr "Bir kez görüntülenebilir. Telefonunuzdan açın: {content}"
+
+msgid "WhatsApp is connected again"
+msgstr "WhatsApp yeniden bağlandı"
+
+msgid "WhatsApp lost its connection. Messages are sent when it is back."
+msgstr "WhatsApp bağlantısı kesildi. Mesajlar bağlantı kurulduğunda gönderilecek."
+
+msgid "Who can add me to &groups:"
+msgstr "Beni &gruplara kimler ekleyebilir:"
+
+msgid "Write a status"
+msgstr "Durum yaz"
+
+msgid "You are in no community"
+msgstr "Hiçbir topluluğa üye değilsiniz"
+
+msgid "You blocked nobody"
+msgstr "Engellediğiniz kişi yok"
+
+msgid "You follow no channels. Find channels with the button below."
+msgstr "Takip ettiğiniz kanal yok. Aşağıdaki düğmeyle kanal bulabilirsiniz."
+
+msgid "You have no status now"
+msgstr "Şu anda durumunuz yok"
+
+msgid "You left {name}"
+msgstr "{name} grubundan çıktınız"
+
+msgid "Your &name:"
+msgstr "&Adınız:"
+
+msgid "Your status"
+msgstr "Durumunuz"
+
+msgid "admin"
+msgstr "yönetici"
+
+msgid "animated"
+msgstr "hareketli"
+
+msgid "canceled"
+msgstr "iptal edildi"
+
+msgid "favorite"
+msgstr "favori"
+
+msgid "following"
+msgstr "takip ediliyor"
+
+msgid "not joined"
+msgstr "katılmadınız"
+
+msgid "not joined, asks the admins"
+msgstr "katılmadınız, yönetici onayı gerekiyor"
+
+msgid "recent"
+msgstr "son kullanılan"
+
+msgid "request sent"
+msgstr "istek gönderildi"
+
+msgid "verified"
+msgstr "doğrulanmış"
+
+msgid "{chat}: {message}"
+msgstr "{chat}: {message}"
+
+msgid "{count} could not be added. WhatsApp offers to send them an invite."
+msgstr "{count} kişi eklenemedi. WhatsApp bu kişilere davet göndermeyi öneriyor."
+
+msgid "{name}, {count} followers"
+msgstr "{name}, {count} takipçi"
+
+msgid "{name}, {count} groups"
+msgstr "{name}, {count} grup"
+
+msgid "{status}. Not seen yet"
+msgstr "{status}. Henüz gören yok"
+
+msgid "{status}. Seen by {count}: {names}"
+msgstr "{status}. {count} kişi gördü: {names}"
+
+msgid "Channel update"
+msgstr "Kanal güncellemesi"
+
+msgid "disappearing messages, {count} days"
+msgstr "süreli mesajlar, {count} gün"
+
+msgid "disappearing messages, {count} hours"
+msgstr "süreli mesajlar, {count} saat"
+
+msgid "disappearing messages, 1 day"
+msgstr "süreli mesajlar, 1 gün"
+
+msgid "Return to call (NVDA+Alt+A)"
+msgstr "Aramaya dön (NVDA+Alt+A)"
+
+msgid "In a call with {name}"
+msgstr "{name} ile görüşülüyor"
+
+msgid "Unmute microphone (Ctrl+M)"
+msgstr "Mikrofonu aç (Ctrl+M)"
+
+msgid "Mute microphone (Ctrl+M)"
+msgstr "Mikrofonu kapat (Ctrl+M)"
+
+msgid "Rea&ct…"
+msgstr "&Tepki ver…"
+
+msgid "&Participants:"
+msgstr "&Katılımcılar:"
+
+msgid "Lower hand (Ctrl+H)"
+msgstr "El indir (Ctrl+H)"
+
+msgid "Raise hand (Ctrl+H)"
+msgstr "El kaldır (Ctrl+H)"
+
+msgid "&Ask to mute"
+msgstr "&Mikrofonu kapatmasını iste"
+
+msgid "Asked {name} to mute"
+msgstr "{name} adlı kişiden mikrofonunu kapatması istendi"
+
+msgid "Sent {emoji}"
+msgstr "{emoji} gönderildi"
+
+msgid "hand raised"
+msgstr "el kaldırdı"
+
+msgid "Hand raised"
+msgstr "El kaldırıldı"
+
+msgid "Hand lowered"
+msgstr "El indirildi"
+
+msgid "{name} joined"
+msgstr "{name} katıldı"
+
+msgid "{name} left"
+msgstr "{name} ayrıldı"
+
+msgid "{name} raised a hand"
+msgstr "{name} el kaldırdı"
+
+msgid "Nobody is speaking"
+msgstr "Konuşan yok"
+
+msgid "Someone in the call muted your microphone"
+msgstr "Aramadaki biri mikrofonunuzu kapattı"
+
+msgid "Not in a call"
+msgstr "Devam eden arama yok"
+
+msgid "Turns the microphone off or on again during a WhatsApp call, from any program"
+msgstr "Herhangi bir programdayken WhatsApp aramasının mikrofonunu kapatır veya açar"
+
+msgid "call in progress"
+msgstr "arama devam ediyor"
+
+msgid "{name}, call in progress, you are in it"
+msgstr "{name}, devam eden aramaya katıldınız"
+
+msgid "{name}, call in progress, join"
+msgstr "{name}, arama devam ediyor, katılabilirsiniz"
+
+msgid "Joining…"
+msgstr "Katılınıyor…"
+
+msgid "Select the message to reply to in the messages list first"
+msgstr "Önce mesaj listesinden yanıtlayacağınız mesajı seçin"
+
+msgid "No other chat"
+msgstr "Başka sohbet yok"
+
+msgid "Send the voice note with Ctrl+Shift+R or throw it away with Ctrl+D first"
+msgstr "Önce Ctrl+Shift+R ile sesli mesajı gönderin veya Ctrl+D ile silin"
+
+msgid "Microphone and &speaker…"
+msgstr "Mikrofon ve &hoparlör…"
+
+msgid "Microphone and speaker"
+msgstr "Mikrofon ve hoparlör"
+
+msgid "&Microphone:"
+msgstr "&Mikrofon:"
+
+msgid "&Speaker:"
+msgstr "&Hoparlör:"
+
+msgid "Could not change the device. {detail}"
+msgstr "Ses aygıtı değiştirilemedi. {detail}"
+
+msgid "Windows default"
+msgstr "Windows varsayılanı"
+
+msgid "Sp&eaker for calls, voice notes and statuses:"
+msgstr "Aramalar, sesli mesajlar ve durumlar için &hoparlör:"
+
+msgid "No message of yours to edit here"
+msgstr "Burada düzenleyebileceğiniz bir mesajınız yok"
+
+msgid "Only your own messages can be edited"
+msgstr "Yalnızca kendi mesajlarınızı düzenleyebilirsiniz"
+
+msgid "Only text messages can be edited"
+msgstr "Yalnızca metin mesajları düzenlenebilir"
+
+msgid "This message can't be edited any more: WhatsApp allows edits for 15 minutes after sending"
+msgstr "Bu mesaj artık düzenlenemez. WhatsApp gönderimden sonra 15 dakika boyunca düzenlemeye izin verir"
+
+msgid "Editing your message"
+msgstr "Mesajınız düzenleniyor"
+
+msgid "Editing: {text}"
+msgstr "Düzenlenen metin: {text}"
+
+msgid "Enter saves, Escape cancels"
+msgstr "Enter kaydeder, Escape iptal eder"
+
+msgid "Write the new text, or press Escape to leave the message as it is"
+msgstr "Yeni metni yazın. Mesajı olduğu gibi bırakmak için Escape tuşuna basın"
+
+msgid "Not changed"
+msgstr "Değişiklik yapılmadı"
+
+msgid "Editing cancelled"
+msgstr "Düzenleme iptal edildi"
+
+msgid "Cancel edit"
+msgstr "Düzenlemeyi iptal et"
+
+msgid "edited"
+msgstr "düzenlendi"
+
+msgid "{count} emoji"
+msgstr "{count} emoji"
+
+msgid "Left and Right Arrow to choose, Enter to add"
+msgstr "Sol ve sağ okla seçin, Enter ile ekleyin"
+
+msgid "{emoji}, {position} of {count}"
+msgstr "{emoji}, {position}/{count}"
+
+msgid "bold"
+msgstr "kalın"
+
+msgid "italic"
+msgstr "italik"
+
+msgid "strikethrough"
+msgstr "üstü çizili"
+
+msgid "{format} off"
+msgstr "{format} kapalı"
+
+msgid "Choose a WAV file for personal chats…"
+msgstr "Bire bir sohbetler için WAV dosyası seçin…"
+
+msgid "Choose a WAV file for groups…"
+msgstr "Gruplar için WAV dosyası seçin…"
+
+msgid "Choose a WAV file for the ringtone…"
+msgstr "Zil sesi için WAV dosyası seçin…"
+
+msgid "Ri&ngtone for calls:"
+msgstr "Arama &zil sesi:"
+
+msgid "Ring"
+msgstr "Zil"
+
+msgid "None, NVDA only says who calls"
+msgstr "Yok, NVDA yalnızca arayanı söyler"
+
+msgid "Your file: {name}"
+msgstr "Dosyanız: {name}"
+
+msgid "Windows: {name}"
+msgstr "Windows: {name}"
+
+msgid "Play"
+msgstr "Çal"
+
+msgid "Stopped"
+msgstr "Durduruldu"
+
+msgid "No sound chosen"
+msgstr "Ses seçilmedi"
+
+msgid "&Open the folder for your own sounds"
+msgstr "Kendi &sesleriniz için klasörü aç"
+
+msgid "Put WAV files here named as the add-on's sounds below, such as sent.wav. Each one plays instead of the add-on's sound; the others stay as they are."
+msgstr "WAV dosyalarını eklentinin aşağıdaki sesleriyle aynı adı kullanarak buraya koyun. Örneğin sent.wav. Eklediğiniz her dosya, eklentinin aynı adlı sesinin yerine çalınır."
+
+msgid "The folder for your own sounds could not be opened"
+msgstr "Kendi sesleriniz için olan klasör açılamadı"
+
+msgid "From any program"
+msgstr "Herhangi bir programda"
+
+msgid "General"
+msgstr "Genel"
+
+msgid "Chat list"
+msgstr "Sohbet listesi"
+
+msgid "Chat"
+msgstr "Sohbet"
+
+msgid "Typing a message"
+msgstr "Mesaj yazma"
+
+msgid "Messages"
+msgstr "Mesajlar"
+
+msgid "Select"
+msgstr "Seçim"
+
+msgid "Voice messages"
+msgstr "Sesli mesajlar"
+
+msgid "Calls"
+msgstr "Aramalar"
+
+msgid "Open WhatsApp"
+msgstr "WhatsApp'ı aç"
+
+msgid "Answer the call, or return to the call"
+msgstr "Aramayı yanıtla veya aramaya dön"
+
+msgid "Decline or end the call"
+msgstr "Aramayı reddet veya bitir"
+
+msgid "Mute or unmute the microphone"
+msgstr "Mikrofonu kapat veya aç"
+
+msgid "Ctrl+1 to Ctrl+8"
+msgstr "Ctrl+1 ile Ctrl+8 arası"
+
+msgid "Chats, Status, Calls, Archived, Starred, Channels, Communities, Settings"
+msgstr "Sohbetler, Durum, Aramalar, Arşivlenenler, Yıldızlılar, Kanallar, Topluluklar, Ayarlar"
+
+msgid "Search messages in all chats"
+msgstr "Tüm sohbetlerde mesaj ara"
+
+msgid "Next section; in a chat, next chat"
+msgstr "Sonraki bölüme geç. Sohbetteyken sonraki sohbete geç"
+
+msgid "Previous section; in a chat, previous chat"
+msgstr "Önceki bölüme geç. Sohbetteyken önceki sohbete geç"
+
+msgid "Choose a volume: sound effects, notifications, voice messages, status, call"
+msgstr "Ses türünü seç: efektler, bildirimler, sesli mesajlar, durum, arama"
+
+msgid "Volume down, volume up"
+msgstr "Sesi azalt, sesi artır"
+
+msgid "Keyboard shortcuts"
+msgstr "Klavye kısayolları"
+
+msgid "Close chat, or close the window; WhatsApp keeps running"
+msgstr "Sohbeti veya pencereyi kapat. WhatsApp çalışmaya devam eder"
+
+msgid "Search chats"
+msgstr "Sohbetlerde ara"
+
+msgid "Alt+Shift+1 to Alt+Shift+4"
+msgstr "Alt+Shift+1 ile Alt+Shift+4 arası"
+
+msgid "All, Unread, Groups, Favorites"
+msgstr "Tümü, Okunmamış, Gruplar, Favoriler"
+
+msgid "Next unread chat"
+msgstr "Sonraki okunmamış sohbet"
+
+msgid "Open chat"
+msgstr "Sohbeti aç"
+
+msgid "Applications"
+msgstr "Uygulama tuşu"
+
+msgid "Archive, mute, pin, mark as unread, notifications"
+msgstr "Arşivle, sessize al, sabitle, okunmadı olarak işaretle, bildirimler"
+
+msgid "Delete chat"
+msgstr "Sohbeti sil"
+
+msgid "Type a message"
+msgstr "Mesaj yaz"
+
+msgid "Online or last seen"
+msgstr "Çevrimiçi veya son görülme"
+
+msgid "Search in chat"
+msgstr "Sohbette ara"
+
+msgid "Voice call"
+msgstr "Sesli arama"
+
+msgid "Attach"
+msgstr "Ek ekle"
+
+msgid "Send"
+msgstr "Gönder"
+
+msgid "New line"
+msgstr "Yeni satır"
+
+msgid "Up Arrow, in the empty box"
+msgstr "Mesaj kutusu boşken Yukarı Ok"
+
+msgid "Edit last message"
+msgstr "Son mesajı düzenle"
+
+msgid "Bold"
+msgstr "Kalın"
+
+msgid "Italic"
+msgstr "İtalik"
+
+msgid "Strikethrough"
+msgstr "Üstü çizili"
+
+msgid "Mention someone: Up and Down Arrow choose, Enter adds"
+msgstr "Birinden bahset: Yukarı ve aşağı ok seçer, Enter ekler"
+
+msgid ":name"
+msgstr ":ad"
+
+msgid "Emoji: Left and Right Arrow choose, Enter adds"
+msgstr "Emoji: Sol ve sağ ok seçer, Enter ekler"
+
+msgid "Paste; files copied in File Explorer are attached"
+msgstr "Yapıştır. Dosya Gezgini'nden kopyalanan dosyalar eklenir"
+
+msgid "Cancel reply or edit"
+msgstr "Yanıtı veya düzenlemeyi iptal et"
+
+msgid "Play or pause a voice message; open a photo, video or document"
+msgstr "Sesli mesajı oynat veya duraklat. Fotoğrafı, videoyu veya belgeyi aç"
+
+msgid "Voice message speed: 1x, 1.5x, 2x"
+msgstr "Sesli mesaj hızı: 1, 1,5 veya 2 kat"
+
+msgid "Reply"
+msgstr "Yanıtla"
+
+msgid "React"
+msgstr "Tepki ver"
+
+msgid "Forward"
+msgstr "İlet"
+
+msgid "Read the message's text"
+msgstr "Mesaj metnini oku"
+
+msgid "Copy"
+msgstr "Kopyala"
+
+msgid "Download"
+msgstr "İndir"
+
+msgid "Open link"
+msgstr "Bağlantıyı aç"
+
+msgid "Describe photo"
+msgstr "Fotoğrafı betimle"
+
+msgid "Star, edit, pin, reply privately, and more"
+msgstr "Yıldızla, düzenle, sabitle, özelden yanıtla ve daha fazlası"
+
+msgid "Up Arrow, on the first message"
+msgstr "İlk mesajdayken Yukarı Ok"
+
+msgid "Load older messages"
+msgstr "Daha eski mesajları yükle"
+
+msgid "Shift+Up Arrow, Shift+Down Arrow"
+msgstr "Shift+Yukarı Ok, Shift+Aşağı Ok"
+
+msgid "Select while moving"
+msgstr "İlerlerken seç"
+
+msgid "Space"
+msgstr "Boşluk"
+
+msgid "Select or unselect"
+msgstr "Seç veya seçimi kaldır"
+
+msgid "Select all"
+msgstr "Tümünü seç"
+
+msgid "Clear selection"
+msgstr "Seçimi temizle"
+
+msgid "Record; while recording, stop and listen"
+msgstr "Kaydı başlat. Kayıt sırasında durdur ve dinle"
+
+msgid "Send voice message"
+msgstr "Sesli mesaj gönder"
+
+msgid "Pause or resume recording"
+msgstr "Kaydı duraklat veya sürdür"
+
+msgid "Delete voice message"
+msgstr "Sesli mesajı sil"
+
+msgid "Mute or unmute"
+msgstr "Mikrofonu kapat veya aç"
+
+msgid "Raise or lower hand"
+msgstr "El kaldır veya indir"
+
+msgid "Who is speaking"
+msgstr "Kim konuşuyor?"
+
+msgid "Hide the call window; the call goes on"
+msgstr "Arama penceresini gizle. Arama devam eder"
+
+msgid "Left and Right Arrow"
+msgstr "Sol ve sağ ok"
+
+msgid "Previous and next status"
+msgstr "Önceki ve sonraki durum"
+
+msgid "Ctrl+Left and Ctrl+Right Arrow"
+msgstr "Ctrl+Sol Ok ve Ctrl+Sağ Ok"
+
+msgid "Previous and next person"
+msgstr "Önceki ve sonraki kişi"
+
+msgid "Play or stop; describe a photo"
+msgstr "Oynat, durdur veya fotoğrafı betimle"
+
+msgid "Like"
+msgstr "Beğen"
+
+msgid "Read out the next voice message when voice messages play one after another"
+msgstr "Sesli mesajlar art arda oynatıldığında sıradaki mesajın bilgilerini seslendir"
+
+msgid "Translate what you wrote; again, your own words back"
+msgstr "Yazdığını çevir. Tekrar basınca özgün metne dön"
+
+msgid "Your own words back: {text}"
+msgstr "Özgün metin geri yüklendi: {text}"
+
+msgid "&Translate messages into (Ctrl+T):"
+msgstr "&Mesajları şu dile çevir (Ctrl+T):"
+
+msgid "Write the message first, then Ctrl+T translates it"
+msgstr "Önce mesajı yazın, ardından Ctrl+T ile çevirin"
+
+msgid "Translate what I write into (Ctrl+T in the message box):"
+msgstr "Yazdıklarımı şu dile çevir (mesaj kutusunda Ctrl+T):"
+
+msgid "Translating"
+msgstr "Çevriliyor"
+
+msgid "Already in {language}"
+msgstr "Metin zaten bu dilde: {language}"
+
+msgid "From {language}: {text}"
+msgstr "Kaynak dil {language}: {text}"
+
+msgid "NVDA's language"
+msgstr "NVDA'nın dili"
+
+msgid "In {language}: {text}"
+msgstr "{language} çevirisi: {text}"
+
+msgid "Translate into your language; twice, show the translation"
+msgstr "Kendi diline çevir. İki kez basınca çeviriyi göster"
+
+msgid "Translation of a message from {sender}"
+msgstr "{sender} adlı kişinin mesajının çevirisi"
+
+msgid "Enter sends it, Ctrl+T gives back your own words"
+msgstr "Enter gönderir, Ctrl+T özgün metni geri getirir"
+
+msgid "Could not translate. Check the internet connection and try again"
+msgstr "Çeviri yapılamadı. İnternet bağlantınızı denetleyip tekrar deneyin"
+
+msgid "WhatsApp is not running. NVDA+Shift+W opens it"
+msgstr "WhatsApp çalışmıyor. NVDA+Shift+W ile açabilirsiniz"
+
+msgid "&Close WhatsApp"
+msgstr "WhatsApp'ı &kapat"
+
+msgid "- You stay linked: NVDA+Shift+W opens WhatsApp again, without linking the phone."
+msgstr "- Bağlantınız korunur. Telefonu yeniden bağlamadan NVDA+Shift+W ile WhatsApp'ı açabilirsiniz."
+
+msgid "- The hidden browser stops, and the memory it used is given back."
+msgstr "- Gizli tarayıcı kapanır ve kullandığı bellek boşalır."
+
+msgid "WhatsApp closed. NVDA+Shift+W opens it again"
+msgstr "WhatsApp kapatıldı. NVDA+Shift+W ile yeniden açabilirsiniz"
+
+msgid "- No new messages, calls or notifications reach you here. Your phone still gets them."
+msgstr "- Bu bilgisayara yeni mesaj, arama veya bildirim gelmez. Telefonunuza gelmeye devam eder."
+
+msgid "- A call going on now ends."
+msgstr "- Devam eden arama sona erer."
+
+msgid "What happens:"
+msgstr "Kapatırsanız:"
+
+msgid "Close WhatsApp"
+msgstr "WhatsApp'ı kapat"
+
+msgid "Closing WhatsApp stops it on this computer until you open it again:"
+msgstr "WhatsApp'ı kapattığınızda, yeniden açana kadar bu bilgisayarda çalışmaz:"
+
+msgid "Close Wh&atsApp fully (NVDA+Alt+Backspace)…"
+msgstr "WhatsApp'ı &tamamen kapat (NVDA+Alt+Backspace)…"
+
+msgid "Close WhatsApp fully, after asking"
+msgstr "Onay isteyerek WhatsApp'ı tamamen kapat"
+
+msgid "Closes WhatsApp fully, after asking: no messages or calls arrive until it is opened again"
+msgstr "Onay isteyerek WhatsApp'ı tamamen kapatır. Yeniden açılana kadar mesaj veya arama gelmez"
+
+msgid "- If WhatsApp starts with NVDA, it starts again the next time NVDA starts."
+msgstr "- WhatsApp NVDA ile başlıyorsa, NVDA bir sonraki açılışında yeniden başlar."
+
+msgid "{name} was not opened: files of this kind can run programs. If you trust the sender, save it with Alt+D."
+msgstr "{name} açılmadı. Bu tür dosyalar program çalıştırabilir. Gönderene güveniyorsanız Alt+D ile kaydedin."
+
+msgid "This file cannot be downloaded any more. Open it in WhatsApp on your phone."
+msgstr "Bu dosya artık indirilemiyor. Telefonunuzdaki WhatsApp'tan açın."
+
+msgid "The file could not be saved ({reason})."
+msgstr "Dosya kaydedilemedi ({reason})."
+
+msgid "{sent} of {count} sent; Enter sends the rest"
+msgstr "{count} dosyadan {sent} tanesi gönderildi. Enter kalanları gönderir"
+
+msgid "WhatsApp has changed, so these are off until the add-on is updated: {features}"
+msgstr "WhatsApp'taki değişiklikler nedeniyle eklenti güncellenene kadar şu özellikler devre dışı: {features}"
+
+msgid "edited messages"
+msgstr "düzenlenen mesajlar"
+
+msgid "delivered and read"
+msgstr "iletildi ve okundu bilgisi"
+
+msgid "reactions"
+msgstr "tepkiler"
+
+msgid "the chosen microphone"
+msgstr "seçilen mikrofon"
+
+msgid "calls"
+msgstr "aramalar"
+
+msgid "connection lost and back"
+msgstr "bağlantı kesilmesi ve yeniden bağlanma"
+
+msgid "the chat list updating by itself"
+msgstr "sohbet listesinin kendiliğinden güncellenmesi"
+
+msgid "This file is larger than {size} MB. Open it in WhatsApp on your phone."
+msgstr "Bu dosya {size} MB sınırını aşıyor. Telefonunuzdaki WhatsApp'tan açın."
+
+msgid "Could not find out who is speaking ({reason})"
+msgstr "Kimin konuştuğu belirlenemedi ({reason})"
+
+msgid "The hand could not be raised or lowered ({reason})"
+msgstr "El kaldırılamadı veya indirilemedi ({reason})"
+
+msgid "The microphone could not be changed ({reason})"
+msgstr "Mikrofon değiştirilemedi ({reason})"
+
+msgid "Liked: a heart was sent to {name} as a reply to the status"
+msgstr "Beğenildi. Duruma yanıt olarak {name} adlı kişiye bir kalp gönderildi"
+
+msgid "Already liked"
+msgstr "Zaten beğenilmiş"
+
+msgid "Profile saved. About was not emptied: WhatsApp needs some text there."
+msgstr "Profil kaydedildi. WhatsApp bu alanın boş kalmasına izin vermediği için Hakkında metni korundu."
+
+msgid "WhatsApp Access was updated. Restart NVDA to open WhatsApp again"
+msgstr "WhatsApp Access güncellendi. WhatsApp'ı açmak için NVDA'yı yeniden başlatın"
+
+msgid "Some of WhatsApp's data on this computer could not be removed. Restart NVDA, then unlink again."
+msgstr "WhatsApp'ın bu bilgisayardaki bazı verileri silinemedi. NVDA'yı yeniden başlatıp bağlantıyı kaldırmayı tekrar deneyin."
+
+msgid "WhatsApp's data was removed from this computer, but WhatsApp could not be told. Remove this computer under Linked devices on your phone."
+msgstr "WhatsApp verileri bu bilgisayardan silindi ancak WhatsApp'a bağlantının kaldırıldığı bildirilemedi. Telefonunuzda Bağlı cihazlar bölümünden bu bilgisayarı kaldırın."
+
+msgid "Recording stopped after 30 minutes"
+msgstr "Kayıt 30 dakika sonra durduruldu"
+
+msgid "The file could not be opened safely here. Save it with Alt+D instead."
+msgstr "Dosya burada güvenli biçimde açılamadı. Alt+D ile kaydedin."
+
+msgid "The update needed to use WhatsApp is on its way"
+msgstr "WhatsApp'ı kullanmak için gereken güncelleme hazırlanıyor"
+
+msgid "WhatsApp Web changed, and WhatsApp Access {current} no longer works with it. Install version {new} to use WhatsApp again; until then WhatsApp stays closed."
+msgstr "WhatsApp Web değişti ve WhatsApp Access {current} artık onunla çalışmıyor. WhatsApp'ı yeniden kullanmak için {new} sürümünü yükleyin. O zamana kadar WhatsApp kapalı kalır."
+
+msgid "&Later"
+msgstr "&Daha sonra"
+
+msgid "WhatsApp Access must be updated before WhatsApp can be used again"
+msgstr "WhatsApp'ı yeniden kullanabilmek için WhatsApp Access güncellenmeli"
+
+msgid "&Document…"
+msgstr "&Belge…"
+
+msgid "&Photos and videos…"
+msgstr "&Fotoğraflar ve videolar…"
+
+msgid "&Audio…"
+msgstr "&Ses…"
+
+msgid "P&oll…"
+msgstr "&Anket…"
+
+msgid "Audio"
+msgstr "Ses"
+
+msgid "A poll can have at most {count} options"
+msgstr "Bir ankette en fazla {count} seçenek olabilir"
+
+msgid "The question can be at most {count} characters"
+msgstr "Soru en fazla {count} karakter olabilir"
+
+msgid "Each option can be at most {count} characters: {option}"
+msgstr "Her seçenek en fazla {count} karakter olabilir: {option}"
+
+msgid "Two options are the same: {option}"
+msgstr "İki seçenek aynı: {option}"
+
+msgid "Call:"
+msgstr "Arama:"
+
+msgid "&Options"
+msgstr "Seçe&nekler"
+
+msgid "Open a WhatsApp &link…"
+msgstr "WhatsApp &bağlantısı aç…"
+
+msgid "Mark all as &read"
+msgstr "Tümünü &okundu olarak işaretle"
+
+msgid "WhatsApp link, such as a group's invite link, a channel or a wa.me link:"
+msgstr "WhatsApp bağlantısı (grup daveti, kanal veya wa.me bağlantısı gibi):"
+
+msgid "Open a WhatsApp link"
+msgstr "WhatsApp bağlantısı aç"
+
+msgid "Opening link"
+msgstr "Bağlantı açılıyor"
+
+msgid "Join this call? Your microphone is on when you join; the camera stays off."
+msgstr "Bu aramaya katılmak ister misiniz? Katıldığınızda mikrofonunuz açık, kameranız kapalı olur."
+
+msgid "WhatsApp Access cannot open this kind of link."
+msgstr "WhatsApp Access bu tür bağlantıları açamıyor."
+
+msgid "You already asked to join {name}. Its admins have not answered yet."
+msgstr "{name} grubuna katılmak için daha önce istek gönderdiniz. Yöneticiler henüz yanıtlamadı."
+
+msgid "In the community {name}"
+msgstr "{name} topluluğunda"
+
+msgid "{count} members"
+msgstr "{count} üye"
+
+msgid "Ask to join {name}? Its admins approve new members."
+msgstr "{name} grubuna katılma isteği gönderilsin mi? Yeni üyeleri yöneticiler onaylar."
+
+msgid "Join group"
+msgstr "Gruba katıl"
+
+msgid "Request sent. You join when an admin approves it."
+msgstr "İstek gönderildi. Bir yönetici onayladığında gruba katılacaksınız."
+
+msgid "{count} followers"
+msgstr "{count} takipçi"
+
+msgid "Follow the channel {name}?"
+msgstr "{name} kanalı takip edilsin mi?"
+
+msgid "Channel"
+msgstr "Kanal"
+
+msgid "&Follow"
+msgstr "&Takip et"
+
+msgid "&Open without following"
+msgstr "Takip etmeden &aç"
+
+msgid "Mark all chats as read? People who turned on read receipts see that you read their messages."
+msgstr "Tüm sohbetler okundu olarak işaretlensin mi? Okundu bilgisini açan kişiler, mesajlarını okuduğunuzu görür."
+
+msgid "Mark all as read"
+msgstr "Tümünü okundu olarak işaretle"
+
+msgid "{count} chats marked as read"
+msgstr "{count} sohbet okundu olarak işaretlendi"
+
+msgid "marked unread"
+msgstr "okunmadı olarak işaretlendi"
+
+msgid "This group link no longer works. Ask for a new one."
+msgstr "Bu grup bağlantısı artık çalışmıyor. Yeni bir bağlantı isteyin."
+
+msgid "Could not join the group. Try again, or join from WhatsApp on your phone."
+msgstr "Gruba katılınamadı. Tekrar deneyin veya telefonunuzdaki WhatsApp'tan katılın."
+
+msgid "This channel could not be found."
+msgstr "Bu kanal bulunamadı."
+
+msgid "&Replies\tAlt+R"
+msgstr "&Yanıtlar\tAlt+R"
+
+msgid "&Your reply:"
+msgstr "&Yanıtınız:"
+
+msgid "Replies"
+msgstr "Yanıtlar"
+
+msgid "Reply sent"
+msgstr "Yanıt gönderildi"
+
+msgid "Loading…"
+msgstr "Yükleniyor…"
+
+msgid "&Replies:"
+msgstr "&Yanıtlar:"
+
+msgid "{count} replies"
+msgstr "{count} yanıt"
+
+msgid "No replies yet"
+msgstr "Henüz yanıt yok"
+
+msgid "1 reply"
+msgstr "1 yanıt"
+
+msgid "You can't send messages to this group because you're no longer a member."
+msgstr "Artık bu gruba üye olmadığınız için mesaj gönderemezsiniz."
+
+msgid "Only the channel's admins can post. Alt+Y reacts to a post."
+msgstr "Yalnızca kanal yöneticileri paylaşım yapabilir. Alt+Y bir paylaşıma tepki verir."
+
+msgid "Only community admins can send announcements. Alt+R lists an announcement's replies and replies to it."
+msgstr "Yalnızca topluluk yöneticileri duyuru gönderebilir. Alt+R duyurunun yanıtlarını listeler ve yanıt yazmanızı sağlar."
+
+msgid "Only admins can send messages. Alt+R replies privately to the sender of a message."
+msgstr "Yalnızca yöneticiler mesaj gönderebilir. Alt+R, mesajı gönderen kişiye özelden yanıt yazmanızı sağlar."
+
+msgid "Asking Meta AI to describe the photo…"
+msgstr "Meta AI'dan fotoğrafı betimlemesi isteniyor…"
+
+msgid "Photos are described by Meta AI. Start a chat with Meta AI in WhatsApp on your phone first."
+msgstr "Fotoğrafları Meta AI betimler. Önce telefonunuzdaki WhatsApp'ta Meta AI ile bir sohbet başlatın."
+
+msgid "Meta AI did not answer in time. Its answer may still come in the chat with Meta AI."
+msgstr "Meta AI zamanında yanıt vermedi. Yanıt daha sonra Meta AI sohbetinize gelebilir."
+
+msgid "Describe this image for a blind person. Start with one sentence saying what it is. Then give the important details in a few short sentences. Read out any text in it word for word. Leave out colours, background and lighting unless they matter."
+msgstr "Bu görseli görme engelli bir kişi için Türkçe betimle. İlk cümlede görselin ne olduğunu söyle. Ardından önemli ayrıntıları birkaç kısa cümleyle anlat. Görseldeki yazıları olduğu gibi aktar. Renkleri, arka planı ve ışığı yalnızca anlamı etkiliyorsa belirt."
+
+msgid "&Question Meta AI is asked to describe a photo (Alt+P):"
+msgstr "Meta AI'ya fotoğrafı betimlemesi için &sorulan soru (Alt+P):"
+
+msgid "WhatsApp Web did not open in {browser}. The page said: {detail} Check the internet connection, and whether a firewall or antivirus blocks {browser}."
+msgstr "WhatsApp Web {browser} tarayıcısında açılmadı. Sayfa iletisi: {detail} İnternet bağlantınızı ve güvenlik duvarı ya da antivirüsün {browser} tarayıcısını engelleyip engellemediğini denetleyin."
+
+msgid "Voice message position:"
+msgstr "Sesli mesajda oynatma konumu:"
+
+msgid "{position} of {length}"
+msgstr "{position}/{length}"
+
+msgid "Pinned: {message}"
+msgstr "Sabitlendi: {message}"
+
+msgid "Go to pinned messages ({count})"
+msgstr "Sabitlenmiş mesajlara git ({count})"
+
+msgid "Still sending. Try again in a moment"
+msgstr "Gönderim sürüyor. Biraz sonra tekrar deneyin"
+
+msgid "Recording stopped: this microphone cannot be recorded. Choose another in the settings"
+msgstr "Kayıt durdu: Bu mikrofondan kayıt alınamıyor. Ayarlardan başka bir mikrofon seçin"
+
+msgid "Already checking for updates. The answer comes in a moment"
+msgstr "Güncellemeler zaten denetleniyor. Sonuç birazdan açıklanacak"
+
+msgid "How to link:"
+msgstr "Bağlantı kurmak için:"
+
+msgid "Call everyone in {group}? All its members' phones ring."
+msgstr "{group} grubundaki herkes aransın mı? Tüm üyelerin telefonları çalar."
+
+msgid "Group call"
+msgstr "Grup araması"
+
+msgid "group video call"
+msgstr "grup görüntülü araması"
+
+msgid "group voice call"
+msgstr "grup sesli araması"
+
+msgid "The link wrote in the message box: {text}"
+msgstr "Bağlantı mesaj kutusuna yazıldı: {text}"
+
+msgid "the rest is in the chat"
+msgstr "devamı sohbette"
+
+msgid "No chat is open"
+msgstr "Açık sohbet yok"
+
+msgid "First unread message"
+msgstr "İlk okunmamış mesaj"
+
+msgid "Pinned message"
+msgstr "Sabitlenmiş mesaj"
+
+msgid "Status update:"
+msgstr "Durum güncellemesi:"
+
+msgid "C&ontacts:"
+msgstr "&Kişiler:"
+
+msgid "&Chat"
+msgstr "&Sohbet"
+
+msgid "Join call"
+msgstr "Aramaya katıl"
+
+msgid "You are already in a call. Hang up first, then join."
+msgstr "Zaten bir aramadasınız. Katılmak için önce devam eden aramayı bitirin."
+
+msgid "Could not join the call. It may have ended; try again, or join from WhatsApp on your phone."
+msgstr "Aramaya katılınamadı. Arama bitmiş olabilir. Tekrar deneyin veya telefonunuzdaki WhatsApp'tan katılın."
+
+msgid "Check what works with WhatsApp now"
+msgstr "WhatsApp özelliklerini denetle"
+
+msgid "Checking…"
+msgstr "Denetleniyor…"
+
+msgid "What works with WhatsApp now"
+msgstr "WhatsApp özelliklerinin durumu"
+
+msgid "Nothing found broken. {count} things checked."
+msgstr "{count} öğe denetlendi. Sorun bulunmadı."
+
+msgid "{count} features do not work: WhatsApp changed what they use."
+msgstr "WhatsApp'taki değişiklikler nedeniyle {count} özellik çalışmıyor."
+
+msgid "Still there: {count} of {total}."
+msgstr "{total} öğeden {count} tanesi kullanılabilir."
+
+msgid "Broken:"
+msgstr "Çalışmayanlar:"
+
+msgid "Not found now; WhatsApp may load them only when used, or renamed them:"
+msgstr "Şu anda bulunamayanlar (WhatsApp bunları kullanıldıklarında yükleyebilir veya adlarını değiştirmiş olabilir):"
+
+msgid "&Report issue on GitHub…"
+msgstr "GitHub'da &sorun bildir…"
+
+msgid "Opened GitHub in your browser. Read the issue, add what you were doing, then submit it."
+msgstr "GitHub tarayıcınızda açıldı. Bildirimi okuyun, sorundan önce ne yaptığınızı ekleyin ve gönderin."
+
+msgid "&New"
+msgstr "&Yeni"
+
+msgid "New &chat (Ctrl+N)"
+msgstr "Yeni &sohbet (Ctrl+N)"
+
+msgid "New &group (Ctrl+Shift+N)"
+msgstr "Yeni &grup (Ctrl+Shift+N)"
+
+msgid "New voice c&all…"
+msgstr "Yeni sesli &arama…"
+
+msgid "New voice call"
+msgstr "Yeni sesli arama"
+
+msgid "C&all"
+msgstr "&Ara"
+
+msgid "&Language / Dil:"
+msgstr "&Dil:"
+
+msgid "Same as NVDA"
+msgstr "NVDA'nın dilini kullan"
+
+msgid "Save your settings and restart NVDA to apply the language."
+msgstr "Dili uygulamak için ayarları kaydedin ve NVDA'yı yeniden başlatın."
+
+msgid "Add-on settings: language, sounds, volumes, microphone, notifications"
+msgstr "Eklenti ayarları: dil, sesler, ses seviyeleri, mikrofon ve bildirimler"
+
+msgid "&Yes"
+msgstr "&Evet"
+
+msgid "&No"
+msgstr "&Hayır"
+
+msgid "{name} left the group"
+msgstr "{name} gruptan ayrıldı"
+
+msgid "A member left the group"
+msgstr "Bir üye gruptan ayrıldı"

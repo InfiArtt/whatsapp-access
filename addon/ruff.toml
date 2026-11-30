@@ -5,7 +5,5 @@ extend = "../pyproject.toml"
 indent-style = "tab"
 
 [lint.per-file-ignores]
-# _() is installed as a builtin by addonHandler.initTranslation().
-"**" = ["F821"]
 # NVDA names modules in lowerCamelCase (nvdaMcp, speechLog), per its coding standards.
 "*.py" = ["N999"]

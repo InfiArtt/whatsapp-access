@@ -13,6 +13,30 @@ def test_duration():
     assert messageText.duration(65) == "1 min 5 sec"
 
 
+@pytest.mark.parametrize(
+    ("name", "query"),
+    [("IŞIK", "ışık"), ("İPEK", "ipek"), ("I\u0307PEK", "ipek"), ("MIKE", "mike")],
+)
+def test_name_search_handles_turkish_i_and_preserves_english_matches(name, query):
+    assert messageText.nameSearchKey(name) == messageText.nameSearchKey(query)
+
+
+def test_group_departure_is_read_as_a_notice_without_a_sender_prefix():
+    notice = {"type": "group_departure", "t": TODAY_0815, "sender": "Işık"}
+    assert messageText.messageLine(notice, isGroup=True, now=NOW) == "Işık left the group, 08:15"
+    assert messageText.content({"type": "group_departure"}) == "A member left the group"
+
+
+def test_call_logs_and_group_departures_do_not_move_the_first_unread_message():
+    history = [
+        {"id": "chat", "type": "chat"},
+        {"id": "call", "type": "call_log"},
+        {"id": "leave", "type": "group_departure"},
+    ]
+    assert messageText.firstUnreadId(history, 1) == "chat"
+    assert messageText.firstUnreadId(history[1:], 1) is None
+
+
 def test_times():
     assert messageText.timeText(TODAY_0815, NOW) == "08:15"
     assert messageText.timeText(YESTERDAY_2130, NOW) == "yesterday 21:30"
