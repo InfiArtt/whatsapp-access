@@ -1057,10 +1057,81 @@ class PositionSlider(NVDAObject):
 		return window.positionText()
 
 
+class SettingsSection(wx.Dialog):
+	"""A group of the add-on's settings in a dialog of its own, opened by a button in the add-on's panel, so the
+	panel stays short. Its controls are made with the panel and kept until it closes, so the panel saves them
+	whether the dialog was opened or not, with NVDA's OK or Apply; Cancel here puts back what they were."""
+
+	def __init__(self, parent: wx.Window, title: str) -> None:
+		super().__init__(parent, title=title)
+		self.helper = guiHelper.BoxSizerHelper(self, orientation=wx.VERTICAL)
+		# Sound choices keep their choice apart from the list, which Cancel puts back too.
+		self.soundSettings: list[SoundSetting] = []
+
+	def finish(self) -> None:
+		"""Add OK and Cancel after the controls, and size the dialog to them."""
+		self.helper.addDialogDismissButtons(wx.OK | wx.CANCEL, separated=True)
+		mainSizer = wx.BoxSizer(wx.VERTICAL)
+		mainSizer.Add(self.helper.sizer, border=guiHelper.BORDER_FOR_DIALOGS, flag=wx.ALL)
+		mainSizer.Fit(self)
+		self.SetSizer(mainSizer)
+
+	def _controls(self) -> list[wx.Window]:
+		found = []
+		windows = list(self.GetChildren())
+		while windows:
+			window = windows.pop(0)
+			found.append(window)
+			windows.extend(window.GetChildren())
+		return found
+
+	def _values(self) -> list[tuple[wx.Window, object]]:
+		values: list[tuple[wx.Window, object]] = []
+		for control in self._controls():
+			if isinstance(control, wx.Choice):
+				# By name: the lists of microphones and speakers may be filled again while the dialog is open.
+				values.append((control, control.GetStringSelection()))
+			elif isinstance(control, (wx.CheckBox, wx.TextCtrl, wx.Slider, wx.SpinCtrl)):
+				values.append((control, control.GetValue()))
+		return values
+
+	def open(self) -> None:
+		values = self._values()
+		chosenSounds = [(setting, setting.value) for setting in self.soundSettings]
+		self.CentreOnScreen()
+		answer = self.ShowModal()
+		# A sound heard while choosing stops with the dialog.
+		sounds.stopRing()
+		if answer == wx.ID_OK:
+			return
+		for control, value in values:
+			if isinstance(control, wx.Choice):
+				control.SetStringSelection(value)
+			elif isinstance(control, wx.TextCtrl):
+				control.ChangeValue(value)
+			else:
+				control.SetValue(value)
+		for setting, value in chosenSounds:
+			setting.value = value
+			setting._fill()
+
+
 class WhatsAppSettingsPanel(SettingsPanel):
 	# Translators: The title of this add-on's panel in NVDA's settings dialog.
 	title = _("WhatsApp Access")
 	plugin: GlobalPlugin | None = None
+
+	def _addSection(self, helper: guiHelper.BoxSizerHelper, label: str, title: str) -> SettingsSection:
+		"""A button in the panel that opens a group of settings; the caller adds the group's controls."""
+		section = SettingsSection(self, title)
+		button = helper.addItem(wx.Button(self, label=label))
+
+		def onButton(evt: wx.CommandEvent) -> None:
+			section.open()
+			button.SetFocus()
+
+		button.Bind(wx.EVT_BUTTON, onButton)
+		return section
 
 	def makeSettings(self, settingsSizer: wx.BoxSizer) -> None:
 		settings = config.conf[CONFIG_SECTION]
@@ -1085,6 +1156,54 @@ class WhatsAppSettingsPanel(SettingsPanel):
 		)
 		languageHint.Wrap(420)
 		helper.addItem(languageHint)
+		announceLabels = (
+			# Translators: A choice for which new messages NVDA reads out.
+			_("All chats that are not muted"),
+			# Translators: A choice for which new messages NVDA reads out.
+			_("Personal chats only, not groups"),
+			# Translators: A choice for which new messages NVDA reads out.
+			_("Only the chat open in the WhatsApp window"),
+			# Translators: A choice for which new messages NVDA reads out.
+			_("None"),
+		)
+		self.announceChoice = helper.addLabeledControl(
+			# Translators: The label of a choice in this add-on's settings.
+			_("Read out new &messages from:"),
+			wx.Choice,
+			choices=list(announceLabels),
+		)
+		self.announceChoice.SetSelection(ANNOUNCE_CHOICES.index(settings["announce"]))
+		self._makeConnection(helper, settings)
+		self._makeReading(helper, settings)
+		self._makeSounds(helper, settings)
+		self._makeAudio(helper, settings)
+		self._makeTranslation(helper, settings)
+		self.checkUpdatesBox = helper.addItem(
+			wx.CheckBox(
+				self,
+				label=_(
+					# Translators: A checkbox in this add-on's settings. Required updates, needed when WhatsApp
+					# Web changed, are looked for at every start whether it is checked or not.
+					"Check for new versions on GitHub once a day (required updates are always looked for)"
+				),
+			)
+		)
+		self.checkUpdatesBox.SetValue(settings["checkUpdates"])
+		# Translators: A button in this add-on's settings that looks for a new version now.
+		checkNow = helper.addItem(wx.Button(self, label=_("Check for updates now")))
+		checkNow.Bind(wx.EVT_BUTTON, lambda evt: updateCheck.check(manual=True))
+
+	def _makeConnection(
+		self, panelHelper: guiHelper.BoxSizerHelper, settings: "config.AggregatedSection"
+	) -> None:
+		section = self.connectionSection = self._addSection(
+			panelHelper,
+			# Translators: A button in this add-on's settings: opens the settings of how WhatsApp is reached.
+			_("&Connection and browser…"),
+			# Translators: The title of the dialog with the settings of how WhatsApp is reached.
+			_("Connection and browser"),
+		)
+		helper = section.helper
 		self.connectionChoice = helper.addLabeledControl(
 			# Translators: The label of a choice in this add-on's settings: how to reach WhatsApp.
 			_("&Connect to WhatsApp through:"),
@@ -1099,7 +1218,7 @@ class WhatsAppSettingsPanel(SettingsPanel):
 		self.connectionChoice.SetSelection(0 if settings["connection"] == "hidden" else 1)
 		self.startBox = helper.addItem(
 			# Translators: A checkbox in this add-on's settings.
-			wx.CheckBox(self, label=_("Start WhatsApp &when NVDA starts (hidden browser only)"))
+			wx.CheckBox(section, label=_("Start WhatsApp &when NVDA starts (hidden browser only)"))
 		)
 		self.startBox.SetValue(settings["startWithNVDA"])
 		try:
@@ -1122,33 +1241,153 @@ class WhatsAppSettingsPanel(SettingsPanel):
 		self.browserChoice.SetSelection(self.browserKeys.index(current) if current in self.browserKeys else 0)
 		self.unlinkButton = helper.addItem(
 			# Translators: A button that logs out of WhatsApp in the hidden browser and removes its data.
-			wx.Button(self, label=_("Unlin&k this computer and remove its WhatsApp data…"))
+			wx.Button(section, label=_("Unlin&k this computer and remove its WhatsApp data…"))
 		)
 		self.unlinkButton.Bind(wx.EVT_BUTTON, self._onUnlink)
 		self.closeFullyButton = helper.addItem(
 			# Translators: A button in this add-on's settings: stops WhatsApp on this computer, after explaining.
-			wx.Button(self, label=_("Close Wh&atsApp fully (NVDA+Alt+Backspace)…"))
+			wx.Button(section, label=_("Close Wh&atsApp fully (NVDA+Alt+Backspace)…"))
 		)
 		self.closeFullyButton.Bind(
-			wx.EVT_BUTTON, lambda evt: self.plugin and self.plugin.askToCloseFully(self)
+			wx.EVT_BUTTON, lambda evt: self.plugin and self.plugin.askToCloseFully(section)
 		)
-		announceLabels = (
-			# Translators: A choice for which new messages NVDA reads out.
-			_("All chats that are not muted"),
-			# Translators: A choice for which new messages NVDA reads out.
-			_("Personal chats only, not groups"),
-			# Translators: A choice for which new messages NVDA reads out.
-			_("Only the chat open in the WhatsApp window"),
-			# Translators: A choice for which new messages NVDA reads out.
-			_("None"),
+		section.finish()
+
+	def _makeReading(
+		self, panelHelper: guiHelper.BoxSizerHelper, settings: "config.AggregatedSection"
+	) -> None:
+		section = self._addSection(
+			panelHelper,
+			# Translators: A button in this add-on's settings: opens the settings of what NVDA reads out.
+			_("&Reading out and hints…"),
+			# Translators: The title of the dialog with the settings of what NVDA reads out.
+			_("Reading out and hints"),
 		)
-		self.announceChoice = helper.addLabeledControl(
-			# Translators: The label of a choice in this add-on's settings.
-			_("Read out new &messages from:"),
-			wx.Choice,
-			choices=list(announceLabels),
+		helper = section.helper
+		self.replaceBox = helper.addItem(
+			wx.CheckBox(
+				section,
+				# Translators: A checkbox in this add-on's settings.
+				label=_("Read out new messages &instead of WhatsApp's notifications and sound"),
+			)
 		)
-		self.announceChoice.SetSelection(ANNOUNCE_CHOICES.index(settings["announce"]))
+		self.replaceBox.SetValue(settings["replaceNotifications"])
+		self.contentBox = helper.addItem(
+			# Translators: A checkbox in this add-on's settings.
+			wx.CheckBox(section, label=_("Read out what new messages say, not only who they are &from"))
+		)
+		self.contentBox.SetValue(settings["readContent"])
+		self.numbersBox = helper.addItem(
+			# Translators: A checkbox in this add-on's settings. People who are not in the contacts are named with "~"
+			# and the name they chose; checked, their phone number comes first, such as "+62812… ~Budi".
+			wx.CheckBox(section, label=_("Show the phone number of people who are not in your &contacts"))
+		)
+		self.numbersBox.SetValue(settings["showNumbers"])
+		self.hintsBox = helper.addItem(
+			# Translators: A checkbox in this add-on's settings: say which keys to press after messages.
+			wx.CheckBox(section, label=_("Use &hints, such as which keys send or throw away a voice note"))
+		)
+		self.hintsBox.SetValue(settings["hints"])
+		self.sayNextVoiceBox = helper.addItem(
+			wx.CheckBox(
+				section,
+				# Translators: A checkbox in this add-on's settings: voice messages play one after another, and
+				# the messages list moves to the next one; this says whether NVDA reads it out too.
+				label=_("Read out the next voice message when voice messages play one after another"),
+			)
+		)
+		self.sayNextVoiceBox.SetValue(settings["sayNextVoiceMessage"])
+		section.finish()
+
+	def _makeSounds(
+		self, panelHelper: guiHelper.BoxSizerHelper, settings: "config.AggregatedSection"
+	) -> None:
+		section = self._addSection(
+			panelHelper,
+			# Translators: A button in this add-on's settings: opens the settings of sounds and volumes.
+			_("&Sounds and volumes…"),
+			# Translators: The title of the dialog with the settings of sounds and volumes.
+			_("Sounds and volumes"),
+		)
+		helper = section.helper
+		# Translators: A checkbox in this add-on's settings.
+		self.soundsBox = helper.addItem(wx.CheckBox(section, label=_("Play the add-on's so&unds")))
+		self.soundsBox.SetValue(settings["sounds"])
+		messageSounds = list(zip([*notifications.NOTIFICATION_SOUNDS, "none"], soundNames(), strict=True))
+		self.personalSound = SoundSetting(
+			section,
+			helper,
+			# Translators: The label of the choice of sound for new messages in personal chats.
+			_("Sound for new messages in pe&rsonal chats:"),
+			# Translators: A button after the choice of sound for personal chats.
+			_("Choose a WAV file for personal chats…"),
+			messageSounds,
+			settings["personalSound"],
+		)
+		self.groupSound = SoundSetting(
+			section,
+			helper,
+			# Translators: The label of the choice of sound for new messages in groups.
+			_("Sound for new messages in &groups:"),
+			# Translators: A button after the choice of sound for groups.
+			_("Choose a WAV file for groups…"),
+			messageSounds,
+			settings["groupSound"],
+		)
+		self.ringSound = SoundSetting(
+			section,
+			helper,
+			# Translators: The label of the choice of ringtone for incoming calls.
+			_("Ri&ngtone for calls:"),
+			# Translators: A button after the choice of ringtone.
+			_("Choose a WAV file for the ringtone…"),
+			[
+				# Translators: The add-on's own ringtone.
+				("ring", _("Ring")),
+				# Translators: No ringtone: NVDA only says who is calling.
+				("none", _("None, NVDA only says who calls")),
+				# Translators: One of Windows' own ringtones in the choice of ringtone, such as "Windows: Ring 01".
+				*[(path, _("Windows: {name}").format(name=name)) for path, name in sounds.windowsRingtones()],
+			],
+			settings["ringSound"],
+		)
+		section.soundSettings = [self.personalSound, self.groupSound, self.ringSound]
+		self.ownSoundsButton = helper.addItem(
+			# Translators: A button in this add-on's settings: opens the folder for the user's own sounds.
+			wx.Button(section, label=_("&Open the folder for your own sounds"))
+		)
+		self.ownSoundsButton.Bind(wx.EVT_BUTTON, lambda evt: openOwnSoundsFolder())
+		# Sliders, as NVDA's own volumes: arrows move by 1 percent, Page Up and Page Down by 10.
+		self.volumeSliders = {}
+		for key, label in (
+			# Translators: The label of a volume in this add-on's settings, in percent.
+			("notificationVolume", _("Volume of new message sounds and the ring, in percent:")),
+			# Translators: The label of a volume in this add-on's settings, in percent.
+			("effectsVolume", _("Volume of other sounds (sent, recording, selecting), in percent:")),
+			# Translators: The label of a volume in this add-on's settings, in percent.
+			("voiceVolume", _("Volume of voice notes and videos in chats, in percent:")),
+			# Translators: The label of a volume in this add-on's settings, in percent.
+			("statusVolume", _("Volume of statuses, in percent:")),
+			# Translators: The label of a volume in this add-on's settings, in percent.
+			("callVolume", _("Volume of the other person in calls, in percent:")),
+		):
+			self.volumeSliders[key] = helper.addLabeledControl(
+				label, nvdaControls.EnhancedInputSlider, value=settings[key], minValue=0, maxValue=100
+			)
+		self._volumesShown = {key: slider.GetValue() for key, slider in self.volumeSliders.items()}
+		section.finish()
+
+	def _makeAudio(self, panelHelper: guiHelper.BoxSizerHelper, settings: "config.AggregatedSection") -> None:
+		section = self._addSection(
+			panelHelper,
+			# Translators: A button in this add-on's settings: opens the settings of the microphone, the
+			# speaker, calls and voice notes.
+			_("Micro&phone, speaker and voice notes…"),
+			# Translators: The title of the dialog with the settings of the microphone, the speaker, calls and
+			# voice notes.
+			_("Microphone, speaker and voice notes"),
+		)
+		helper = section.helper
 		# The lists start with the saved choice; WhatsApp is asked for every device in the background, since
 		# it can take up to half a minute to answer and NVDA would say nothing meanwhile.
 		self.microphones: list[str] = []
@@ -1184,6 +1423,14 @@ class WhatsAppSettingsPanel(SettingsPanel):
 				wx.CallAfter(self._gotDevices, microphones, speakers)
 
 			threading.Thread(target=listDevices, name="whatsAppAccess.listDevices", daemon=True).start()
+		else:
+			helper.addItem(
+				wx.StaticText(
+					section,
+					# Translators: Shown in this add-on's settings when WhatsApp Web is not connected.
+					label=_("Connect with NVDA+Shift+W to choose from all your microphones."),
+				)
+			)
 		self.callProcessingChoice = helper.addLabeledControl(
 			# Translators: The label of a choice in this add-on's settings: sound processing during calls.
 			_("Sound processing in ca&lls:"),
@@ -1200,111 +1447,48 @@ class WhatsAppSettingsPanel(SettingsPanel):
 		self.callProcessingChoice.SetSelection(
 			("whatsapp", "echoOnly", "none").index(settings["callProcessing"])
 		)
-		self.replaceBox = helper.addItem(
+		self.stereoBox = helper.addItem(
 			wx.CheckBox(
-				self,
+				section,
 				# Translators: A checkbox in this add-on's settings.
-				label=_("Read out new messages &instead of WhatsApp's notifications and sound"),
+				label=_(
+					"Record voice notes in &stereo when the microphone has two channels (iPhones cannot play them)"
+				),
 			)
 		)
-		self.replaceBox.SetValue(settings["replaceNotifications"])
-		# Translators: A checkbox in this add-on's settings.
-		self.soundsBox = helper.addItem(wx.CheckBox(self, label=_("Play the add-on's so&unds")))
-		self.soundsBox.SetValue(settings["sounds"])
-		messageSounds = list(zip([*notifications.NOTIFICATION_SOUNDS, "none"], soundNames(), strict=True))
-		self.personalSound = SoundSetting(
-			self,
-			helper,
-			# Translators: The label of the choice of sound for new messages in personal chats.
-			_("Sound for new messages in pe&rsonal chats:"),
-			# Translators: A button after the choice of sound for personal chats.
-			_("Choose a WAV file for personal chats…"),
-			messageSounds,
-			settings["personalSound"],
-		)
-		self.groupSound = SoundSetting(
-			self,
-			helper,
-			# Translators: The label of the choice of sound for new messages in groups.
-			_("Sound for new messages in &groups:"),
-			# Translators: A button after the choice of sound for groups.
-			_("Choose a WAV file for groups…"),
-			messageSounds,
-			settings["groupSound"],
-		)
-		self.ringSound = SoundSetting(
-			self,
-			helper,
-			# Translators: The label of the choice of ringtone for incoming calls.
-			_("Ri&ngtone for calls:"),
-			# Translators: A button after the choice of ringtone.
-			_("Choose a WAV file for the ringtone…"),
-			[
-				# Translators: The add-on's own ringtone.
-				("ring", _("Ring")),
-				# Translators: No ringtone: NVDA only says who is calling.
-				("none", _("None, NVDA only says who calls")),
-				# Translators: One of Windows' own ringtones in the choice of ringtone, such as "Windows: Ring 01".
-				*[(path, _("Windows: {name}").format(name=name)) for path, name in sounds.windowsRingtones()],
-			],
-			settings["ringSound"],
-		)
-		self.ownSoundsButton = helper.addItem(
-			# Translators: A button in this add-on's settings: opens the folder for the user's own sounds.
-			wx.Button(self, label=_("&Open the folder for your own sounds"))
-		)
-		self.ownSoundsButton.Bind(wx.EVT_BUTTON, lambda evt: openOwnSoundsFolder())
-		self.volumeSpins = {}
-		for key, label in (
-			# Translators: The label of a volume in this add-on's settings, in percent.
-			("notificationVolume", _("Volume of new message sounds and the ring, in percent:")),
-			# Translators: The label of a volume in this add-on's settings, in percent.
-			("effectsVolume", _("Volume of other sounds (sent, recording, selecting), in percent:")),
-			# Translators: The label of a volume in this add-on's settings, in percent.
-			("voiceVolume", _("Volume of voice notes and videos in chats, in percent:")),
-			# Translators: The label of a volume in this add-on's settings, in percent.
-			("statusVolume", _("Volume of statuses, in percent:")),
-			# Translators: The label of a volume in this add-on's settings, in percent.
-			("callVolume", _("Volume of the other person in calls, in percent:")),
-		):
-			self.volumeSpins[key] = helper.addLabeledControl(
-				label, nvdaControls.SelectOnFocusSpinCtrl, min=0, max=100, initial=settings[key]
-			)
-		self._volumesShown = {key: spin.GetValue() for key, spin in self.volumeSpins.items()}
-		self.contentBox = helper.addItem(
-			# Translators: A checkbox in this add-on's settings.
-			wx.CheckBox(self, label=_("Read out what new messages say, not only who they are &from"))
-		)
-		self.contentBox.SetValue(settings["readContent"])
-		self.numbersBox = helper.addItem(
-			# Translators: A checkbox in this add-on's settings. People who are not in the contacts are named with "~"
-			# and the name they chose; checked, their phone number comes first, such as "+62812… ~Budi".
-			wx.CheckBox(self, label=_("Show the phone number of people who are not in your &contacts"))
-		)
-		self.numbersBox.SetValue(settings["showNumbers"])
-		self.describeBox = helper.addLabeledControl(
-			# Translators: The label of the box in this add-on's settings with what Meta AI is asked when Alt+P
-			# sends it a photo to describe. The user can write their own question there.
-			_("&Question Meta AI is asked to describe a photo (Alt+P):"),
-			wx.TextCtrl,
-			value=messageText.describeQuestion(settings["describeQuestion"]),
-			style=wx.TE_MULTILINE,
-			size=(-1, 70),
-		)
-		self.hintsBox = helper.addItem(
-			# Translators: A checkbox in this add-on's settings: say which keys to press after messages.
-			wx.CheckBox(self, label=_("Use &hints, such as which keys send or throw away a voice note"))
-		)
-		self.hintsBox.SetValue(settings["hints"])
-		self.sayNextVoiceBox = helper.addItem(
+		self.stereoBox.SetValue(settings["stereoVoiceNotes"])
+		self.rawBox = helper.addItem(
 			wx.CheckBox(
-				self,
-				# Translators: A checkbox in this add-on's settings: voice messages play one after another, and
-				# the messages list moves to the next one; this says whether NVDA reads it out too.
-				label=_("Read out the next voice message when voice messages play one after another"),
+				section,
+				# Translators: A checkbox in this add-on's settings.
+				label=_(
+					"Use the microphone's own sound: no echo cancellation, noise suppression or automatic volume"
+				),
 			)
 		)
-		self.sayNextVoiceBox.SetValue(settings["sayNextVoiceMessage"])
+		self.rawBox.SetValue(settings["rawMicrophone"])
+		self.kbpsSpin = helper.addLabeledControl(
+			# Translators: The label of a number in this add-on's settings: the voice note's quality.
+			_("Voice note &quality, in kilobits per second:"),
+			nvdaControls.SelectOnFocusSpinCtrl,
+			min=16,
+			max=256,
+			initial=settings["voiceKbps"],
+		)
+		section.finish()
+
+	def _makeTranslation(
+		self, panelHelper: guiHelper.BoxSizerHelper, settings: "config.AggregatedSection"
+	) -> None:
+		section = self._addSection(
+			panelHelper,
+			# Translators: A button in this add-on's settings: opens the settings of translation (Ctrl+T) and of
+			# the question Meta AI is asked about photos (Alt+P).
+			_("&Translation and Meta AI…"),
+			# Translators: The title of the dialog with the settings of translation and Meta AI.
+			_("Translation and Meta AI"),
+		)
+		helper = section.helper
 		# Ctrl+T in a chat: messages into the user's language, what they write into the other one.
 		from .chatWindow import languageName
 		from .translate import LANGUAGES
@@ -1338,57 +1522,16 @@ class WhatsAppSettingsPanel(SettingsPanel):
 		self.myLanguageChoice.SetSelection(
 			languages.index(mine) if mine in languages else languages.index("en")
 		)
-		self.stereoBox = helper.addItem(
-			wx.CheckBox(
-				self,
-				# Translators: A checkbox in this add-on's settings.
-				label=_(
-					"Record voice notes in &stereo when the microphone has two channels (iPhones cannot play them)"
-				),
-			)
+		self.describeBox = helper.addLabeledControl(
+			# Translators: The label of the box in this add-on's settings with what Meta AI is asked when Alt+P
+			# sends it a photo to describe. The user can write their own question there.
+			_("&Question Meta AI is asked to describe a photo (Alt+P):"),
+			wx.TextCtrl,
+			value=messageText.describeQuestion(settings["describeQuestion"]),
+			style=wx.TE_MULTILINE,
+			size=(-1, 70),
 		)
-		self.stereoBox.SetValue(settings["stereoVoiceNotes"])
-		self.rawBox = helper.addItem(
-			wx.CheckBox(
-				self,
-				# Translators: A checkbox in this add-on's settings.
-				label=_(
-					"Use the microphone's own sound: no echo cancellation, noise suppression or automatic volume"
-				),
-			)
-		)
-		self.rawBox.SetValue(settings["rawMicrophone"])
-		self.kbpsSpin = helper.addLabeledControl(
-			# Translators: The label of a number in this add-on's settings: the voice note's quality.
-			_("Voice note &quality, in kilobits per second:"),
-			nvdaControls.SelectOnFocusSpinCtrl,
-			min=16,
-			max=256,
-			initial=settings["voiceKbps"],
-		)
-		if plugin is None or not plugin.session.connected:
-			helper.addItem(
-				wx.StaticText(
-					self,
-					# Translators: Shown in this add-on's settings when WhatsApp Web is not connected.
-					label=_("Connect with NVDA+Shift+W to choose from all your microphones."),
-				)
-			)
-
-		self.checkUpdatesBox = helper.addItem(
-			wx.CheckBox(
-				self,
-				label=_(
-					# Translators: A checkbox in this add-on's settings. Required updates, needed when WhatsApp
-					# Web changed, are looked for at every start whether it is checked or not.
-					"Check for new versions on GitHub once a day (required updates are always looked for)"
-				),
-			)
-		)
-		self.checkUpdatesBox.SetValue(settings["checkUpdates"])
-		# Translators: A button in this add-on's settings that looks for a new version now.
-		checkNow = helper.addItem(wx.Button(self, label=_("Check for updates now")))
-		checkNow.Bind(wx.EVT_BUTTON, lambda evt: updateCheck.check(manual=True))
+		section.finish()
 
 	def _fillDevices(
 		self, choice: wx.Choice, keys: list[str], names: list[str], selected: str, microphone: bool
@@ -1428,7 +1571,7 @@ class WhatsAppSettingsPanel(SettingsPanel):
 
 	def _onUnlink(self, evt: wx.CommandEvent) -> None:
 		answer = askYesNo(
-			self,
+			self.connectionSection,
 			_(
 				# Translators: Asked before unlinking the hidden browser from WhatsApp.
 				"Log out of WhatsApp on this computer and remove the chats it keeps here? Your phone and your "
@@ -1460,10 +1603,10 @@ class WhatsAppSettingsPanel(SettingsPanel):
 		settings["hiddenBrowser"] = browser
 		settings["checkUpdates"] = self.checkUpdatesBox.GetValue()
 		# Before the call audio is applied, which includes the call volume.
-		for key, spin in self.volumeSpins.items():
+		for key, slider in self.volumeSliders.items():
 			# Only volumes changed here: F7 and F8 may have changed others since the panel opened.
-			if spin.GetValue() != self._volumesShown[key]:
-				settings[key] = spin.GetValue()
+			if slider.GetValue() != self._volumesShown[key]:
+				settings[key] = slider.GetValue()
 		# Before the call audio is applied, so a new microphone or speaker takes over at once.
 		settings["microphone"] = self.microphones[self.microphoneChoice.GetSelection()]
 		settings["speaker"] = self.speakers[self.speakerChoice.GetSelection()]
