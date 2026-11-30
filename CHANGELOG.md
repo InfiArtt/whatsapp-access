@@ -3,6 +3,24 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
+## [0.8.0]
+
+- WhatsApp Access speaks Turkish. The add-on's settings in NVDA start with a Language choice: the same
+  as NVDA, English, Turkish or Indonesian, so the add-on can use a language other than NVDA's. Save and
+  restart NVDA to use it. Thanks to katil2008, who translated it.
+- Searching chats, contacts, chats to forward to and people to mention finds Turkish names with İ and ı
+  whichever way they are typed.
+- Messages are always in the order they were sent. Calls WhatsApp synced late no longer show at the end
+  of a chat, and the first unread message is never a call record or a notice.
+- Group admins see in the chat when someone leaves the group, as WhatsApp shows them.
+- Saving the add-on's settings without changing how it connects no longer skips the first-time setup.
+- Alt+O opens Options under the chat list in every language.
+- Shift+Tab into the chat list, the archived list or the messages no longer selects what the arrows move
+  to while Shift is still held.
+- On a voice message, Shift+Tab from the message box goes straight back to the messages, and Tab from
+  the slider reaches a new Speed button: 1x, 1.5x, 2x and now 2.5x, as Ctrl+S. The speed is no longer
+  in the add-on's settings in NVDA. Thanks to Ty, who made both.
+
 ## [0.7.0]
 
 Today was a hectic one. A meeting I had to be in was a WhatsApp call started from a call link, and
