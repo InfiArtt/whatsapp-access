@@ -438,8 +438,8 @@ msgstr "Yukarı ve aşağı okla seçin, Enter ile ekleyin"
 msgid "Use &hints, such as which keys send or throw away a voice note"
 msgstr "Sesli mesajı gönderme veya silme tuşları gibi &ipuçlarını seslendir"
 
-msgid "Voice message pla&yback speed (Ctrl+S in a chat):"
-msgstr "Sesli mesaj oynatma &hızı (sohbette Ctrl+S):"
+msgid "Speed {speed}x (Ctrl+S)"
+msgstr "Hız {speed} kat (Ctrl+S)"
 
 msgid "Voice note, {duration}, {channels}"
 msgstr "Sesli mesaj, {duration}, {channels}"
@@ -2274,8 +2274,8 @@ msgstr "Yanıtı veya düzenlemeyi iptal et"
 msgid "Play or pause a voice message; open a photo, video or document"
 msgstr "Sesli mesajı oynat veya duraklat. Fotoğrafı, videoyu veya belgeyi aç"
 
-msgid "Voice message speed: 1x, 1.5x, 2x"
-msgstr "Sesli mesaj hızı: 1, 1,5 veya 2 kat"
+msgid "Voice message speed: 1x, 1.5x, 2x, 2.5x"
+msgstr "Sesli mesaj hızı: 1, 1,5, 2 veya 2,5 kat"
 
 msgid "Reply"
 msgstr "Yanıtla"
