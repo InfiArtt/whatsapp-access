@@ -41,8 +41,12 @@ gerekir. Örneğin Chrome, Brave veya Microsoft Edge kullanabilirsiniz.
 ## Ayarlar ve yardım
 
 WhatsApp penceresinde Ctrl+8 ile **Ayarlar** bölümüne geçip **Eklenti ayarları** öğesini açabilirsiniz.
-Bu panelden bildirimlerin hangi sohbetler için seslendirileceğini, sesleri, mikrofonu ve hoparlörü
-seçebilirsiniz. Ctrl+T ile mesaj çevirisinin hedef dili ayrı bir ayardır.
+Panelde dil, hangi sohbetlerin yeni mesajlarının seslendirileceği ve güncelleme denetimi bulunur.
+Diğer ayarlar düğmelerle açılan kendi iletişim kutularındadır: **Bağlantı ve tarayıcı**, **Seslendirme
+ve ipuçları**, **Sesler ve ses düzeyleri** (ses düzeyleri kaydırıcıdır: oklar yüzde 1, Page Up ve Page
+Down yüzde 10 değiştirir), **Mikrofon, hoparlör ve sesli mesajlar** ile **Çeviri ve Meta AI**. Bu
+kutulardaki **Tamam** değişikliklerinizi tutar, **İptal** geri alır; hepsini NVDA'nın **Tamam** veya
+**Uygula** düğmesi kaydeder.
 
 Aramalar veya başka bir özellik çalışmazsa Ctrl+8 bölümündeki **WhatsApp özelliklerini denetle**
 öğesini çalıştırabilirsiniz. Bu araç, eklentinin kullandığı WhatsApp Web özelliklerini kontrol eder.

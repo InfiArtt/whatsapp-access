@@ -282,21 +282,28 @@ The change applies at once and is kept.
 
 ## The add-on's settings
 
-NVDA menu, Preferences, Settings, **WhatsApp Access**:
+NVDA menu, Preferences, Settings, **WhatsApp Access**. The panel is short: the language, which new
+messages are read out, and checking for new versions are in it, and a button opens each group of the
+other settings in a dialog of its own. **OK** in that dialog keeps what you changed and **Cancel** puts it
+back; NVDA's **OK** or **Apply** saves it all, as with NVDA's own settings.
 
-- how WhatsApp is reached (the hidden browser or your own), which browser, and starting with NVDA;
-- **Unlink this computer**: logs out of WhatsApp here and removes what the hidden browser kept;
-- which new messages are read out, and whether to hear what they say;
-- the sounds for personal chats and for groups (different at first, so you can tell them apart) and the
-  ringtone: the add-on's own, one of Windows' ringtones, none, or a WAV file of yours. Moving through a
-  list plays each sound, and **Play** plays the chosen one again or stops it;
-- **Open the folder for your own sounds**: a WAV file you put there named as one of the add-on's sounds,
-  such as sent.wav or openChatMessage.wav (a message in the chat you have open), plays instead of it.
-  The folder lists the names;
-- the microphone and the speaker, and the sound processing in calls;
-- voice notes: stereo, the microphone's own sound, quality;
-- the five volumes, the add-on's sounds, and hints (which keys to press next);
-- checking for new versions.
+- **Connection and browser**: how WhatsApp is reached (the hidden browser or your own), which browser,
+  and starting with NVDA. **Unlink this computer** logs out of WhatsApp here and removes what the
+  hidden browser kept, and **Close WhatsApp fully** stops it;
+- **Reading out and hints**: reading out new messages instead of WhatsApp's notifications, whether to
+  hear what they say, phone numbers of people who are not in your contacts, hints (which keys to press
+  next), and reading out the next voice message;
+- **Sounds and volumes**: the add-on's sounds; the sounds for personal chats and for groups (different
+  at first, so you can tell them apart) and the ringtone: the add-on's own, one of Windows' ringtones,
+  none, or a WAV file of yours. Moving through a list plays each sound, and **Play** plays the chosen
+  one again or stops it. **Open the folder for your own sounds**: a WAV file you put there named as
+  one of the add-on's sounds, such as sent.wav or openChatMessage.wav (a message in the chat you have
+  open), plays instead of it. The folder lists the names. The five volumes are sliders: the arrows
+  move by 1 percent, Page Up and Page Down by 10;
+- **Microphone, speaker and voice notes**: the microphone and the speaker, the sound processing in
+  calls, and voice notes: stereo, the microphone's own sound, quality;
+- **Translation and Meta AI**: the languages Ctrl+T translates into, and the question Meta AI is asked
+  about a photo (Alt+P).
 
 ## Updates
 

@@ -30,6 +30,36 @@ msgstr "Hiçbiri"
 msgid "Read out new &messages from:"
 msgstr "&Yeni mesajları seslendir:"
 
+msgid "&Connection and browser…"
+msgstr "&Bağlantı ve tarayıcı…"
+
+msgid "Connection and browser"
+msgstr "Bağlantı ve tarayıcı"
+
+msgid "&Reading out and hints…"
+msgstr "&Seslendirme ve ipuçları…"
+
+msgid "Reading out and hints"
+msgstr "Seslendirme ve ipuçları"
+
+msgid "&Sounds and volumes…"
+msgstr "S&esler ve ses düzeyleri…"
+
+msgid "Sounds and volumes"
+msgstr "Sesler ve ses düzeyleri"
+
+msgid "Micro&phone, speaker and voice notes…"
+msgstr "&Mikrofon, hoparlör ve sesli mesajlar…"
+
+msgid "Microphone, speaker and voice notes"
+msgstr "Mikrofon, hoparlör ve sesli mesajlar"
+
+msgid "&Translation and Meta AI…"
+msgstr "Çe&viri ve Meta AI…"
+
+msgid "Translation and Meta AI"
+msgstr "Çeviri ve Meta AI"
+
 msgid "Browser default"
 msgstr "Tarayıcı varsayılanı"
 
@@ -892,7 +922,7 @@ msgid "Declined"
 msgstr "Reddedildi"
 
 msgid "Sound processing in ca&lls:"
-msgstr "Aramalarda &ses işleme:"
+msgstr "Aramalarda s&es işleme:"
 
 msgid "WhatsApp's own: echo cancellation and noise suppression (safest with speakers)"
 msgstr "WhatsApp varsayılanı: yankı giderme ve gürültü azaltma (hoparlör için en uygun)"
@@ -2446,7 +2476,7 @@ msgid "Closing WhatsApp stops it on this computer until you open it again:"
 msgstr "WhatsApp'ı kapattığınızda, yeniden açana kadar bu bilgisayarda çalışmaz:"
 
 msgid "Close Wh&atsApp fully (NVDA+Alt+Backspace)…"
-msgstr "WhatsApp'ı &tamamen kapat (NVDA+Alt+Backspace)…"
+msgstr "WhatsApp'ı tamamen ka&pat (NVDA+Alt+Backspace)…"
 
 msgid "Close WhatsApp fully, after asking"
 msgstr "Onay isteyerek WhatsApp'ı tamamen kapat"

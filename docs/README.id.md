@@ -294,23 +294,28 @@ berlaku dan disimpan.
 
 ## Pengaturan add-on
 
-Menu NVDA, Preferences, Settings, **WhatsApp Access**:
+Menu NVDA, Preferences, Settings, **WhatsApp Access**. Panelnya pendek: bahasa, pesan baru mana
+yang dibacakan, dan pemeriksaan versi baru ada di sana, dan sebuah tombol membuka tiap kelompok
+pengaturan lain di dialognya sendiri. **OK** di dialog itu menyimpan perubahan Anda dan **Cancel**
+mengembalikannya; **OK** atau **Apply** NVDA menyimpan semuanya, seperti pengaturan NVDA sendiri.
 
-- cara menjangkau WhatsApp (browser tersembunyi atau browser Anda), browser yang dipakai, dan menyala
-  bersama NVDA;
-- **Putuskan tautan komputer ini**: keluar dari WhatsApp di sini dan menghapus data browser
-  tersembunyi;
-- pesan baru mana yang dibacakan, dan apakah isinya ikut dibacakan;
-- suara untuk chat pribadi dan untuk grup (berbeda sejak awal, supaya bisa dibedakan) dan nada dering:
-  milik add-on, salah satu nada dering Windows, tidak ada, atau file WAV Anda sendiri. Bergerak di
-  daftarnya memutar tiap suara, dan **Putar** memutar pilihan itu lagi atau menghentikannya;
-- **Buka folder suara Anda sendiri**: file WAV yang Anda taruh di sana dengan nama salah satu suara
-  add-on, misalnya sent.wav atau openChatMessage.wav (pesan di chat yang sedang dibuka), diputar
-  menggantikannya. Folder itu berisi daftar namanya;
-- mikrofon dan speaker, dan pengolahan suara di panggilan;
-- voice note: stereo, suara asli mikrofon, kualitas;
-- lima volume, suara add-on, dan petunjuk (tombol yang perlu ditekan berikutnya);
-- pemeriksaan versi baru.
+- **Koneksi dan browser**: cara menjangkau WhatsApp (browser tersembunyi atau browser Anda), browser
+  yang dipakai, dan menyala bersama NVDA. **Putuskan tautan komputer ini** keluar dari WhatsApp di sini
+  dan menghapus data browser tersembunyi, dan **Tutup WhatsApp sepenuhnya** menghentikannya;
+- **Pembacaan dan petunjuk**: membacakan pesan baru menggantikan notifikasi WhatsApp, apakah isinya
+  ikut dibacakan, nomor telepon orang yang tidak ada di kontak, petunjuk (tombol yang perlu ditekan
+  berikutnya), dan membacakan voice note berikutnya;
+- **Suara dan volume**: suara add-on; suara untuk chat pribadi dan untuk grup (berbeda sejak awal,
+  supaya bisa dibedakan) dan nada dering: milik add-on, salah satu nada dering Windows, tidak ada, atau
+  file WAV Anda sendiri. Bergerak di daftarnya memutar tiap suara, dan **Putar** memutar pilihan itu
+  lagi atau menghentikannya. **Buka folder suara Anda sendiri**: file WAV yang Anda taruh di sana
+  dengan nama salah satu suara add-on, misalnya sent.wav atau openChatMessage.wav (pesan di chat yang
+  sedang dibuka), diputar menggantikannya. Folder itu berisi daftar namanya. Kelima volume berupa
+  slider: panah menggeser 1 persen, Page Up dan Page Down 10;
+- **Mikrofon, speaker, dan voice note**: mikrofon dan speaker, pengolahan suara di panggilan, dan voice
+  note: stereo, suara asli mikrofon, kualitas;
+- **Terjemahan dan Meta AI**: bahasa tujuan Ctrl+T, dan pertanyaan yang diajukan ke Meta AI tentang
+  foto (Alt+P).
 
 ## Pembaruan
 

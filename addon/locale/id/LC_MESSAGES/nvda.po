@@ -30,6 +30,36 @@ msgstr "Tidak ada"
 msgid "Read out new &messages from:"
 msgstr "Bacakan &pesan baru dari:"
 
+msgid "&Connection and browser…"
+msgstr "&Koneksi dan browser…"
+
+msgid "Connection and browser"
+msgstr "Koneksi dan browser"
+
+msgid "&Reading out and hints…"
+msgstr "Pembacaan dan petunj&uk…"
+
+msgid "Reading out and hints"
+msgstr "Pembacaan dan petunjuk"
+
+msgid "&Sounds and volumes…"
+msgstr "&Suara dan volume…"
+
+msgid "Sounds and volumes"
+msgstr "Suara dan volume"
+
+msgid "Micro&phone, speaker and voice notes…"
+msgstr "Mikrofon, speaker, dan &voice note…"
+
+msgid "Microphone, speaker and voice notes"
+msgstr "Mikrofon, speaker, dan voice note"
+
+msgid "&Translation and Meta AI…"
+msgstr "&Terjemahan dan Meta AI…"
+
+msgid "Translation and Meta AI"
+msgstr "Terjemahan dan Meta AI"
+
 msgid "Browser default"
 msgstr "Bawaan browser"
 
