@@ -187,6 +187,16 @@
 		return null;
 	}
 
+	function memberPhone(id) {
+		const phone = phoneWidOf(id);
+		return phone && /^[0-9]+$/.test(phone.user) ? "+" + phone.user : "";
+	}
+
+	function contactUsername(contact) {
+		const username = typeof contact?.username === "string" ? contact.username.trim().replace(/^@/, "") : "";
+		return /^[A-Za-z0-9._]{3,35}$/.test(username) ? "@" + username : "";
+	}
+
 	// The contact WhatsApp keeps for an id, or just the id when it keeps none.
 	function contactOf(wid) {
 		const id = typeof wid === "string" ? req("WAWebWidFactory").createWid(wid) : wid;
@@ -499,11 +509,24 @@
 
 	function chats(options) {
 		const archived = !!(options && options.archived);
-		return collections()
-			.Chat.getModelsArray()
+		const C = collections();
+		let statuses = new Map();
+		try {
+			statuses = chatStatuses(C);
+		} catch (e) {
+			// The chat list still works if the status store has not loaded.
+		}
+		return C.Chat.getModelsArray()
 			.filter((c) => isListedChat(c) && !!c.archive === archived)
 			.sort((a, b) => (b.pin || 0) - (a.pin || 0) || (b.t || 0) - (a.t || 0))
-			.map(chatInfo);
+			.map((chat) => {
+				const info = chatInfo(chat);
+				const status = !info.isGroup && statuses.get(info.id);
+				if (status) {
+					info.status = status;
+				}
+				return info;
+			});
 	}
 
 	// Messages -------------------------------------------------------------------------------------------
@@ -632,19 +655,27 @@
 	}
 
 	// The people in a group, for @mentions. The user is left out.
-	function participants(chatId) {
+	function participants(chatId, includeAbout = false) {
 		const chat = getChat(chatId);
 		if (!isGroupChat(chat) || !chat.groupMetadata) {
 			return [];
 		}
 		const C = collections();
 		const myIds = myIdSet();
+		const now = includeAbout ? Date.now() : 0;
 		return chat.groupMetadata.participants
 			.getModelsArray()
 			.map((p) => {
 				const contact = C.Contact.get(p.id);
+				const id = String(p.id);
+				const about = includeAbout ? cachedMemberAbout(id, now) : null;
+				const phone = includeAbout ? memberPhone(p.id) : "";
+				const username = includeAbout ? contactUsername(contact) : "";
 				return {
-					id: p.id.toString(),
+					id: id,
+					...(about ? { about } : {}),
+					...(phone ? { phone } : {}),
+					...(username ? { username } : {}),
 					// Not in the contacts: their phone number and "~" their own name, as WhatsApp shows it, not the hidden id.
 					name: contactName(p.id),
 					// What an @mention writes in the message box: the name without "not a contact".
@@ -891,6 +922,30 @@
 		const chat = (result && result.chat) || result;
 		if (!chat || !chat.id) {
 			throw new Error("notOnWhatsApp");
+		}
+		return chatInfo(chat);
+	}
+
+	function groupMemberWid(groupId, memberId) {
+		const group = getChat(groupId);
+		const people = isGroupChat(group) && group.groupMetadata?.participants;
+		const member = people && people.getModelsArray().find((p) => String(p.id) === memberId);
+		if (!member || !["c.us", "lid"].includes(member.id.server)) {
+			throw new Error("chatNotFound");
+		}
+		return member.id;
+	}
+
+	// Use the chosen participant's WhatsApp identity, including LIDs with no exposed phone number.
+	async function chatWithGroupMember(groupId, memberId) {
+		const wid = groupMemberWid(groupId, memberId);
+		if (myIdSet().has(memberId)) {
+			throw new Error("chatNotFound");
+		}
+		const result = await req("WAWebFindChatAction").findOrCreateLatestChat(wid);
+		const chat = (result && result.chat) || result;
+		if (!chat || !["c.us", "lid"].includes(chat.id?.server) || isGroupChat(chat)) {
+			throw new Error("chatNotFound");
 		}
 		return chatInfo(chat);
 	}
@@ -2136,10 +2191,9 @@
 	}
 
 	async function profile() {
-		let about = "";
+		let about = null;
 		try {
-			const status = await req("WAWebStatusContactAction").getStatus(meWid());
-			about = (status && status.status) || "";
+			about = await contactAbout(meWid());
 		} catch (e) {}
 		return { name: req("WAWebConnModel").Conn.pushname || "", about: about };
 	}
@@ -2149,7 +2203,7 @@
 			await loadBundle("WAWebProfileDrawer.react");
 			await req("WAWebSetPushnameConnAction").setPushname(String(value));
 		} else if (field === "about") {
-			await req("WAWebStatusContactAction").setMyStatus(String(value));
+			return saveProfileAbout(String(value));
 		}
 		return true;
 	}
@@ -3246,6 +3300,155 @@
 
 	// Contact and group info, as WhatsApp shows it ---------------------------------------------------
 
+	function aboutModule(name, member) {
+		try {
+			const module = req(name);
+			return module?.[member] ? module : module?.default;
+		} catch (e) {
+			return null;
+		}
+	}
+
+	let loadingAboutBundle = null;
+	const memberAboutCache = new Map();
+	const MEMBER_ABOUT_CACHE_MS = 30000;
+	const MEMBER_ABOUT_CACHE_LIMIT = 128;
+
+	function cachedMemberAbout(id, now) {
+		const item = memberAboutCache.get(id);
+		if (!item) {
+			return null;
+		}
+		if (item.expiresAt > now) {
+			return item.text;
+		}
+		memberAboutCache.delete(id);
+		return null;
+	}
+
+	function rememberMemberAbout(id, text, expiresAt = Infinity) {
+		const expiry = Math.min(Date.now() + MEMBER_ABOUT_CACHE_MS, expiresAt);
+		if (memberAboutCache.size >= MEMBER_ABOUT_CACHE_LIMIT) {
+			memberAboutCache.delete(memberAboutCache.keys().next().value);
+		}
+		memberAboutCache.set(id, { text: text, expiresAt: expiry });
+	}
+
+	function textStatusExpiry(result) {
+		const { lastUpdateTime, ephemeralDurationSeconds } = result;
+		return Number.isFinite(lastUpdateTime) && lastUpdateTime > 0 &&
+			Number.isFinite(ephemeralDurationSeconds) && ephemeralDurationSeconds > 0
+			? (lastUpdateTime + ephemeralDurationSeconds) * 1000
+			: Infinity;
+	}
+
+	async function textStatusBridge(member) {
+		let bridge = aboutModule("WAWebContactTextStatusBridge", member);
+		if (typeof bridge?.[member] !== "function") {
+			// The modern About bridge may only be registered by the profile bundle.
+			loadingAboutBundle ??= loadBundle("WAWebProfileDrawer.react").finally(() => {
+				loadingAboutBundle = null;
+			});
+			await loadingAboutBundle;
+			bridge = aboutModule("WAWebContactTextStatusBridge", member);
+		}
+		return typeof bridge?.[member] === "function" ? bridge : null;
+	}
+
+	async function contactAbout(personId, forMember = false) {
+		try {
+			const wid = typeof personId === "string" ? req("WAWebWidFactory").createWid(personId) : personId;
+			const id = String(wid);
+			const cached = forMember ? cachedMemberAbout(id, Date.now()) : null;
+			if (cached !== null) {
+				return cached;
+			}
+			const bridge = await textStatusBridge("getTextStatus");
+			if (bridge) {
+				const result = await bridge.getTextStatus(wid);
+				if (!result) {
+					return null;
+				}
+				if (result.error) {
+					return result.error.statusCode === 401 ? "" : null;
+				}
+				const expiresAt = textStatusExpiry(result);
+				const text = typeof result.text === "string" && expiresAt > Date.now() ? result.text.trim() : "";
+				if (forMember && text) {
+					rememberMemberAbout(id, text, expiresAt);
+				}
+				return text;
+			}
+
+			// Older builds keep About in the text status collection or contact-status action.
+			const store = aboutModule("WAWebTextStatusCollection", "TextStatusCollection")?.TextStatusCollection;
+			const legacy = aboutModule("WAWebContactStatusBridge", "getStatus");
+			let status;
+			if (typeof store?.find === "function") {
+				status = await store.find(wid);
+			} else if (typeof legacy?.getStatus === "function") {
+				status = await legacy.getStatus({ token: "", wid: wid });
+			} else {
+				status = await req("WAWebStatusContactAction").getStatus(wid);
+			}
+			const raw = status && (status.status ?? status.attributes?.status);
+			const text = typeof raw === "string" ? raw.trim() : "";
+			if (forMember && text) {
+				rememberMemberAbout(id, text);
+			}
+			return text;
+		} catch (e) {
+			return e?.statusCode === 401 ? "" : null;
+		}
+	}
+
+	async function saveProfileAbout(text) {
+		try {
+			const bridge = await textStatusBridge("setTextStatus");
+			if (bridge) {
+				const me = meWid();
+				let emoji = null;
+				let duration = null;
+				if (text) {
+					const reader = await textStatusBridge("getTextStatus");
+					const previous = await reader?.getTextStatus(me);
+					if (!previous || previous.error) {
+						throw new Error("aboutReadFailed");
+					}
+					emoji = typeof previous.emoji === "string" ? previous.emoji : null;
+					// -1 is WhatsApp's infinite duration when there is no existing duration to keep.
+					duration = Number.isInteger(previous.ephemeralDurationSeconds) && previous.ephemeralDurationSeconds > 0
+						? previous.ephemeralDurationSeconds
+						: -1;
+				}
+				const result = await bridge.setTextStatus(text || null, emoji, duration);
+				if (result?.result !== "SUCCESS") {
+					throw new Error("aboutSaveFailed");
+				}
+				memberAboutCache.delete(String(me));
+				return true;
+			}
+			if (!text) {
+				// The older profile action only accepts a non-empty About.
+				return false;
+			}
+			const legacy = aboutModule("WAWebStatusContactAction", "setMyStatus")
+				|| aboutModule("WAWebContactStatusBridge", "setMyStatus");
+			const result = await legacy.setMyStatus(text);
+			if (result === false || result?.result === "FAILURE") {
+				throw new Error("aboutSaveFailed");
+			}
+			try {
+				memberAboutCache.delete(String(meWid()));
+			} catch (e) {
+				// The older save can succeed even if this build cannot resolve the owner's id locally.
+			}
+			return true;
+		} catch (e) {
+			throw new Error("aboutSaveFailed");
+		}
+	}
+
 	async function contactInfo(chatId) {
 		const chat = getChat(chatId);
 		const C = collections();
@@ -3254,6 +3457,7 @@
 			const people = gm.participants ? gm.participants.getModelsArray() : [];
 			const myIds = myIdSet();
 			const owner = gm.owner ? contactName(gm.owner) : "";
+			const now = Date.now();
 			return {
 				kind: "group",
 				title: chatTitle(chat),
@@ -3261,73 +3465,147 @@
 				created: gm.creation || 0,
 				creator: owner,
 				participants: people
-					.map((p) => ({
-						name: contactName(p.id),
-						admin: !!(p.isAdmin || p.isSuperAdmin),
-						isMe: myIds.has(p.id.toString()),
-					}))
+					.map((p) => {
+						const id = String(p.id);
+						const about = cachedMemberAbout(id, now);
+						const phone = memberPhone(p.id);
+						const username = contactUsername(C.Contact.get(p.id));
+						return {
+							id: id,
+							name: contactName(p.id),
+							admin: !!(p.isAdmin || p.isSuperAdmin),
+							isMe: myIds.has(id),
+							...(about ? { about } : {}),
+							...(phone ? { phone } : {}),
+							...(username ? { username } : {}),
+						};
+					})
 					.sort((a, b) => b.isMe - a.isMe || b.admin - a.admin || a.name.localeCompare(b.name)),
 			};
 		}
-		const contact = C.Contact.get(chat.id) || {};
-		let about = "";
-		try {
-			const status = await req("WAWebStatusContactAction").getStatus(chat.id);
-			about = ((status && (status.status || (status.attributes && status.attributes.status))) || "").trim();
-		} catch (e) {
-			// About is not shared with everyone.
-		}
+		const contact = C.Contact.get(chat.id);
+		const phone = contact?.phoneNumber || (chat.id.server === "c.us" ? chat.id : null);
+		return userContactInfo(chat.id, chatTitle(chat), contact, phone?.user ? "+" + phone.user : "");
+	}
+
+	async function groupMemberInfo(groupId, memberId) {
+		const wid = groupMemberWid(groupId, memberId);
+		const contact = collections().Contact.get(wid);
+		return userContactInfo(wid, contactName(wid), contact, memberPhone(wid), true);
+	}
+
+	async function userContactInfo(wid, title, contact, phone, forMember = false) {
+		const about = await contactAbout(wid, forMember);
 		let common = [];
 		try {
-			common = (await req("WAWebFindCommonGroupsContactAction").findCommonGroups(contact)).map((g) => {
-				const groupChat = C.Chat.get(g.id);
-				return groupChat ? chatTitle(groupChat) : String(g.id);
-			});
+			if (contact) {
+				const C = collections();
+				common = (await req("WAWebFindCommonGroupsContactAction").findCommonGroups(contact)).map((g) => {
+					const groupChat = C.Chat.get(g.id);
+					return groupChat ? chatTitle(groupChat) : String(g.id);
+				});
+			}
 		} catch (e) {
 			// Leave the list empty.
 		}
-		const phone = contact.phoneNumber || (chat.id.server === "c.us" ? chat.id : null);
+		const username = contactUsername(contact);
 		return {
 			kind: "user",
-			title: chatTitle(chat),
-			name: contact.name || "",
-			pushname: contact.pushname || "",
-			phone: phone && phone.user ? "+" + phone.user : "",
-			about: about || contact.textStatusString || "",
-			business: !!contact.isBusiness,
-			blocked: !!contact.isContactBlocked,
+			title: title,
+			name: contact?.name || "",
+			pushname: contact?.pushname || "",
+			phone: phone,
+			...(username ? { username } : {}),
+			about: about ?? (forMember ? "" : contact?.textStatusString ?? ""),
+			business: !!contact?.isBusiness,
+			blocked: !!contact?.isContactBlocked,
 			commonGroups: common,
 		};
 	}
 
 	// Status updates ---------------------------------------------------------------------------------------
 
-	// The people who posted statuses, unseen first, each with their status items oldest first.
-	function statuses() {
-		const C = collections();
-		if (!C.Status) {
+	const STATUS_LIFETIME = 24 * 60 * 60;
+
+	function statusAuthors(C, personId = "") {
+		const people = C.Status?.getModelsArray() || [];
+		if (!people.length) {
 			return [];
 		}
 		const myIds = myIdSet();
-		return C.Status.getModelsArray()
-			.filter((s) => s.msgs && s.msgs.length && !myIds.has(String(s.id)))
+		return people.filter((s) => {
+			const id = String(s.id);
+			return s.msgs?.length && !myIds.has(id) && (!personId || id === personId);
+		});
+	}
+
+	function activeStatusMessages(status, now) {
+		return status.msgs.getModelsArray().filter((m) => {
+			const t = messageTime(m);
+			return !m.isNotification && m.type !== "revoked" && (!t || t + STATUS_LIFETIME > now);
+		});
+	}
+
+	function statusMessageViewed(status, message) {
+		return status.unreadCount === 0
+			|| (typeof message.ack === "number" && message.ack >= 3)
+			|| !!message.isViewed
+			|| !!status.readKeys?.[String(message.id)];
+	}
+
+	function alternateStatusId(id) {
+		try {
+			const wid = typeof id === "string" ? req("WAWebWidFactory").createWid(id) : id;
+			const alternate = wid.server === "lid"
+				? phoneWidOf(wid)
+				: wid.server === "c.us" && req("WAWebApiContact").getCurrentLid(wid);
+			return alternate ? String(alternate) : "";
+		} catch (e) {
+			return "";
+		}
+	}
+
+	function chatStatuses(C) {
+		const byId = new Map();
+		const now = Date.now() / 1000;
+		let nextExpiry = Infinity;
+		for (const author of statusAuthors(C)) {
+			const items = activeStatusMessages(author, now);
+			if (!items.length) {
+				continue;
+			}
+			const id = String(author.id);
+			const status = { id, count: items.length, seen: items.every((m) => statusMessageViewed(author, m)) };
+			byId.set(id, status);
+			// Status and chat can use different WhatsApp identifiers for the same contact.
+			const alias = alternateStatusId(author.id);
+			if (alias && !byId.has(alias)) {
+				byId.set(alias, status);
+			}
+			for (const item of items) {
+				const t = messageTime(item);
+				if (t) {
+					nextExpiry = Math.min(nextExpiry, t + STATUS_LIFETIME);
+				}
+			}
+		}
+		scheduleStatusExpiry(nextExpiry);
+		return byId;
+	}
+
+	// The people who posted statuses, unseen first, each with their status items oldest first.
+	function statuses(personId = "") {
+		const now = Date.now() / 1000;
+		return statusAuthors(collections(), personId)
 			.map((s) => {
-				const items = s.msgs
-					.getModelsArray()
-					.filter((m) => !m.isNotification && m.type !== "revoked")
-					.map((m) => {
-						const info = messageInfo(m);
-						info.viewed =
-							(typeof m.ack === "number" && m.ack >= 3) ||
-							!!m.isViewed ||
-							!!(s.readKeys && s.readKeys[String(m.id)]);
-						return info;
-					});
+				const items = activeStatusMessages(s, now)
+					.sort((a, b) => messageTime(a) - messageTime(b))
+					.map((m) => ({ ...messageInfo(m), viewed: statusMessageViewed(s, m) }));
 				const last = items.length ? items[items.length - 1] : null;
 				return {
 					id: String(s.id),
 					name: contactName(s.id),
-					unread: Math.max(0, s.unreadCount || 0),
+					unread: items.filter((item) => !item.viewed).length,
 					t: last ? last.t : s.t || 0,
 					items: items,
 				};
@@ -3348,6 +3626,7 @@
 			const status = C.Status && C.Status.getModelsArray().find((x) => x.msgs && x.msgs.get(messageId));
 			if (status && typeof status.handleReadStatus === "function") {
 				status.handleReadStatus(m.id);
+				chatsChanged();
 			}
 		} catch (e) {
 			// Then only the count stays as it was.
@@ -4036,6 +4315,8 @@
 	const handlers = [];
 	let callTimer = null;
 	let chatsTimer = null;
+	let statusExpiryTimer = null;
+	let statusExpiry = Infinity;
 
 	function chatsChanged() {
 		if (chatsTimer) {
@@ -4045,6 +4326,21 @@
 			chatsTimer = null;
 			emit({ type: "chatsChanged" });
 		}, 700);
+	}
+
+	function scheduleStatusExpiry(expiresAt) {
+		if (!hooked || statusExpiry === expiresAt) {
+			return;
+		}
+		clearTimeout(statusExpiryTimer);
+		statusExpiry = expiresAt;
+		statusExpiryTimer = Number.isFinite(expiresAt)
+			? setTimeout(() => {
+				statusExpiry = Infinity;
+				statusExpiryTimer = null;
+				chatsChanged();
+			}, Math.max(0, expiresAt * 1000 - Date.now()))
+			: null;
 	}
 
 	function on(collection, event, handler) {
@@ -4269,6 +4565,11 @@
 		on(C.Chat, "change:t", chatsChanged);
 		on(C.Chat, "add", chatsChanged);
 		on(C.Chat, "remove", chatsChanged);
+		if (C.Status?.on) {
+			for (const event of ["add", "remove", "change:t", "change:msgsLength", "change:unreadCount", "change:readKeys"]) {
+				on(C.Status, event, chatsChanged);
+			}
+		}
 	}
 
 	function unhook() {
@@ -4292,6 +4593,9 @@
 			clearTimeout(chatsTimer);
 			chatsTimer = null;
 		}
+		clearTimeout(statusExpiryTimer);
+		statusExpiryTimer = null;
+		statusExpiry = Infinity;
 		if (watched) {
 			clearInterval(watched.timer);
 			watched = null;
@@ -4349,7 +4653,9 @@
 		endCall: endCall,
 		muteCall: muteCall,
 		startCall: startCall,
+		contactAbout: contactAbout,
 		contactInfo: contactInfo,
+		groupMemberInfo: groupMemberInfo,
 		pollInfo: pollInfo,
 		vote: vote,
 		openInWhatsApp: openInWhatsApp,
@@ -4373,6 +4679,7 @@
 		forward: forward,
 		messageReceipts: messageReceipts,
 		chatWithNumber: chatWithNumber,
+		chatWithGroupMember: chatWithGroupMember,
 		linkInfo: linkInfo,
 		describePhoto: describePhoto,
 		togglePause: togglePause,

@@ -13,6 +13,26 @@ def test_duration():
     assert messageText.duration(65) == "1 min 5 sec"
 
 
+def test_group_member_about_stays_in_the_same_row():
+    assert messageText.groupMemberLine("Ayşe, admin", "İlk satır\r\nİkinci satır\tson") == (
+        "Ayşe, admin, About: İlk satır İkinci satır son"
+    )
+    assert messageText.groupMemberLine("Ayşe\nKaya", " \n ") == "Ayşe Kaya"
+    assert messageText.memberAboutLine("İlk satır\nİkinci satır") == "About: İlk satır İkinci satır"
+
+
+def test_the_profile_about_is_one_line():
+    assert messageText.oneLineAbout("Busy\r\nat work ") == "Busy at work"
+    assert messageText.oneLineAbout(None) == ""
+
+
+def test_profile_failure_says_what_failed_and_that_the_rest_was_saved():
+    assert messageText.profileFailureText(["about"], 3) == "Could not save your About. The rest was saved."
+    assert messageText.profileFailureText(["name", "photo"], 2) == (
+        "Could not save your name. Could not change your profile photo."
+    )
+
+
 @pytest.mark.parametrize(
     ("name", "query"),
     [("IŞIK", "ışık"), ("İPEK", "ipek"), ("I\u0307PEK", "ipek"), ("MIKE", "mike")],
@@ -88,6 +108,20 @@ def test_chat_line():
     assert messageText.chatLine(chat, now=NOW) == (
         "KartunetClub, 291 unread, muted, Dimas: Selamat pagi semua, 08:15"
     )
+
+
+@pytest.mark.parametrize(
+    ("count", "seen", "status_notice"),
+    [(1, False, "1 status update, unseen, "), (3, False, "3 status updates, unseen, "), (1, True, "")],
+)
+def test_chat_line_says_status_after_the_contact_name_only_while_any_are_unseen(count, seen, status_notice):
+    chat = {
+        "title": "Ayşe",
+        "status": {"count": count, "seen": seen},
+        "unread": 2,
+        "last": {"type": "chat", "text": "Merhaba", "t": TODAY_0815},
+    }
+    assert messageText.chatLine(chat, now=NOW) == f"Ayşe, {status_notice}2 unread, Merhaba, 08:15"
 
 
 def test_long_previews_are_shortened():

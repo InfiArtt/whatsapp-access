@@ -33,6 +33,8 @@ from .moreDialogs import (
 	PrivacyDialog,
 	ProfileDialog,
 	TextStatusDialog,
+	addMemberActions,
+	selectMemberForMenu,
 )
 from .questions import askThreeWay, askYesNo
 from .whatsApp import WhatsAppError, WhatsAppSession
@@ -178,6 +180,9 @@ def errorText(error: Exception, browserName: str = "") -> str:
 	if code == "chatNotFound":
 		# Translators: Reported when a chat no longer exists in WhatsApp.
 		return _("This chat is no longer in WhatsApp.")
+	if code == "aboutSaveFailed":
+		# Translators: Reported when saving the user's About in WhatsApp failed.
+		return _("Could not save your About.")
 	if code == "microphone":
 		# Translators: Reported when recording could not start. {reason} is the browser's reason, in English.
 		return _(
@@ -277,6 +282,7 @@ class ChatWindow(wx.Dialog):
 		self._chats: list[dict] = []
 		self._shownChats: list[dict] = []
 		self.chat: dict | None = None
+		self._memberProfileRequest: object | None = None
 		self._messages: list[dict] = []
 		self._pins: list[dict] = []
 		"""The open chat's pinned messages, oldest first, as the buttons above its messages show."""
@@ -308,6 +314,7 @@ class ChatWindow(wx.Dialog):
 		main = wx.BoxSizer(wx.VERTICAL)
 		self._archivedChats: list[dict] = []
 		self._statuses: list[dict] = []
+		self._chatStatusRequest: object | None = None
 		self._calls: list[dict] = []
 		# The sections are pages without tabs: screen reader users found a tab control awkward. The
 		# Sections list, reached with Tab, moves between them, like WhatsApp's sidebar.
@@ -557,6 +564,8 @@ class ChatWindow(wx.Dialog):
 				_("Add-on settings: language, sounds, volumes, microphone, notifications"),
 				self._openAddonSettings,
 			),
+			# Translators: An item in the Settings section that opens the list of keyboard shortcuts.
+			(_("Keyboard shortcuts"), self._showShortcuts),
 			# Translators: An item in the Settings section: checks whether WhatsApp still has everything the
 			# add-on uses, so a feature WhatsApp broke is known before it is needed, such as in a call.
 			(_("Check what works with WhatsApp now"), self._checkFeatures),
@@ -922,8 +931,29 @@ class ChatWindow(wx.Dialog):
 		index = self.statusList.GetSelection()
 		if index == wx.NOT_FOUND or index >= len(self._statuses):
 			return
+		self._showStatusViewer(self._statuses, index, self.statusList)
+
+	def _viewChatStatus(self, chatId: str, statusId: str, source: wx.ListBox) -> None:
+		request = self._chatStatusRequest = object()
+
+		def show(people: list[dict]) -> None:
+			if request is not self._chatStatusRequest:
+				return
+			self._chatStatusRequest = None
+			if not source.IsShownOnScreen() or (self._selectedChat() or {}).get("id") != chatId:
+				return
+			if not people:
+				# Translators: A contact's status is gone by the time the user tries to open it in the chat list.
+				ui.message(_("No active status updates"))
+				self.refreshChats()
+				return
+			self._showStatusViewer(people, 0, source)
+
+		self._run(lambda: self.session.statuses(statusId), show)
+
+	def _showStatusViewer(self, people: list[dict], index: int, source: wx.ListBox) -> None:
 		viewer = StatusViewer(
-			self, self.session, self._statuses, index, self._openFile, self._describeFile, self._saveFile
+			self, self.session, people, index, self._openFile, self._describeFile, self._saveFile
 		)
 		try:
 			viewer.ShowModal()
@@ -931,8 +961,10 @@ class ChatWindow(wx.Dialog):
 			viewer.Destroy()
 			# However it closed (Escape, Close or Alt+F4), a status still playing stops with it.
 			self._run(self.session.stopAudio, onError=ignoreError)
-		self._loadTab(self.TAB_STATUS)
-		self.statusList.SetFocus()
+		if source is self.statusList:
+			self._loadTab(self.TAB_STATUS)
+		self.refreshChats()
+		source.SetFocus()
 
 	def _selectedCall(self) -> dict | None:
 		index = self.callsList.GetSelection()
@@ -1218,6 +1250,8 @@ class ChatWindow(wx.Dialog):
 			for index, line in enumerate(lines):
 				if self.chatList.GetString(index) != line:
 					self.chatList.SetString(index, line)
+			if self.chatList.GetSelection() != current:
+				self.chatList.SetSelection(current)
 			return
 		self.chatList.Set(lines)
 		index = next((i for i, c in enumerate(shown) if c["id"] == selectedId), 0)
@@ -3521,6 +3555,10 @@ class ChatWindow(wx.Dialog):
 
 		# Translators: An item in a chat's menu: opens the conversation.
 		add(menu, _("&Open"), lambda: self.openChat(chat))
+		source = self.archivedList if self.tabs.GetSelection() == self.TAB_ARCHIVED else self.chatList
+		if (status := chat.get("status")) and status.get("count"):
+			# Translators: An item in a chat's menu: opens this contact's active WhatsApp statuses.
+			add(menu, _("&View status"), lambda: self._viewChatStatus(chat["id"], status["id"], source))
 		# Translators: An item in a chat's menu: how new messages from this chat are announced.
 		self._addChatItems(menu, chat, add)
 		if _isJoinedGroup(chat):
@@ -3529,7 +3567,6 @@ class ChatWindow(wx.Dialog):
 		else:
 			# Translators: An item in a chat's menu, like WhatsApp's.
 			add(menu, _("Delete chat…"), lambda: self._deleteChat(chat))
-		source = self.archivedList if self.tabs.GetSelection() == self.TAB_ARCHIVED else self.chatList
 		source.PopupMenu(menu)
 		menu.Destroy()
 
@@ -4224,8 +4261,11 @@ class ChatWindow(wx.Dialog):
 		dialog = ManageGroupDialog(self, chat, abilities)
 		try:
 			dialog.ShowModal()
+			memberId = dialog.privateMemberId
 		finally:
 			dialog.Destroy()
+		if memberId:
+			self._openMemberPrivateChat(chat["id"], memberId)
 
 	def _newGroup(self) -> None:
 		name = self._askText(
@@ -4390,19 +4430,36 @@ class ChatWindow(wx.Dialog):
 			finally:
 				dialog.Destroy()
 
-			def work() -> None:
-				if name and name != profile.get("name"):
-					self.session.setProfile("name", name)
-				if about and about != profile.get("about"):
-					self.session.setProfile("about", about)
-				if photo == "":
-					self.session.setProfilePhoto(None)
-				elif photo:
-					self.session.setProfilePhoto(photo)
+			steps = []
+			if name and name != profile.get("name"):
+				steps.append(("name", lambda: self.session.setProfile("name", name)))
+			if about != messageText.oneLineAbout(profile.get("about")):
+				steps.append(("about", lambda: self.session.setProfile("about", about)))
+			if photo is not None:
+				steps.append(("photo", lambda: self.session.setProfilePhoto(photo or None)))
 
-			def saved(result: Any) -> None:
-				if not about and profile.get("about"):
-					# WhatsApp keeps an About; saying "saved" for an emptied one would not be true.
+			def work() -> tuple[list[str], bool]:
+				"""Each part on its own, so one that fails does not stop the others: (what failed, About kept)."""
+				failed = []
+				aboutKept = False
+				for part, step in steps:
+					try:
+						result = step()
+					except Exception as e:  # noqa: BLE001 - reported to the user with what was saved
+						if not isinstance(e, WhatsAppError):
+							log.exception("WhatsApp Access: saving the profile")
+						failed.append(part)
+						continue
+					if part == "about" and result is False:
+						aboutKept = True
+				return failed, aboutKept
+
+			def saved(result: tuple[list[str], bool]) -> None:
+				failed, aboutKept = result
+				if failed:
+					ui.message(messageText.profileFailureText(failed, len(steps)))
+					return
+				if aboutKept:
 					# Translators: Reported after saving the profile when the user emptied the About text.
 					ui.message(_("Profile saved. About was not emptied: WhatsApp needs some text there."))
 					return
@@ -4621,14 +4678,40 @@ class ChatWindow(wx.Dialog):
 		def show(info: dict) -> None:
 			if not self.chat or self.chat["id"] != chatId:
 				return
-			dialog = ContactInfoDialog(self, info, self._presenceText)
+			dialog = ContactInfoDialog(self, info, self._presenceText, groupId=chatId)
+			try:
+				dialog.ShowModal()
+				memberId = dialog.privateMemberId
+			finally:
+				dialog.Destroy()
+			self.messageList.SetFocus()
+			if memberId:
+				self._openMemberPrivateChat(chatId, memberId)
+
+		self._run(lambda: self.session.contactInfo(chatId), show)
+
+	def _openMemberPrivateChat(self, groupId: str, memberId: str) -> None:
+		def openIfStillInGroup(chat: dict) -> None:
+			if self.chat and self.chat["id"] == groupId:
+				self.openChat(chat)
+
+		self._run(lambda: self.session.chatWithGroupMember(groupId, memberId), openIfStillInGroup)
+
+	def _showMemberProfile(self, parent: wx.Dialog, groupId: str, memberId: str) -> None:
+		request = self._memberProfileRequest = object()
+		# Translators: Announced while opening the selected group member's profile.
+		ui.message(_("Loading…"))
+
+		def show(info: dict) -> None:
+			if request is not self._memberProfileRequest or not parent or not parent.IsModal():
+				return
+			dialog = ContactInfoDialog(self, info, parent=parent)
 			try:
 				dialog.ShowModal()
 			finally:
 				dialog.Destroy()
-			self.messageList.SetFocus()
 
-		self._run(lambda: self.session.contactInfo(chatId), show)
+		self._run(lambda: self.session.groupMemberInfo(groupId, memberId), show)
 
 	def _reportPresence(self) -> None:
 		"""Alt+T: say whether the other person is online, or when they were last seen."""
@@ -5370,7 +5453,15 @@ class ContactInfoDialog(wx.Dialog):
 	"""Contact or group info, as WhatsApp shows it: details to read line by line, then a list of groups
 	in common or of the group's people."""
 
-	def __init__(self, parent: wx.Window, info: dict, presence: str) -> None:
+	def __init__(
+		self,
+		window: ChatWindow,
+		info: dict,
+		presence: str = "",
+		*,
+		parent: wx.Dialog | None = None,
+		groupId: str = "",
+	) -> None:
 		isGroup = info.get("kind") == "group"
 		title = (
 			# Translators: The title of the dialog with a group's info.
@@ -5379,7 +5470,10 @@ class ContactInfoDialog(wx.Dialog):
 			# Translators: The title of the dialog with a contact's info.
 			else _("Contact info")
 		)
-		super().__init__(parent, title=title, style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+		super().__init__(parent or window, title=title, style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+		self._window = window
+		self._groupId = groupId
+		self.privateMemberId: str | None = None
 		sizer = wx.BoxSizer(wx.VERTICAL)
 		# Translators: The label of the box with a contact's or group's details.
 		sizer.Add(wx.StaticText(self, label=_("&Details:")))
@@ -5391,20 +5485,58 @@ class ContactInfoDialog(wx.Dialog):
 		)
 		sizer.Add(details, 1, wx.EXPAND | wx.BOTTOM, 6)
 		if isGroup:
-			people = info.get("participants") or []
-			items = []
-			for person in people:
+			self._people = info.get("participants") or []
+			self._shownMembers = self._people
+			self._memberLabels: dict[str, str] = {}
+			self._aboutCache: dict[str, str] = {}
+			for person in self._people:
 				name = messageText.sender({"fromMe": True}) if person.get("isMe") else person["name"]
-				# Translators: A group member who is an admin, in the group info's list.
-				items.append(_("{name}, admin").format(name=name) if person.get("admin") else name)
-			# Translators: The label of the list of a group's members, with how many there are.
-			label = _("&Participants ({count}):").format(count=len(people))
+				if person.get("admin"):
+					# Translators: A group member who is an admin, in the group info's list.
+					name = _("{name}, admin").format(name=name)
+				self._memberLabels[person["id"]] = name
+				if about := person.get("about"):
+					self._aboutCache[person["id"]] = about
+			items = [self._memberLine(person["id"]) for person in self._people]
+			label = self._participantsLabel()
+			if self._people:
+				# Translators: Label of the list that selects which group members are shown.
+				sizer.Add(wx.StaticText(self, label=_("&Member filter:")))
+				self._memberFilter = wx.Choice(
+					self,
+					choices=[
+						# Translators: Group member filter: include all members.
+						_("All members"),
+						# Translators: Group member filter: show only group administrators.
+						_("Administrators only"),
+					],
+				)
+				self._memberFilter.SetSelection(0)
+				self._memberFilter.Bind(wx.EVT_CHOICE, self._filterMembers)
+				sizer.Add(self._memberFilter, 0, wx.EXPAND | wx.BOTTOM, 6)
+				# Translators: The label of the field that filters the group's participants by name.
+				sizer.Add(wx.StaticText(self, label=_("&Search participants:")))
+				self._memberSearch = wx.TextCtrl(self)
+				self._memberSearch.Bind(wx.EVT_TEXT, self._filterMembers)
+				sizer.Add(self._memberSearch, 0, wx.EXPAND | wx.BOTTOM, 6)
 		else:
 			items = info.get("commonGroups") or []
 			# Translators: The label of the list of groups the user shares with a contact.
 			label = _("&Groups in common ({count}):").format(count=len(items))
-		sizer.Add(wx.StaticText(self, label=label))
-		sizer.Add(wx.ListBox(self, choices=items, size=(500, 160)), 1, wx.EXPAND | wx.BOTTOM, 6)
+		self._peopleLabel = wx.StaticText(self, label=label)
+		sizer.Add(self._peopleLabel)
+		peopleList = wx.ListBox(self, choices=items, size=(500, 160), style=wx.LB_HSCROLL if isGroup else 0)
+		sizer.Add(peopleList, 1, wx.EXPAND | wx.BOTTOM, 6)
+		if isGroup and self._people:
+			self._peopleList = peopleList
+			self._peopleList.SetSelection(0)
+			self._aboutTimer: wx.CallLater | None = None
+			self._deferredMemberLine: tuple[int, str] | None = None
+			self._aboutPending: set[str] = set()
+			self._peopleList.Bind(wx.EVT_LISTBOX, self._onMemberChanged)
+			self._peopleList.Bind(wx.EVT_SET_FOCUS, self._onMemberChanged)
+			self._peopleList.Bind(wx.EVT_KILL_FOCUS, self._onMemberFocusLost)
+			self._peopleList.Bind(wx.EVT_CONTEXT_MENU, self._onMemberMenu)
 		# Translators: The button that closes a list of information.
 		closeButton = wx.Button(self, wx.ID_CANCEL, label=_("Close"))
 		sizer.Add(closeButton, 0, wx.ALIGN_RIGHT)
@@ -5413,6 +5545,136 @@ class ContactInfoDialog(wx.Dialog):
 		self.SetSizerAndFit(outer)
 		self.CentreOnParent()
 		details.SetFocus()
+
+	def _selectedMemberId(self) -> str | None:
+		return _selectedId(self._peopleList, self._shownMembers)
+
+	def _participantsLabel(self) -> str:
+		# Translators: The label of the list of a group's members, with how many are shown.
+		return _("&Participants ({count}):").format(count=len(self._shownMembers))
+
+	def _memberLine(self, personId: str) -> str:
+		return messageText.groupMemberLine(self._memberLabels[personId], self._aboutCache.get(personId, ""))
+
+	def _filterMembers(self, evt: wx.CommandEvent) -> None:
+		query = messageText.nameSearchKey(self._memberSearch.GetValue().strip())
+		adminOnly = self._memberFilter.GetSelection() == 1
+		shown = [
+			person
+			for person in self._people
+			if (not adminOnly or person.get("admin"))
+			and (
+				query in messageText.nameSearchKey(person["name"])
+				or (
+					person.get("isMe")
+					and query in messageText.nameSearchKey(self._memberLabels[person["id"]])
+				)
+			)
+		]
+		if shown == self._shownMembers:
+			return
+		selectedId = self._selectedMemberId()
+		self._shownMembers = shown
+		self._deferredMemberLine = None
+		self._peopleLabel.SetLabel(self._participantsLabel())
+		self._peopleList.Set([self._memberLine(person["id"]) for person in shown])
+		if shown:
+			index = next((i for i, person in enumerate(shown) if person["id"] == selectedId), 0)
+			self._peopleList.SetSelection(index)
+
+	def _onMemberChanged(self, evt: wx.Event) -> None:
+		evt.Skip()
+		self._flushMemberLine()
+		if self._aboutTimer is not None:
+			self._aboutTimer.Stop()
+		personId = self._selectedMemberId()
+		if personId and personId not in self._aboutCache:
+			# Fast arrowing should neither query each profile nor interrupt NVDA with its About.
+			self._aboutTimer = wx.CallLater(350, self._loadMemberAbout, personId)
+
+	def _onMemberFocusLost(self, evt: wx.FocusEvent) -> None:
+		evt.Skip()
+		if self._aboutTimer is not None:
+			self._aboutTimer.Stop()
+		wx.CallAfter(self._flushMemberLine)
+
+	def _onMemberMenu(self, evt: wx.ContextMenuEvent) -> None:
+		index = selectMemberForMenu(self._peopleList, evt)
+		if index == wx.NOT_FOUND:
+			return
+		person = self._shownMembers[index]
+		menu = wx.Menu()
+		addMemberActions(
+			menu,
+			self._window,
+			person,
+			lambda: self._choosePrivateMember(person["id"]),
+			lambda: self._window._showMemberProfile(self, self._groupId, person["id"]),
+		)
+		try:
+			self._peopleList.PopupMenu(menu)
+		finally:
+			menu.Destroy()
+
+	def _choosePrivateMember(self, personId: str) -> None:
+		self.privateMemberId = personId
+		self.EndModal(wx.ID_OK)
+
+	def _loadMemberAbout(self, personId: str) -> None:
+		if not self or self._selectedMemberId() != personId:
+			return
+		if personId in self._aboutCache or personId in self._aboutPending:
+			return
+		self._aboutPending.add(personId)
+
+		def load() -> str | None:
+			# Any failure only leaves the About unknown: it must not interrupt arrowing through the members.
+			try:
+				return self._window.session.contactAbout(personId)
+			except Exception as e:  # noqa: BLE001
+				if not isinstance(e, WhatsAppError):
+					log.debugWarning("WhatsApp Access: a member's About", exc_info=True)
+				return None
+
+		def loaded(about: str | None) -> None:
+			if not self:
+				return
+			self._aboutPending.discard(personId)
+			if about is None:
+				return
+			self._aboutCache[personId] = about
+			index = next((i for i, person in enumerate(self._shownMembers) if person["id"] == personId), -1)
+			if index < 0:
+				return
+			line = self._memberLine(personId)
+			if self._peopleList.GetString(index) == line:
+				return
+			if self._isFocusedMember(index):
+				# Editing the focused list row can make NVDA read the person's name again.
+				self._flushMemberLine()
+				self._deferredMemberLine = (index, line)
+				ui.message(messageText.memberAboutLine(about))
+			else:
+				self._setMemberLine(index, line)
+
+		self._window._run(load, loaded)
+
+	def _isFocusedMember(self, index: int) -> bool:
+		return self._peopleList.GetSelection() == index and wx.Window.FindFocus() is self._peopleList
+
+	def _flushMemberLine(self) -> None:
+		if not self or self._deferredMemberLine is None:
+			return
+		index, line = self._deferredMemberLine
+		if not self._isFocusedMember(index):
+			self._deferredMemberLine = None
+			self._setMemberLine(index, line)
+
+	def _setMemberLine(self, index: int, line: str) -> None:
+		selected = self._peopleList.GetSelection()
+		self._peopleList.SetString(index, line)
+		if self._peopleList.GetSelection() != selected:
+			self._peopleList.SetSelection(selected)
 
 
 def infoLines(info: dict, presence: str) -> list[str]:
@@ -5436,11 +5698,13 @@ def infoLines(info: dict, presence: str) -> list[str]:
 	if info.get("phone"):
 		# Translators: A contact's phone number in the contact info.
 		lines.append(_("Phone: {number}").format(number=info["phone"]))
+	if info.get("username"):
+		# Translators: A contact's WhatsApp @username in the contact info.
+		lines.append(_("Username: {username}").format(username=info["username"]))
 	if info.get("pushname") and info.get("pushname") != info.get("title"):
 		# Translators: The name a contact gave themselves in WhatsApp, in the contact info.
 		lines.append(_("WhatsApp name: {name}").format(name=info["pushname"]))
-	# Translators: A contact's About text in the contact info, or a dash when they share none.
-	lines.append(_("About: {text}").format(text=info.get("about") or "-"))
+	lines.append(messageText.aboutLine(info.get("about", "")))
 	if info.get("business"):
 		# Translators: Said in the contact info of a WhatsApp Business account.
 		lines.append(_("Business account"))
@@ -6023,15 +6287,19 @@ class StatusViewer(wx.Dialog):
 		sizer.Add(wx.StaticText(self, label=_("Status update:")), 0, wx.LEFT | wx.TOP, 8)
 		self.textBox = wx.TextCtrl(self, style=wx.TE_MULTILINE | wx.TE_READONLY, size=(520, 140))
 		sizer.Add(self.textBox, 1, wx.EXPAND | wx.ALL, 8)
-		help = wx.StaticText(
-			self,
-			label=_(
-				# Translators: The keys of the status window.
-				"Arrows: next and previous. Ctrl+arrows: next and previous person. Voice and video statuses "
-				"play by themselves; Enter stops or plays again, and describes a photo. "
+		# Translators: Keyboard help in the status viewer.
+		helpText = [_("Arrows: next and previous status.")]
+		if len(people) > 1:
+			# Translators: Keyboard help in the status viewer when multiple people's statuses are available.
+			helpText.append(_("Ctrl+arrows: next and previous person."))
+		helpText.append(
+			# Translators: Playback keys and actions in the status viewer.
+			_(
+				"Voice and video statuses play by themselves; Enter stops or plays again, and describes a photo. "
 				"Alt+Y: like. Alt+R: reply. Alt+D: download. Escape: close."
-			),
+			)
 		)
+		help = wx.StaticText(self, label=" ".join(helpText))
 		sizer.Add(help, 0, wx.LEFT | wx.RIGHT, 8)
 		buttons = wx.BoxSizer(wx.HORIZONTAL)
 		for label, action in (

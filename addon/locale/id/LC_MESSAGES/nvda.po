@@ -1023,8 +1023,14 @@ msgstr "Selalu, walaupun chatnya dibisukan"
 msgid "Archived (Ctrl+4)"
 msgstr "Diarsipkan (Ctrl+4)"
 
-msgid "Arrows: next and previous. Ctrl+arrows: next and previous person. Voice and video statuses play by themselves; Enter stops or plays again, and describes a photo. Alt+Y: like. Alt+R: reply. Alt+D: download. Escape: close."
-msgstr "Panah: berikutnya dan sebelumnya. Ctrl+panah: orang berikutnya dan sebelumnya. Status suara dan video diputar sendiri; Enter menghentikan atau memutar lagi, dan mendeskripsikan foto. Alt+Y: suka. Alt+R: balas. Alt+D: unduh. Escape: tutup."
+msgid "Arrows: next and previous status."
+msgstr "Tombol panah untuk berpindah ke status sebelumnya atau berikutnya."
+
+msgid "Ctrl+arrows: next and previous person."
+msgstr "Ctrl dan tombol panah untuk berpindah ke orang sebelumnya atau berikutnya."
+
+msgid "Voice and video statuses play by themselves; Enter stops or plays again, and describes a photo. Alt+Y: like. Alt+R: reply. Alt+D: download. Escape: close."
+msgstr "Status suara dan video diputar otomatis. Enter untuk menghentikan, memutar ulang, atau mendeskripsikan foto. Alt+Y untuk menyukai, Alt+R untuk membalas, Alt+D untuk mengunduh, dan Escape untuk menutup."
 
 msgid "As in the general settings"
 msgstr "Sesuai pengaturan umum"
@@ -3122,3 +3128,66 @@ msgstr "{name} keluar dari grup"
 
 msgid "A member left the group"
 msgstr "Seorang anggota keluar dari grup"
+
+msgid "&Open private chat"
+msgstr "&Buka chat pribadi"
+
+msgid "&View profile"
+msgstr "&Lihat profil"
+
+msgid "&Name"
+msgstr "&Nama"
+
+msgid "&Phone number"
+msgstr "Nomor &telepon"
+
+msgid "&Username"
+msgstr "Nama &pengguna"
+
+msgid "Username: {username}"
+msgstr "Nama pengguna: {username}"
+
+msgid "&Member filter:"
+msgstr "Filter &anggota:"
+
+msgid "All members"
+msgstr "Semua anggota"
+
+msgid "Administrators only"
+msgstr "Hanya admin"
+
+msgid "1 status update"
+msgstr "1 pembaruan status"
+
+msgid "{count} status updates"
+msgstr "{count} pembaruan status"
+
+msgid "unseen"
+msgstr "belum dilihat"
+
+msgid "&View status"
+msgstr "&Lihat status"
+
+msgid "No active status updates"
+msgstr "Tidak ada pembaruan status yang aktif"
+
+msgid "&Search participants:"
+msgstr "&Cari peserta:"
+
+msgid "No About information is available."
+msgstr "Tidak ada info Tentang yang dapat ditampilkan."
+
+msgid "Could not load About information."
+msgstr "Info Tentang tidak dapat dimuat."
+
+msgid "Could not save your About."
+msgstr "Info Tentang Anda tidak dapat disimpan."
+
+msgid "Could not save your name."
+msgstr "Nama Anda tidak dapat disimpan."
+
+msgid "Could not change your profile photo."
+msgstr "Foto profil Anda tidak dapat diubah."
+
+msgid "The rest was saved."
+msgstr "Perubahan lainnya disimpan."
