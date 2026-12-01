@@ -4430,19 +4430,36 @@ class ChatWindow(wx.Dialog):
 			finally:
 				dialog.Destroy()
 
-			def work() -> bool:
-				if name and name != profile.get("name"):
-					self.session.setProfile("name", name)
-				originalAbout = (profile.get("about") or "").replace("\r\n", "\n").strip()
-				aboutSaved = about == originalAbout or self.session.setProfile("about", about)
-				if photo == "":
-					self.session.setProfilePhoto(None)
-				elif photo:
-					self.session.setProfilePhoto(photo)
-				return aboutSaved
+			steps = []
+			if name and name != profile.get("name"):
+				steps.append(("name", lambda: self.session.setProfile("name", name)))
+			if about != messageText.oneLineAbout(profile.get("about")):
+				steps.append(("about", lambda: self.session.setProfile("about", about)))
+			if photo is not None:
+				steps.append(("photo", lambda: self.session.setProfilePhoto(photo or None)))
 
-			def saved(aboutSaved: bool) -> None:
-				if not aboutSaved:
+			def work() -> tuple[list[str], bool]:
+				"""Each part on its own, so one that fails does not stop the others: (what failed, About kept)."""
+				failed = []
+				aboutKept = False
+				for part, step in steps:
+					try:
+						result = step()
+					except Exception as e:  # noqa: BLE001 - reported to the user with what was saved
+						if not isinstance(e, WhatsAppError):
+							log.exception("WhatsApp Access: saving the profile")
+						failed.append(part)
+						continue
+					if part == "about" and result is False:
+						aboutKept = True
+				return failed, aboutKept
+
+			def saved(result: tuple[list[str], bool]) -> None:
+				failed, aboutKept = result
+				if failed:
+					ui.message(messageText.profileFailureText(failed, len(steps)))
+					return
+				if aboutKept:
 					# Translators: Reported after saving the profile when the user emptied the About text.
 					ui.message(_("Profile saved. About was not emptied: WhatsApp needs some text there."))
 					return
@@ -5611,15 +5628,18 @@ class ContactInfoDialog(wx.Dialog):
 		self._aboutPending.add(personId)
 
 		def load() -> str | None:
+			# Any failure only leaves the About unknown: it must not interrupt arrowing through the members.
 			try:
 				return self._window.session.contactAbout(personId)
-			except WhatsAppError:
+			except Exception as e:  # noqa: BLE001
+				if not isinstance(e, WhatsAppError):
+					log.debugWarning("WhatsApp Access: a member's About", exc_info=True)
 				return None
 
 		def loaded(about: str | None) -> None:
 			if not self:
 				return
-			self._aboutPending.remove(personId)
+			self._aboutPending.discard(personId)
 			if about is None:
 				return
 			self._aboutCache[personId] = about

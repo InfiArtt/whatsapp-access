@@ -267,9 +267,8 @@ class ProfileDialog(wx.Dialog):
 			self,
 			sizer,
 			aboutLabel,
-			lambda: wx.TextCtrl(
-				self, value=profile.get("about") or "", style=wx.TE_MULTILINE, size=(420, 60)
-			),
+			# One line, so Enter saves the profile as in the other dialogs.
+			lambda: wx.TextCtrl(self, value=messageText.oneLineAbout(profile.get("about")), size=(420, -1)),
 		)
 		buttons = wx.BoxSizer(wx.HORIZONTAL)
 		# Translators: A button that chooses a picture for the user's profile photo.
@@ -315,7 +314,7 @@ class ProfileDialog(wx.Dialog):
 
 	def values(self) -> tuple[str, str, str | None]:
 		"""The name, About, and the new photo's path: "" removes it, None leaves it."""
-		about = self.about.GetValue().replace("\r\n", "\n").strip()
+		about = messageText.oneLineAbout(self.about.GetValue())
 		return self.name.GetValue().strip(), about, self.photo
 
 

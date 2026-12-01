@@ -21,6 +21,18 @@ def test_group_member_about_stays_in_the_same_row():
     assert messageText.memberAboutLine("İlk satır\nİkinci satır") == "About: İlk satır İkinci satır"
 
 
+def test_the_profile_about_is_one_line():
+    assert messageText.oneLineAbout("Busy\r\nat work ") == "Busy at work"
+    assert messageText.oneLineAbout(None) == ""
+
+
+def test_profile_failure_says_what_failed_and_that_the_rest_was_saved():
+    assert messageText.profileFailureText(["about"], 3) == "Could not save your About. The rest was saved."
+    assert messageText.profileFailureText(["name", "photo"], 2) == (
+        "Could not save your name. Could not change your profile photo."
+    )
+
+
 @pytest.mark.parametrize(
     ("name", "query"),
     [("IŞIK", "ışık"), ("İPEK", "ipek"), ("I\u0307PEK", "ipek"), ("MIKE", "mike")],

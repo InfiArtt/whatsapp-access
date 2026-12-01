@@ -25,6 +25,30 @@ def aboutLine(text: str) -> str:
 	return _("About: {text}").format(text=text or "-")
 
 
+def oneLineAbout(text: str | None) -> str:
+	"""An About as the profile dialog's one-line field shows and saves it: line breaks become spaces."""
+	return " ".join((text or "").split())
+
+
+def profileFailureText(failed: list[str], tried: int) -> str:
+	"""What could not be saved in the profile ("name", "about", "photo"), and whether the rest was."""
+	parts = []
+	for part in failed:
+		if part == "name":
+			# Translators: Reported when saving the user's name in WhatsApp failed.
+			parts.append(_("Could not save your name."))
+		elif part == "about":
+			# Translators: Reported when saving the user's About in WhatsApp failed.
+			parts.append(_("Could not save your About."))
+		else:
+			# Translators: Reported when changing or removing the user's profile photo failed.
+			parts.append(_("Could not change your profile photo."))
+	if len(failed) < tried:
+		# Translators: Said after what could not be saved in the user's profile, when the other changes were.
+		parts.append(_("The rest was saved."))
+	return " ".join(parts)
+
+
 def memberAboutLine(text: str | None) -> str:
 	if text is None:
 		# Translators: Reported when the request for the group member's About fails.

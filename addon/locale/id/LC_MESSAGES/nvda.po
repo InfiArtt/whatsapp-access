@@ -3152,3 +3152,12 @@ msgstr "Info Tentang tidak dapat dimuat."
 
 msgid "Could not save your About."
 msgstr "Info Tentang Anda tidak dapat disimpan."
+
+msgid "Could not save your name."
+msgstr "Nama Anda tidak dapat disimpan."
+
+msgid "Could not change your profile photo."
+msgstr "Foto profil Anda tidak dapat diubah."
+
+msgid "The rest was saved."
+msgstr "Perubahan lainnya disimpan."

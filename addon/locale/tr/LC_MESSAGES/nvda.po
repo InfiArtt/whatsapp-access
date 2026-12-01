@@ -2906,3 +2906,12 @@ msgstr "Hakkında bilgisi alınamadı."
 
 msgid "Could not save your About."
 msgstr "Hakkında değişikliği kaydedilemedi."
+
+msgid "Could not save your name."
+msgstr "Adınız kaydedilemedi."
+
+msgid "Could not change your profile photo."
+msgstr "Profil fotoğrafınız değiştirilemedi."
+
+msgid "The rest was saved."
+msgstr "Diğer değişiklikler kaydedildi."
