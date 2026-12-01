@@ -3,6 +3,12 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
+## [Unreleased]
+
+- New sounds for everything the add-on plays, from sending and receiving messages to calls and the
+  ring. Thanks to tylah (tsal312), who designed them for the add-on. Your own sounds in the add-on's
+  sounds folder still play instead of them.
+
 ## [0.8.0]
 
 - WhatsApp Access speaks Turkish. The add-on's settings in NVDA start with a Language choice: the same

@@ -1,4 +1,7 @@
-"""The WhatsApp Access add-on's sounds, made with the Twinkle Lullaby toolkit (twinkle.py).
+"""The add-on's first sounds, made with the Twinkle Lullaby toolkit (twinkle.py).
+
+The sounds in addon/sounds are no longer made here: the add-on ships sounds tylah (tsal312) designed
+for it. Running this script overwrites them with the old ones.
 
 Run: python tools/sounds/waSounds.py addon/sounds
 Each sound is short and sits under NVDA's voice. The room is kept small (wet 0.28, 1.2 s) so the
