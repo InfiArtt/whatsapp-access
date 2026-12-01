@@ -3,11 +3,26 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
-## [Unreleased]
+## [0.9.0]
 
 - New sounds for everything the add-on plays, from sending and receiving messages to calls and the
   ring. Thanks to tylah (tsal312), who designed them for the add-on. Your own sounds in the add-on's
   sounds folder still play instead of them.
+- The add-on's settings in NVDA are short now. The language, which new messages are read out and the
+  update check stay on the panel; the rest is in five dialogs opened by buttons: Connection and browser,
+  Reading out and hints, Sounds and volumes, Microphone, speaker and voice notes, and Translation and
+  Meta AI. OK keeps a dialog's changes and Cancel drops them. Unlink and Close WhatsApp fully still act
+  at once. Your settings stay as they were. Thanks to tylah (tsal312).
+- The five volumes are sliders, as in NVDA's own settings: the arrows move by 1 percent, Page Up and
+  Page Down by 10. After Apply, a volume changed with F7 or F8 is no longer put back by a later OK.
+- Group members show their About on the same line as their name. You can search the members by name
+  or show only the admins, and a member's menu (Applications) opens a private chat, shows their profile
+  while the group stays open, or copies their name, phone number or username. Thanks to katil2008.
+- A contact with a status you have not seen says how many status updates they have, after their name in
+  the chat list, and View status is in the chat's Applications menu while any is active.
+- Settings, Profile reads and saves your About again. Name, About and photo are saved one by one: if one
+  fails you hear which, and the rest is still saved.
+- The list of keyboard shortcuts can be opened from Settings.
 
 ## [0.8.0]
 
