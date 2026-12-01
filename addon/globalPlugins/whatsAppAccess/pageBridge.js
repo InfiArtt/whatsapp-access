@@ -867,16 +867,27 @@
 		return true;
 	}
 
+	// Forwards the messages WhatsApp lets be forwarded, as its Forward does, and says how many those were.
 	async function forward(messageIds, chatIds) {
 		await req("WAWebForwardMessageFlowLoadable").requireBundle();
-		const msgs = messageIds.map(getMsg);
+		const cap = req("WAWebMsgActionCapability");
+		const msgs = messageIds.map(getMsg).filter((m) => {
+			try {
+				return !!cap.canForwardMsg(m);
+			} catch (e) {
+				return false;
+			}
+		});
+		if (msgs.length === 0) {
+			throw new Error("cannotForward");
+		}
 		const chats = chatIds.map(getChat);
 		await req("WAWebForwardMessagesToChat").forwardMessagesToChats({
 			msgs: msgs,
 			chats: chats,
 			includeCaption: true,
 		});
-		return true;
+		return { forwarded: msgs.length, skipped: messageIds.length - msgs.length };
 	}
 
 	// Who received, read and played one of the user's messages, with times.
@@ -1257,6 +1268,9 @@
 		return {
 			star: check("canStarMsg"),
 			starred: !!m.star,
+			// Whether WhatsApp's menu has Forward for it: the user's own messages and others' alike, but not
+			// such as calls, notices, deleted messages or photos viewed once.
+			forward: check("canForwardMsg"),
 			edit: !!m.id.fromMe && m.type === "chat" && check("canEditText"),
 			// Why it cannot be edited: not the user's, not text, or too late, as WhatsApp allows a while only.
 			editBlocked: !m.id.fromMe ? "notMine" : m.type !== "chat" ? "notText" : check("canEditText") ? "" : "tooLate",
@@ -1406,6 +1420,7 @@
 			deleteForEveryone: all.length > 0 && all.every((a) => a.deleteForEveryone),
 			star: all.some((a) => a.star),
 			allStarred: all.length > 0 && all.every((a) => a.starred || !a.star),
+			forwardable: messageIds.filter((id, i) => all[i].forward),
 		};
 	}
 

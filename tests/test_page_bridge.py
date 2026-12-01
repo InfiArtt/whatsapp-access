@@ -362,6 +362,88 @@ def test_contact_choices_include_contacts_kept_under_newer_ids_once():
     ]
 
 
+FORWARD_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const take = (name) => {
+    let start = source.indexOf("\tfunction " + name + "(");
+    if (start < 0) start = source.indexOf("\tasync function " + name + "(");
+    return source.slice(start, source.indexOf("\n\t}\n", start) + 4);
+};
+const [messages, ids, chatIds] = JSON.parse(process.argv[2]);
+const sent = [];
+const modules = {
+    // WhatsApp's own check, as its message menu asks it; one that fails says no.
+    WAWebMsgActionCapability: new Proxy({}, {
+        get: (target, name) => (m) => {
+            if (m.broken) throw new Error("broken");
+            return name === "canForwardMsg" ? !!m.forwardable : false;
+        },
+    }),
+    WAWebForwardMessageFlowLoadable: { requireBundle: async () => {} },
+    WAWebForwardMessagesToChat: {
+        forwardMessagesToChats: async ({ msgs, chats }) => sent.push({ msgs: msgs.map((m) => m.key), chats }),
+    },
+};
+const req = (name) => modules[name];
+const getMsg = (id) => Object.assign({ key: id, id: { fromMe: !!messages[id].fromMe } }, messages[id]);
+const getChat = (id) => id;
+const reactionsOf = () => [];
+const code = ["messageActions", "messagesActions", "forward"].map(take).join("\n") +
+    "; return { messagesActions, forward };";
+const bridge = new Function("req", "getMsg", "getChat", "reactionsOf", code)(req, getMsg, getChat, reactionsOf);
+(async () => {
+    const actions = bridge.messagesActions(ids);
+    let result;
+    try {
+        result = await bridge.forward(ids, chatIds);
+    } catch (e) {
+        result = e.message;
+    }
+    process.stdout.write(JSON.stringify({ forwardable: actions.forwardable, result, sent }));
+})();
+"""
+
+FORWARD_MESSAGES = {
+    "mine": {"type": "chat", "fromMe": True, "forwardable": True},
+    "theirs": {"type": "image", "forwardable": True},
+    "call": {"type": "call_log"},
+    "deleted": {"type": "revoked"},
+    "broken": {"type": "chat", "broken": True},
+}
+
+
+def forward(ids: list[str]) -> dict:
+    result = subprocess.run(
+        [
+            NODE,
+            "-e",
+            FORWARD_HELPER,
+            str(PACKAGE_DIR / "pageBridge.js"),
+            json.dumps([FORWARD_MESSAGES, ids, ["chat@c.us"]]),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def test_the_users_own_messages_and_others_are_forwarded_as_whatsapp_allows():
+    result = forward(["mine", "call", "theirs", "deleted", "broken"])
+    assert result["forwardable"] == ["mine", "theirs"]
+    assert result["result"] == {"forwarded": 2, "skipped": 3}
+    assert result["sent"] == [{"msgs": ["mine", "theirs"], "chats": ["chat@c.us"]}]
+
+
+def test_messages_that_cannot_be_forwarded_are_refused():
+    result = forward(["call", "deleted"])
+    assert result["forwardable"] == []
+    assert result["result"] == "cannotForward"
+    assert result["sent"] == []
+
+
 @pytest.mark.parametrize(
     ("text", "sent"),
     [

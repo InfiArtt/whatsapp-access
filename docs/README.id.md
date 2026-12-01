@@ -198,7 +198,7 @@ dinyalakan di sana untuk mikrofon dua kanal, tetapi WhatsApp di iPhone tidak mem
 | Ctrl+C | Menyalin teks pesan. |
 | Alt+Y | Memberi reaksi emoji. |
 | Alt+R | Membalasnya. |
-| Alt+F | Meneruskannya ke satu chat atau lebih. |
+| Alt+F | Meneruskannya ke satu chat atau lebih, sama seperti **Teruskan** di menunya (tombol Applications). Pesan Anda maupun pesan orang lain, apa pun yang boleh diteruskan menurut WhatsApp: tidak untuk panggilan, pemberitahuan, atau pesan yang dihapus. |
 | Alt+D | Menyimpan filenya ke folder pilihan Anda. |
 | Alt+L | Membuka tautan di dalamnya, di browser biasa Anda. Di pesan bertautan, Tab dari daftar pesan juga menuju tombol untuk setiap tautan. Link WhatsApp dibuka di sini: link undangan grup menanyakan apakah Anda ingin bergabung, link channel apakah Anda ingin mengikutinya, dan link wa.me membuka chat itu. |
 | Alt+I | Untuk pesan Anda: siapa yang menerima, membaca, dan memutarnya, dan kapan. |

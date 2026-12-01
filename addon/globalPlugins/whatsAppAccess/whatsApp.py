@@ -169,6 +169,7 @@ def _codeFromPageError(description: str) -> WhatsAppError:
 		"recording",
 		"sampleRate",
 		"cannotRevoke",
+		"cannotForward",
 		"notAPoll",
 		"fileTooLarge",
 		"noDownload",
@@ -759,15 +760,20 @@ class WhatsAppSession:
 		return self._bridge("participants", chatId, includeAbout)
 
 	def messageActions(self, messageId: str) -> dict:
-		"""Which of WhatsApp's message menu items apply: star, starred, edit, deleteForEveryone, react, text."""
+		"""Which of WhatsApp's message menu items apply: star, starred, forward, edit, deleteForEveryone, react,
+		text."""
 		return self._bridge("messageActions", messageId)
 
 	def setTyping(self, chatId: str, state: str) -> None:
 		"""Show the other person that the user is typing ("composing"), recording, or stopped ("paused")."""
 		self._bridge("setTyping", chatId, state)
 
-	def forward(self, messageIds: list[str], chatIds: list[str]) -> None:
-		self._bridge("forward", messageIds, chatIds, timeout=120)
+	def forward(self, messageIds: list[str], chatIds: list[str]) -> dict:
+		"""Forward the messages WhatsApp lets be forwarded: forwarded and skipped say how many of each.
+
+		Fails with cannotForward when none of them may be.
+		"""
+		return self._bridge("forward", messageIds, chatIds, timeout=120)
 
 	def messageReceipts(self, messageId: str) -> dict:
 		"""For one of the user's messages: who received, read and played it, and when."""
@@ -858,7 +864,8 @@ class WhatsAppSession:
 		return result if isinstance(result, dict) else None
 
 	def messagesActions(self, messageIds: list[str]) -> dict:
-		"""For several messages: deleteForEveryone (all may be), star (any may be), allStarred."""
+		"""For several messages: deleteForEveryone (all may be), star (any may be), allStarred, and
+		forwardable, the ids of those that may be forwarded."""
 		return self._bridge("messagesActions", messageIds)
 
 	def deleteMessages(self, messageIds: list[str], forEveryone: bool) -> None:

@@ -195,7 +195,7 @@ play stereo voice notes.
 | Ctrl+C | Copy the message's text. |
 | Alt+Y | React with an emoji. |
 | Alt+R | Reply to it. |
-| Alt+F | Forward it to one or more chats. |
+| Alt+F | Forward it to one or more chats, and so does **Forward** in its menu (the Applications key). Your messages and others' alike, whatever WhatsApp lets be forwarded: not calls, notices or deleted messages. |
 | Alt+D | Save its file to a folder you choose. |
 | Alt+L | Open a link in it, in your usual browser. On a message with links, Tab from the messages also reaches a button for each. WhatsApp links open here: a group's invite link asks whether to join, a channel's whether to follow, and a wa.me link opens that chat. |
 | Alt+I | For your own message: who received, read and played it, and when. |

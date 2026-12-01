@@ -710,6 +710,9 @@ msgstr "Teruskan ke"
 msgid "Forwarded to {chats}"
 msgstr "Diteruskan ke {chats}"
 
+msgid "{count} not forwarded, as WhatsApp does not allow it"
+msgstr "{count} tidak diteruskan, karena WhatsApp tidak mengizinkannya"
+
 msgid "Groups"
 msgstr "Grup"
 
@@ -778,6 +781,9 @@ msgstr "{filter}, {count} chat"
 
 msgid "This number is not on WhatsApp."
 msgstr "Nomor ini tidak terdaftar di WhatsApp."
+
+msgid "WhatsApp does not let this be forwarded."
+msgstr "WhatsApp tidak mengizinkan ini diteruskan."
 
 msgid "Type a phone number with its country code, such as +62 812 3456 7890."
 msgstr "Ketik nomor telepon dengan kode negaranya, misalnya +62 812 3456 7890."
@@ -3176,6 +3182,9 @@ msgstr "Memuat video di {site}…"
 
 msgid "Open {link} in the browser"
 msgstr "Buka {link} di browser"
+
+msgid "Open {link} here"
+msgstr "Buka {link} di sini"
 
 msgid "Pause or play (Enter)"
 msgstr "Jeda atau putar (Enter)"

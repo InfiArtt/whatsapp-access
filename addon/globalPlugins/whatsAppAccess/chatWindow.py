@@ -255,6 +255,9 @@ def errorText(error: Exception, browserName: str = "") -> str:
 	if code == "channelNotFound":
 		# Translators: Reported when a channel link leads nowhere.
 		return _("This channel could not be found.")
+	if code == "cannotForward":
+		# Translators: Reported when WhatsApp does not let the chosen message, or messages, be forwarded.
+		return _("WhatsApp does not let this be forwarded.")
 	if code == "notOnWhatsApp":
 		# Translators: Reported when a phone number has no WhatsApp account.
 		return _("This number is not on WhatsApp.")
@@ -1224,9 +1227,16 @@ class ChatWindow(wx.Dialog):
 		self.playerVolume = wx.Slider(
 			panel, value=int(config.conf[CONFIG_SECTION]["voiceVolume"]), minValue=0, maxValue=100
 		)
-		self.playerVolume.SetLineSize(5)
+		# As the volume sliders in the settings: arrows by 1 percent, Page Up and Page Down by 10.
+		self.playerVolume.SetLineSize(1)
 		self.playerVolume.SetPageSize(10)
 		self.playerVolume.Bind(wx.EVT_SLIDER, lambda evt: self._playerVolume())
+
+		def volumeFocused(evt: wx.FocusEvent) -> None:
+			self._syncPlayerVolume()
+			evt.Skip()
+
+		self.playerVolume.Bind(wx.EVT_SET_FOCUS, volumeFocused)
 		for control in (toggle, back, forward, stop, volumeLabel):
 			player.Add(control, 0, wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, 6)
 		player.Add(self.playerVolume, 1)
@@ -2132,8 +2142,8 @@ class ChatWindow(wx.Dialog):
 			return
 		self._run(lambda: self.session.startGroupCall(chatId))
 
-	def _openLinks(self, owner: wx.Window | None = None) -> None:
-		"""Alt+L or the Open link button: open a link in the message in the browser; with several, choose which."""
+	def _openLinks(self) -> None:
+		"""Alt+L: open a link in the message in the browser; with several, choose which."""
 		message = self._selectedMessage()
 		if message is None:
 			return
@@ -2149,7 +2159,7 @@ class ChatWindow(wx.Dialog):
 		for link in links:
 			item = menu.Append(wx.ID_ANY, link)
 			menu.Bind(wx.EVT_MENU, lambda evt, link=link: self._openLink(link), item)
-		(owner or self.messageList).PopupMenu(menu)
+		self.messageList.PopupMenu(menu)
 		menu.Destroy()
 
 	def _openLink(self, link: str) -> None:
@@ -2212,6 +2222,10 @@ class ChatWindow(wx.Dialog):
 			self._found = []
 			self._showFound(False)
 			return
+		# The message chosen in the list stays chosen when the list changes, as when older ones arrive while
+		# the user goes through it.
+		index = self.foundList.GetSelection()
+		wasChosen = self._found[index].get("id") if 0 <= index < len(self._found) else None
 		byId = dict(self._olderFound)
 		byId.update((m.get("id"), m) for m in self._messages)
 		self._found = sorted(
@@ -2224,7 +2238,8 @@ class ChatWindow(wx.Dialog):
 		self.foundLabel.SetLabel(_("Foun&d, {count}:").format(count=len(self._found)))
 		self.foundList.Set([messageText.messageLine(m, isGroup) for m in self._found])
 		if self._found:
-			self.foundList.SetSelection(0)
+			ids = [m.get("id") for m in self._found]
+			self.foundList.SetSelection(ids.index(wasChosen) if wasChosen in ids else 0)
 		self._showFound(True)
 		pending = [k for k in SEARCH_LOOKUPS.get(kind, ()) if k not in self._searchedKinds]
 		if load and pending:
@@ -2234,7 +2249,11 @@ class ChatWindow(wx.Dialog):
 			def lookUp() -> list[dict]:
 				return [m for k in pending for m in self.session.chatMedia(chatId, k)]
 
-			self._run(lookUp, lambda found: self._gotOlderFound(chatId, found))
+			def failed(error: Exception) -> None:
+				# Not looked up after all: choosing the kind again tries again.
+				self._searchedKinds.difference_update(pending)
+
+			self._run(lookUp, lambda found: self._gotOlderFound(chatId, found), onError=failed)
 
 	def _gotOlderFound(self, chatId: str, found: list[dict], announce: bool = False) -> None:
 		if not self.chat or self.chat["id"] != chatId:
@@ -2247,6 +2266,8 @@ class ChatWindow(wx.Dialog):
 				# Translators: Reported when no message in the chat contains the searched text.
 				ui.message(_("No messages contain {text}").format(text=query))
 				return
+			# Enter in the search box: the newest message found, at the top.
+			self.foundList.SetSelection(0)
 			self.foundList.SetFocus()
 			ui.message(self.foundLabel.GetLabel().replace("&", "") + " " + self.foundList.GetString(0))
 
@@ -2301,29 +2322,53 @@ class ChatWindow(wx.Dialog):
 		return True
 
 	def _forward(self) -> None:
-		"""Alt+F: forward the message, or the selected ones, to one or more chats chosen from a list."""
+		"""Alt+F: forward the message, or the selected ones, to one or more chats chosen from a list.
+
+		Any message WhatsApp lets be forwarded can be, the user's own and others' alike; the rest, such as
+		calls, notices and deleted messages, are left out, and the user is told how many.
+		"""
 		chosenMessages = self._chosenMessages()
 		if not chosenMessages or not self._chats:
 			return
-		dialog = ChatPickerDialog(self, self._chats)
-		try:
-			if dialog.ShowModal() != wx.ID_OK:
-				return
-			chosen = dialog.chosen()
-		finally:
-			dialog.Destroy()
-		self.messageList.SetFocus()
-		if not chosen:
-			return
-
-		def done(result: Any) -> None:
-			sounds.play(sounds.SENT)
-			# Translators: Reported after a message was forwarded, with where to.
-			ui.message(_("Forwarded to {chats}").format(chats=", ".join(c.get("title", "") for c in chosen)))
-
 		ids = [m["id"] for m in chosenMessages]
-		self._run(lambda: self.session.forward(ids, [c["id"] for c in chosen]), done)
-		self._clearSelection(self.messageList, announce=False)
+		chatId = self.chat["id"] if self.chat else None
+
+		def pick(actions: dict) -> None:
+			if not self.chat or self.chat["id"] != chatId:
+				return
+			allowed = set(actions.get("forwardable") or [])
+			forwardable = [i for i in ids if i in allowed]
+			if not forwardable:
+				ui.message(errorText(WhatsAppError("cannotForward")))
+				return
+			dialog = ChatPickerDialog(self, self._chats)
+			try:
+				if dialog.ShowModal() != wx.ID_OK:
+					return
+				chosen = dialog.chosen()
+			finally:
+				dialog.Destroy()
+			self.messageList.SetFocus()
+			if not chosen:
+				return
+
+			def done(result: Any) -> None:
+				sounds.play(sounds.SENT)
+				# Translators: Reported after a message was forwarded, with where to.
+				said = _("Forwarded to {chats}").format(chats=", ".join(c.get("title", "") for c in chosen))
+				skipped = int(result.get("skipped") or 0) if isinstance(result, dict) else 0
+				if skipped:
+					# Translators: Said after forwarding selected messages, with how many WhatsApp did not let be
+					# forwarded, such as calls or deleted messages.
+					said += ". " + _("{count} not forwarded, as WhatsApp does not allow it").format(
+						count=skipped
+					)
+				ui.message(said)
+
+			self._run(lambda: self.session.forward(forwardable, [c["id"] for c in chosen]), done)
+			self._clearSelection(self.messageList, announce=False)
+
+		self._run(lambda: self.session.messagesActions(ids), pick)
 
 	def _showReceipts(self) -> None:
 		"""Alt+I: for one of the user's messages, who received, read and played it, and when."""
@@ -2795,6 +2840,8 @@ class ChatWindow(wx.Dialog):
 		if self.playerControls[0].IsShown() == show:
 			return
 		focus = wx.Window.FindFocus()
+		if show:
+			self._syncPlayerVolume()
 		for control in self.playerControls:
 			control.Show(show)
 		self.conversationPanel.Layout()
@@ -2830,6 +2877,13 @@ class ChatWindow(wx.Dialog):
 				self.session.seekAudio(max(0.0, float(position.get("time") or 0) + seconds))
 
 		self._run(work, onError=ignoreError)
+
+	def _syncPlayerVolume(self) -> None:
+		"""The player's volume says the voice notes volume as it is now, after F6 to F8 or the settings changed
+		it, so that the next arrow moves on from there and not from what it was when the window opened."""
+		value = int(config.conf[CONFIG_SECTION]["voiceVolume"])
+		if self.playerVolume.GetValue() != value:
+			self.playerVolume.SetValue(value)
 
 	def _playerVolume(self) -> None:
 		"""The player's volume is the voice notes volume of the add-on's settings, as F6 to F8 change it."""
@@ -3456,7 +3510,9 @@ class ChatWindow(wx.Dialog):
 		settings = config.conf[CONFIG_SECTION]
 		microphone = settings["microphone"]
 		chatId = self.chat["id"]
-		# A voice message playing now is left by recording; its end must not start the next one.
+		# A voice message playing now is left by recording; its end must not start the next one. A video from
+		# a link stops, so that the microphone does not hear it.
+		self._stopPreview()
 		self._playingId = None
 		self._voiceRun = False
 		self._recordingGeneration += 1
@@ -3588,7 +3644,9 @@ class ChatWindow(wx.Dialog):
 
 	def _listenToRecording(self) -> None:
 		if self._hasRecording:
-			# Playing the note leaves any voice message that was playing, without its end.
+			# Playing the note leaves any voice message that was playing, without its end, and a video from
+			# a link stops: one sound at a time.
+			self._stopPreview()
 			self._playingId = None
 			self._voiceRun = False
 			settings = config.conf[CONFIG_SECTION]
@@ -3709,6 +3767,9 @@ class ChatWindow(wx.Dialog):
 		if actions.get("text"):
 			# Translators: An item in a message's menu, like WhatsApp's.
 			add(menu, _("&Copy"), lambda: self._copy(actions["text"]))
+		if actions.get("forward"):
+			# Translators: An item in a message's menu, like WhatsApp's: sends it on to other chats.
+			add(menu, _("&Forward\tAlt+F"), self._forward)
 		if actions.get("star"):
 			if actions.get("starred"):
 				# Translators: An item in a message's menu, like WhatsApp's.
@@ -5207,11 +5268,16 @@ class ChatWindow(wx.Dialog):
 		for index, button in enumerate(self.linkButtons):
 			show = index < len(self._links)
 			if show:
-				link = self._links[index]
-				if len(link) > LINK_LABEL_CHARS:
-					link = link[: LINK_LABEL_CHARS - 1] + "…"
-				# Translators: A button after a message with a web link: opens it in the browser.
-				label = _("Open {link} in the browser").format(link=link)
+				link = shown = self._links[index]
+				if len(shown) > LINK_LABEL_CHARS:
+					shown = shown[: LINK_LABEL_CHARS - 1] + "…"
+				if messageText.isWhatsAppLink(link):
+					# Translators: A button after a message with a WhatsApp link, such as a group's invite or
+					# a wa.me link, which the add-on opens itself rather than the browser.
+					label = _("Open {link} here").format(link=shown)
+				else:
+					# Translators: A button after a message with a web link: opens it in the browser.
+					label = _("Open {link} in the browser").format(link=shown)
 				if button.GetLabel() != label:
 					button.SetLabel(label)
 			if button.IsShown() != show:
@@ -5446,8 +5512,9 @@ class ChatWindow(wx.Dialog):
 			menu.Append(wx.ID_ANY, _("{count} messages selected").format(count=len(ids))).Enable(False)
 			# Translators: An item in the menu for several selected messages: copies their text.
 			add(_("&Copy"), self._copySelected)
-			# Translators: An item in the menu for several selected messages.
-			add(_("&Forward\tAlt+F"), self._forward)
+			if actions.get("forwardable"):
+				# Translators: An item in the menu for several selected messages.
+				add(_("&Forward\tAlt+F"), self._forward)
 			if actions.get("star"):
 				starred = not actions.get("allStarred")
 				add(
