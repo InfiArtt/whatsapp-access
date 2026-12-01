@@ -20,6 +20,7 @@ import api
 import config
 import ui
 import wx
+from gui import guiHelper
 from logHandler import log
 
 from . import dataFolder, fileSafety, messageText, notifications, shortcuts, sounds, volumes
@@ -90,6 +91,21 @@ def ignoreError(error: Exception) -> None:
 # Messages whose file Enter opens and Alt+D saves.
 FILE_TYPES = ("image", "video", "ptv", "document", "sticker", "audio", "ptt")
 OPENED_TYPES = ("image", "video", "ptv", "document", "sticker")
+# How much of a link the Open link buttons show, and how many links of a message get one.
+LINK_LABEL_CHARS = 70
+LINK_BUTTONS = 5
+# How far the player's Back and Forward buttons move what plays, in seconds.
+PLAYER_STEP_SECONDS = 10
+# How many checks in a row may find no video from a link before it is taken to have ended.
+PREVIEW_MISSES = 3
+# What the chat's Media, links and docs looks up for each kind the search in a chat can show.
+SEARCH_LOOKUPS = {
+	"photos": ("media",),
+	"videos": ("media",),
+	"audio": ("media", "docs"),
+	"documents": ("docs",),
+	"links": ("links",),
+}
 # Played in the hidden browser, with no other program: voice notes, audio, and the sound of videos.
 PLAYED_TYPES = ("ptt", "audio", "video", "ptv")
 # Voice messages and audio have the position slider.
@@ -300,7 +316,14 @@ class ChatWindow(wx.Dialog):
 		self._textQueue: dict[str, list[tuple[str, str, list[dict]]]] = {}
 		"""Chats with a message, files or a voice note on the way, so a second key press sends nothing."""
 		self._loadingEarlier = False
-		self._playingId: str | None = None
+		self._playingId = None
+		# The message whose link's video plays, with the message and link; which time it was opened, so
+		# that only that one is closed; and what checks for its end.
+		self._previewingId = None
+		self._previewMessage: tuple[dict, str] = ({}, "")
+		self._previewGeneration: int | None = None
+		self._previewFollow: wx.CallLater | None = None
+		self._previewMisses = 0
 		self._quietFocusUntil = 0.0
 		self._voiceRun = False
 		# The last message Ctrl+T translated: its id, when, and the translation, for Ctrl+T twice.
@@ -1044,6 +1067,33 @@ class ChatWindow(wx.Dialog):
 		self._seenTimer: wx.CallLater | None = None
 		self._ackTimer: wx.CallLater | None = None
 		self._acksToSay: list[int] = []
+		# Searching the chat, just before its messages: Shift+Tab from them reaches it, as the chat list's
+		# search. What is found is listed as it is typed; Enter there goes to the message in the chat.
+		search = wx.BoxSizer(wx.HORIZONTAL)
+		# Translators: The label of the box that searches the open chat's messages as the user types.
+		search.Add(wx.StaticText(panel, label=_("Searc&h in chat (Ctrl+F):")), 0, wx.ALIGN_CENTER_VERTICAL)
+		self.chatSearchBox = wx.TextCtrl(panel, style=wx.TE_PROCESS_ENTER)
+		self.chatSearchBox.Bind(wx.EVT_TEXT, lambda evt: self._filterChat())
+		self.chatSearchBox.Bind(wx.EVT_KEY_DOWN, self._onChatSearchKey)
+		search.Add(self.chatSearchBox, 1, wx.LEFT | wx.RIGHT, 6)
+		# Translators: The label of the choice of which kind of messages the search in a chat finds.
+		search.Add(wx.StaticText(panel, label=_("Sho&w:")), 0, wx.ALIGN_CENTER_VERTICAL)
+		self.chatSearchKind = wx.Choice(panel, choices=messageText.chatSearchKindNames())
+		self.chatSearchKind.SetSelection(0)
+		self.chatSearchKind.Bind(wx.EVT_CHOICE, lambda evt: self._filterChat(load=True))
+		search.Add(self.chatSearchKind, 0, wx.LEFT, 6)
+		sizer.Add(search, 0, wx.EXPAND | wx.BOTTOM, 6)
+		self.foundLabel = wx.StaticText(panel, label="")
+		sizer.Add(self.foundLabel)
+		self.foundList = wx.ListBox(panel, style=wx.LB_SINGLE, size=(-1, 120))
+		self.foundList.Bind(wx.EVT_LISTBOX_DCLICK, lambda evt: self._goToFound())
+		sizer.Add(self.foundList, 0, wx.EXPAND | wx.BOTTOM, 6)
+		self.foundLabel.Hide()
+		self.foundList.Hide()
+		self._found: list[dict] = []
+		# Older messages the search found, by id, for the open chat; and the kinds already looked up.
+		self._olderFound: dict[str, dict] = {}
+		self._searchedKinds: set[str] = set()
 		# Translators: The label of the list of messages in a conversation.
 		sizer.Add(wx.StaticText(panel, label=_("&Messages:")))
 		self.messageList = wx.ListBox(panel, style=wx.LB_SINGLE)
@@ -1071,6 +1121,16 @@ class ChatWindow(wx.Dialog):
 		self.positionLabel.Hide()
 		self.positionSlider.Hide()
 		self.speedButton.Hide()
+		# On a message with web links, Tab from the messages reaches a button for each: it opens in the
+		# usual browser, as Alt+L does, not in the hidden one.
+		self.linkButtons: list[wx.Button] = []
+		self._links: list[str] = []
+		for index in range(LINK_BUTTONS):
+			button = wx.Button(panel, label="")
+			button.Bind(wx.EVT_BUTTON, lambda evt, index=index: self._openLink(self._links[index]))
+			sizer.Add(button, 0, wx.BOTTOM, 6)
+			button.Hide()
+			self.linkButtons.append(button)
 		self.messageList.Bind(wx.EVT_LISTBOX, self._onMessageMoved)
 		# A wx.Timer owned by this window crashed NVDA when it fired after the window was destroyed, as on
 		# reloading plugins during playback; a CallLater that checks the window is still there cannot.
@@ -1144,6 +1204,36 @@ class ChatWindow(wx.Dialog):
 			buttons.Add(button, 0, wx.RIGHT, 6)
 		sizer.Add(buttons)
 		self.buttonSizer = buttons
+		# While a voice message, a sound or a video from a link plays, its player: after the message box's
+		# buttons, so Tab from the record button finds it, and before the chat list.
+		player = wx.BoxSizer(wx.HORIZONTAL)
+		# Translators: A button of the player shown while a voice message or a video plays.
+		toggle = wx.Button(panel, label=_("Pause or play (Enter)"))
+		toggle.Bind(wx.EVT_BUTTON, lambda evt: self._playerToggle())
+		# Translators: A button of the player shown while a voice message or a video plays.
+		back = wx.Button(panel, label=_("Back 10 seconds"))
+		back.Bind(wx.EVT_BUTTON, lambda evt: self._playerSeek(-PLAYER_STEP_SECONDS))
+		# Translators: A button of the player shown while a voice message or a video plays.
+		forward = wx.Button(panel, label=_("Forward 10 seconds"))
+		forward.Bind(wx.EVT_BUTTON, lambda evt: self._playerSeek(PLAYER_STEP_SECONDS))
+		# Translators: A button of the player shown while a voice message or a video plays: stops it.
+		stop = wx.Button(panel, label=_("Stop (Escape)"))
+		stop.Bind(wx.EVT_BUTTON, lambda evt: self._stopPlayback())
+		# Translators: The label of the player's volume, the same as the voice notes volume in the settings.
+		volumeLabel = wx.StaticText(panel, label=_("Volume:"))
+		self.playerVolume = wx.Slider(
+			panel, value=int(config.conf[CONFIG_SECTION]["voiceVolume"]), minValue=0, maxValue=100
+		)
+		self.playerVolume.SetLineSize(5)
+		self.playerVolume.SetPageSize(10)
+		self.playerVolume.Bind(wx.EVT_SLIDER, lambda evt: self._playerVolume())
+		for control in (toggle, back, forward, stop, volumeLabel):
+			player.Add(control, 0, wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, 6)
+		player.Add(self.playerVolume, 1)
+		sizer.Add(player, 0, wx.EXPAND | wx.TOP, 6)
+		self.playerControls = [toggle, back, forward, stop, volumeLabel, self.playerVolume]
+		for control in self.playerControls:
+			control.Hide()
 		panel.SetSizer(sizer)
 		self._replyTo: dict | None = None
 		# The message being changed in the message box, its text then, and what the box held before.
@@ -1358,6 +1448,8 @@ class ChatWindow(wx.Dialog):
 			(_("New &group (Ctrl+Shift+N)"), self._newGroup),
 			# Translators: An item in the New menu under the chat list: a voice call to a contact or number.
 			(_("New voice c&all…"), self._newCall),
+			# Translators: An item in the New menu under the chat list: saves a new contact, as WhatsApp's.
+			(_("New c&ontact…"), self._newContact),
 		):
 			item = menu.Append(wx.ID_ANY, label)
 			menu.Bind(wx.EVT_MENU, lambda evt, action=action: action(), item)
@@ -1382,17 +1474,47 @@ class ChatWindow(wx.Dialog):
 			okLabel=_("C&all"),
 		)
 
+	def _newContact(self, number: str = "") -> None:
+		"""New > New contact: save someone with WhatsApp as a contact, then open the chat with them."""
+		dialog = NewContactDialog(self, number)
+		try:
+			if dialog.ShowModal() != wx.ID_OK:
+				return
+			firstName, lastName, phone, toPhone = dialog.values()
+		finally:
+			dialog.Destroy()
+		if not phone or not (firstName or lastName):
+			return
+
+		def saved(chat: dict) -> None:
+			sounds.play(sounds.SENT)
+			name = " ".join(part for part in (firstName, lastName) if part)
+			# Translators: Reported after a new contact was saved, with their name.
+			ui.message(_("{name} saved in your contacts").format(name=name))
+			self.openChat(chat)
+
+		self._run(lambda: self.session.saveContact(phone, firstName, lastName, toPhone), saved)
+
 	def _pickPerson(self, then: Callable[[dict], None], title: str = "", okLabel: str = "") -> None:
 		def pick(contacts: list[dict]) -> None:
 			dialog = NewChatDialog(self, contacts, title, okLabel)
 			try:
-				if dialog.ShowModal() != wx.ID_OK:
-					return
+				answer = dialog.ShowModal()
 				contact, number = dialog.choice()
+				typed = dialog.typedNumber()
 			finally:
 				dialog.Destroy()
+			if answer == NewChatDialog.ID_NEW_CONTACT:
+				self._newContact(typed)
+				return
+			if answer != wx.ID_OK:
+				return
+			if contact and not contact.get("number"):
+				# Kept by WhatsApp only under its newer id, with no number to look up.
+				self._run(lambda: self.session.chatWithContact(contact["id"]), then)
+				return
 			if contact:
-				number = contact["id"].split("@")[0]
+				number = contact["number"]
 			if number:
 				self._run(lambda: self.session.chatWithNumber(number), then)
 
@@ -1729,6 +1851,7 @@ class ChatWindow(wx.Dialog):
 		self.cannotSendBox.Show(not self._canWrite)
 		self.messageList.Set([])
 		self._messages = []
+		self._resetChatSearch()
 		self._showPins([])
 		self._selectedMessageIds = set()
 		self.composeBox.Clear()
@@ -1863,6 +1986,15 @@ class ChatWindow(wx.Dialog):
 		if key in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
 			self._activateMessage()
 			return
+		if (
+			key in (wx.WXK_LEFT, wx.WXK_RIGHT)
+			and not evt.HasAnyModifiers()
+			and self._previewingId is not None
+		):
+			# The video from a link playing: back and on 5 seconds, as on a voice message's slider.
+			step = POSITION_STEP_SECONDS if key == wx.WXK_RIGHT else -POSITION_STEP_SECONDS
+			self._seekPreview(step)
+			return
 		if key in (wx.WXK_UP, wx.WXK_HOME, wx.WXK_PAGEUP) and self.messageList.GetSelection() == 0:
 			self._loadEarlier()
 			return
@@ -1889,6 +2021,8 @@ class ChatWindow(wx.Dialog):
 			self._playVoice(message)
 		elif message.get("type") in OPENED_TYPES:
 			self._openFile(message)
+		elif videoLinks := messageText.videoLinksIn(message.get("text") or message.get("caption") or ""):
+			self._chooseLinkVideo(message, videoLinks)
 		else:
 			ui.message(messageText.messageLine(message, bool(self.chat and self.chat.get("isGroup"))))
 
@@ -1998,8 +2132,8 @@ class ChatWindow(wx.Dialog):
 			return
 		self._run(lambda: self.session.startGroupCall(chatId))
 
-	def _openLinks(self) -> None:
-		"""Alt+L: open a link in the message in the browser; with several, choose which."""
+	def _openLinks(self, owner: wx.Window | None = None) -> None:
+		"""Alt+L or the Open link button: open a link in the message in the browser; with several, choose which."""
 		message = self._selectedMessage()
 		if message is None:
 			return
@@ -2015,7 +2149,7 @@ class ChatWindow(wx.Dialog):
 		for link in links:
 			item = menu.Append(wx.ID_ANY, link)
 			menu.Bind(wx.EVT_MENU, lambda evt, link=link: self._openLink(link), item)
-		self.messageList.PopupMenu(menu)
+		(owner or self.messageList).PopupMenu(menu)
 		menu.Destroy()
 
 	def _openLink(self, link: str) -> None:
@@ -2032,61 +2166,139 @@ class ChatWindow(wx.Dialog):
 		webbrowser.open(url)
 
 	def _searchMessages(self) -> None:
-		"""Ctrl+F: messages in this chat containing some text, older ones included; Enter goes to one."""
+		"""Ctrl+F: the search box above the chat's messages, which finds them as the user types."""
+		if not self.chat or not self.conversationPanel.IsShown():
+			return
+		self.chatSearchBox.SetFocus()
+		self.chatSearchBox.SelectAll()
+
+	def _resetChatSearch(self) -> None:
+		"""A chat was opened: its search starts empty, with every kind of message."""
+		self.chatSearchBox.ChangeValue("")
+		self.chatSearchKind.SetSelection(0)
+		self._olderFound = {}
+		self._searchedKinds = set()
+		self._found = []
+		self._showFound(False)
+
+	def _endChatSearch(self) -> None:
+		"""Escape in the chat's search: it is emptied and the messages are back, as in WhatsApp."""
+		self._resetChatSearch()
+		self.messageList.SetFocus()
+		# Translators: Said when Escape ends the search in a chat.
+		ui.message(_("Search closed"))
+
+	def _showFound(self, show: bool) -> None:
+		if self.foundList.IsShown() != show:
+			self.foundLabel.Show(show)
+			self.foundList.Show(show)
+			self.conversationPanel.Layout()
+
+	def _chatSearch(self) -> tuple[str, str]:
+		"""What is typed in the chat's search box, and the kind of message chosen beside it."""
+		index = max(0, self.chatSearchKind.GetSelection())
+		return self.chatSearchBox.GetValue().strip(), messageText.CHAT_SEARCH_KINDS[index]
+
+	def _filterChat(self, load: bool = False) -> None:
+		"""List the chat's messages that the search finds, newest first, as the user types or chooses.
+
+		load: also look up older photos, videos, audio, documents or links of the kind chosen, as the chat's
+		Media, links and docs does, once per chat and kind.
+		"""
 		if not self.chat:
 			return
-		dialog = wx.TextEntryDialog(
-			self,
-			# Translators: Asks what to look for in a chat's messages.
-			_("Find messages containing:"),
-			# Translators: The title of the dialog for searching a chat's messages.
-			_("Search messages"),
-		)
-		try:
-			if dialog.ShowModal() != wx.ID_OK:
-				return
-			query = dialog.GetValue().strip()
-		finally:
-			dialog.Destroy()
-		if not query:
+		query, kind = self._chatSearch()
+		if not query and kind == "all":
+			self._found = []
+			self._showFound(False)
 			return
-		chat = self.chat
+		byId = dict(self._olderFound)
+		byId.update((m.get("id"), m) for m in self._messages)
+		self._found = sorted(
+			(m for m in byId.values() if messageText.matchesChatSearch(m, query, kind)),
+			key=messageText.messageTime,
+			reverse=True,
+		)
+		isGroup = bool(self.chat.get("isGroup"))
+		# Translators: The label of the list of messages the search in a chat found, with how many.
+		self.foundLabel.SetLabel(_("Foun&d, {count}:").format(count=len(self._found)))
+		self.foundList.Set([messageText.messageLine(m, isGroup) for m in self._found])
+		if self._found:
+			self.foundList.SetSelection(0)
+		self._showFound(True)
+		pending = [k for k in SEARCH_LOOKUPS.get(kind, ()) if k not in self._searchedKinds]
+		if load and pending:
+			self._searchedKinds.update(pending)
+			chatId = self.chat["id"]
 
-		def search() -> tuple[list[dict], list[dict]]:
-			found = self.session.searchMessages(chat["id"], query)
-			return found, self.session.allMessages(chat["id"])
+			def lookUp() -> list[dict]:
+				return [m for k in pending for m in self.session.chatMedia(chatId, k)]
 
-		def show(result: tuple[list[dict], list[dict]]) -> None:
-			found, everything = result
-			if self.chat is not chat:
-				return
-			if not found:
+			self._run(lookUp, lambda found: self._gotOlderFound(chatId, found))
+
+	def _gotOlderFound(self, chatId: str, found: list[dict], announce: bool = False) -> None:
+		if not self.chat or self.chat["id"] != chatId:
+			return
+		self._olderFound.update((m.get("id"), m) for m in found)
+		self._filterChat()
+		if announce:
+			if not self._found:
+				query = self._chatSearch()[0]
 				# Translators: Reported when no message in the chat contains the searched text.
 				ui.message(_("No messages contain {text}").format(text=query))
 				return
-			self._gotMessages(chat["id"], everything)
-			isGroup = bool(chat.get("isGroup"))
-			dialog = ListDialog(
-				self,
-				# Translators: The title of the list of messages found, with how many.
-				_("{count} messages found").format(count=len(found)),
-				[messageText.messageLine(m, isGroup) for m in reversed(found)],
-			)
-			try:
-				if dialog.ShowModal() != wx.ID_OK:
-					return
-				choice = list(reversed(found))[dialog.selection()]
-			finally:
-				dialog.Destroy()
-			for index, message in enumerate(self._messages):
-				if message.get("id") == choice.get("id"):
-					self.messageList.SetSelection(index)
-					break
-			self.messageList.SetFocus()
+			self.foundList.SetFocus()
+			ui.message(self.foundLabel.GetLabel().replace("&", "") + " " + self.foundList.GetString(0))
 
+	def _searchOlder(self) -> None:
+		"""Enter in the chat's search box: look for the text in older messages too, then go to what was found."""
+		query = self._chatSearch()[0]
+		if not self.chat or not query:
+			if self._found:
+				self.foundList.SetFocus()
+			return
+		chatId = self.chat["id"]
 		# Translators: Reported while older messages are searched.
 		ui.message(_("Searching…"))
-		self._run(search, show)
+		self._run(
+			lambda: self.session.searchMessages(chatId, query),
+			lambda found: self._gotOlderFound(chatId, found, announce=True),
+		)
+
+	def _onChatSearchKey(self, evt: wx.KeyEvent) -> None:
+		if evt.GetKeyCode() == wx.WXK_DOWN and not evt.HasAnyModifiers() and self._found:
+			self.foundList.SetFocus()
+			return
+		evt.Skip()
+
+	def _goToFound(self) -> None:
+		"""Enter on a message found: go to it among the chat's messages, loading older ones when needed."""
+		index = self.foundList.GetSelection()
+		if not self.chat or index == wx.NOT_FOUND or index >= len(self._found):
+			return
+		chosen = self._found[index]
+		if self._selectMessageId(chosen.get("id")):
+			return
+		chatId = self.chat["id"]
+
+		def loaded(messages: list[dict]) -> None:
+			self._gotMessages(chatId, messages)
+			if self.chat and self.chat["id"] == chatId and not self._selectMessageId(chosen.get("id")):
+				ui.message(messageText.messageLine(chosen, bool(self.chat.get("isGroup"))))
+
+		# Translators: Reported while older messages load, to go to one the search found.
+		ui.message(_("Loading…"))
+		self._run(lambda: self.session.messagesUntil(chatId, chosen.get("id", "")), loaded)
+
+	def _selectMessageId(self, messageId: str | None) -> bool:
+		index = next((i for i, m in enumerate(self._messages) if m.get("id") == messageId), -1)
+		if index < 0:
+			return False
+		self.messageList.SetSelection(index)
+		self.messageList.SetFocus()
+		self._showPositionSlider()
+		ui.message(self.messageList.GetString(index))
+		return True
 
 	def _forward(self) -> None:
 		"""Alt+F: forward the message, or the selected ones, to one or more chats chosen from a list."""
@@ -2407,6 +2619,11 @@ class ChatWindow(wx.Dialog):
 		self._run(self.session.togglePause, done)
 
 	def _stopPlayback(self) -> None:
+		"""Stop the voice message, sound or video from a link that is playing."""
+		self._stopPreview()
+		self._stopVoice()
+
+	def _stopVoice(self) -> None:
 		self._voiceRun = False
 		if self._playingId is not None:
 			self._playingId = None
@@ -2414,6 +2631,212 @@ class ChatWindow(wx.Dialog):
 
 	def _playbackEnded(self) -> None:
 		self._playingId = None
+
+	# Videos from links -------------------------------------------------------------------------------------
+
+	@property
+	def _playingId(self) -> str | None:
+		"""The voice message or other sound playing, or paused; None when nothing is."""
+		return self._playingIdValue
+
+	@_playingId.setter
+	def _playingId(self, value: str | None) -> None:
+		self._playingIdValue = value
+		wx.CallAfter(self._updatePlayer)
+
+	@property
+	def _previewingId(self) -> str | None:
+		"""The message whose link's video plays, or is paused or loading; None when none is."""
+		return self._previewingIdValue
+
+	@_previewingId.setter
+	def _previewingId(self, value: str | None) -> None:
+		self._previewingIdValue = value
+		wx.CallAfter(self._updatePlayer)
+
+	def _chooseLinkVideo(self, message: dict, links: list[str]) -> None:
+		"""Enter on a message with links to videos: with one, it plays; with several, a menu says which.
+		Enter on the message whose video plays pauses it, and goes on, as for one link."""
+		if len(links) == 1 or self._previewingId == message["id"]:
+			self._playLinkVideo(
+				message, self._previewMessage[1] if self._previewingId == message["id"] else links[0]
+			)
+			return
+		menu = wx.Menu()
+		for link in links:
+			# Translators: An item in the menu of a message's video links: the site and the link, to play it.
+			label = _("Play on {site}: {link}").format(site=messageText.videoSiteName(link), link=link)
+			item = menu.Append(wx.ID_ANY, label)
+			menu.Bind(wx.EVT_MENU, lambda evt, link=link: self._playLinkVideo(message, link), item)
+		self.messageList.PopupMenu(menu)
+		menu.Destroy()
+
+	def _playLinkVideo(self, message: dict, url: str) -> None:
+		"""Enter on a message with a link to a video, such as on YouTube or TikTok: play it here with sound,
+		as WhatsApp plays these in a chat. Enter again pauses and goes on, Left and Right go back and on,
+		and Escape stops. Another video takes its place at once. Tab reaches the link itself."""
+		if self._previewingId == message["id"]:
+			self._togglePreview()
+			return
+		# The video before closes as this one opens, in the same call, so that it cannot close this one.
+		self._stopVoice()
+		self._previewingId = message["id"]
+		self._previewMessage = (message, url)
+		self._previewGeneration = None
+		volume = int(config.conf[CONFIG_SECTION]["voiceVolume"])
+
+		def work() -> dict:
+			try:
+				return self.session.openPreview(url, volume)
+			except WhatsAppError as e:
+				if e.code in ("noVideo", "noPreview"):
+					return {"error": e.code}
+				raise
+
+		def started(info: dict) -> None:
+			if self._previewingId != message["id"]:
+				# Stopped, or another played, while it loaded.
+				return
+			if info.get("error"):
+				self._previewingId = None
+				if info["error"] == "noVideo":
+					# Translators: Reported when Enter on a link to a video finds nothing that plays there.
+					ui.message(_("No video plays at this link. Open it in the browser with Alt+L."))
+				return
+			self._previewGeneration = info.get("generation")
+			self._previewMisses = 0
+			title = info.get("title")
+			ui.message(
+				# Translators: Reported when a video from a link starts playing: the site, such as TikTok or
+				# YouTube, and the video's name.
+				_("Playing on {site}: {title}").format(site=site, title=title)
+				if title
+				# Translators: Reported when a video from a link starts playing and its page gives no name.
+				else _("Playing a video on {site}").format(site=site)
+			)
+			self._followPreviewSoon()
+
+		def failed(error: Exception) -> None:
+			if self._previewingId == message["id"]:
+				self._previewingId = None
+
+		site = messageText.videoSiteName(url)
+		# Translators: Reported while the video from a link is loaded, before it plays, with its site, such
+		# as TikTok or YouTube.
+		ui.message(_("Loading the video on {site}…").format(site=site))
+		self._run(work, started, onError=failed)
+
+	def _togglePreview(self) -> None:
+		if self._previewGeneration is None:
+			# Still loading: nothing to pause yet.
+			return
+		message, url = self._previewMessage
+
+		def toggled(state: str) -> None:
+			if state == "stopped":
+				# It ended, or its tab closed: play it again from the start.
+				self._previewingId = None
+				self._playLinkVideo(message, url)
+			elif state == "paused":
+				sounds.play(sounds.PAUSE)
+
+		self._run(self.session.togglePreview, toggled, onError=ignoreError)
+
+	def _stopPreview(self) -> None:
+		"""Close the video from a link, or stop it loading; a video opened after it stays."""
+		if self._previewingId is not None:
+			generation = self._previewGeneration
+			self._previewingId = None
+			self._previewGeneration = None
+			self._run(lambda: self.session.closePreview(generation), onError=ignoreError)
+
+	def _seekPreview(self, seconds: float) -> None:
+		self._run(lambda: self.session.seekPreview(seconds), onError=ignoreError)
+
+	def _followPreviewSoon(self) -> None:
+		if self._previewFollow is None or not self._previewFollow.IsRunning():
+			self._previewFollow = wx.CallLater(POSITION_FOLLOW_MS, self._followPreview)
+
+	def _followPreview(self) -> None:
+		"""While a video from a link plays: once it ends, its tab is closed, before the site plays another.
+
+		Each check is for the video playing when it began: one begun for a video before, or while the next
+		one loads, says nothing of that one. A video the page has lost is taken to have ended only once
+		it is still missing after PREVIEW_MISSES checks, not at a slow answer.
+		"""
+		if not self or self._previewingId is None or self._previewGeneration is None:
+			return
+		generation = self._previewGeneration
+
+		def check(state: dict) -> None:
+			if not self or self._previewGeneration != generation:
+				return
+			if state.get("found") and not state.get("ended"):
+				self._previewMisses = 0
+				self._followPreviewSoon()
+				return
+			if not state.get("ended"):
+				self._previewMisses += 1
+				if self._previewMisses < PREVIEW_MISSES:
+					self._followPreviewSoon()
+					return
+			self._stopPreview()
+			sounds.play(sounds.VOICE_END)
+
+		self._run(self.session.previewState, check, onError=ignoreError)
+
+	# The player -----------------------------------------------------------------------------------------
+
+	def _updatePlayer(self) -> None:
+		"""The player's buttons are there while a voice message, a sound or a video from a link plays."""
+		if not self or not hasattr(self, "playerControls"):
+			return
+		show = self._playingId is not None or self._previewingId is not None
+		if self.playerControls[0].IsShown() == show:
+			return
+		focus = wx.Window.FindFocus()
+		for control in self.playerControls:
+			control.Show(show)
+		self.conversationPanel.Layout()
+		if not show and focus in self.playerControls:
+			# The buttons go with what played: the focus goes back to the messages, not nowhere.
+			self.messageList.SetFocus()
+
+	def _playerToggle(self) -> None:
+		if self._previewingId is not None:
+			self._togglePreview()
+			return
+		message = next((m for m in self._messages if m.get("id") == self._playingId), None)
+		if message is not None:
+			self._togglePlaybackPause(message)
+			return
+
+		def toggled(state: str) -> None:
+			if state == "paused":
+				sounds.play(sounds.PAUSE)
+			elif state == "stopped":
+				self._playbackEnded()
+
+		self._run(self.session.togglePause, toggled, onError=ignoreError)
+
+	def _playerSeek(self, seconds: float) -> None:
+		if self._previewingId is not None:
+			self._seekPreview(seconds)
+			return
+
+		def work() -> None:
+			position = self.session.audioPosition()
+			if position.get("loaded"):
+				self.session.seekAudio(max(0.0, float(position.get("time") or 0) + seconds))
+
+		self._run(work, onError=ignoreError)
+
+	def _playerVolume(self) -> None:
+		"""The player's volume is the voice notes volume of the add-on's settings, as F6 to F8 change it."""
+		value = self.playerVolume.GetValue()
+		config.conf[CONFIG_SECTION]["voiceVolume"] = value
+		volumes.saveSoon()
+		self._run(lambda: self.session.setPlaybackVolume(value), onError=ignoreError)
 
 	def _loadEarlier(self) -> None:
 		if self._loadingEarlier or not self._messages or not self.chat:
@@ -4737,6 +5160,8 @@ class ChatWindow(wx.Dialog):
 				return
 
 	def _playVoice(self, message: dict) -> None:
+		# One sound at a time: a video from a link stops.
+		self._stopPreview()
 		self._playingId = message["id"]
 		settings = config.conf[CONFIG_SECTION]
 		speed, volume = float(settings["playbackSpeed"]), int(settings["voiceVolume"])
@@ -4771,6 +5196,28 @@ class ChatWindow(wx.Dialog):
 			self.positionLabel.Show(show)
 			self.positionSlider.Show(show)
 			self.speedButton.Show(show)
+			self.conversationPanel.Layout()
+		self._showLinkButton(message)
+
+	def _showLinkButton(self, message: dict | None) -> None:
+		"""An Open button for each web link in the message selected, and none without links."""
+		text = (message.get("text") or message.get("caption") or "") if message else ""
+		self._links = messageText.linksIn(text)[:LINK_BUTTONS]
+		changed = False
+		for index, button in enumerate(self.linkButtons):
+			show = index < len(self._links)
+			if show:
+				link = self._links[index]
+				if len(link) > LINK_LABEL_CHARS:
+					link = link[: LINK_LABEL_CHARS - 1] + "…"
+				# Translators: A button after a message with a web link: opens it in the browser.
+				label = _("Open {link} in the browser").format(link=link)
+				if button.GetLabel() != label:
+					button.SetLabel(label)
+			if button.IsShown() != show:
+				button.Show(show)
+				changed = True
+		if changed:
 			self.conversationPanel.Layout()
 
 	def positionText(self) -> str:
@@ -5182,6 +5629,12 @@ class ChatWindow(wx.Dialog):
 		if key == wx.WXK_ESCAPE and not evt.HasAnyModifiers():
 			if focus in (self.chatList, self.archivedList, self.messageList) and self._selectionOf(focus)[0]:
 				self._clearSelection(focus)
+			elif focus in (
+				self.chatSearchBox,
+				self.chatSearchKind,
+				self.foundList,
+			) and self._chatSearch() != ("", "all"):
+				self._endChatSearch()
 			elif inConversation and self._attachments:
 				self._clearAttachments()
 			elif self._mentionMatches or self._emojiMatches:
@@ -5189,7 +5642,7 @@ class ChatWindow(wx.Dialog):
 				self._closeEmoji()
 				# Translators: Read out when the user closes the list of people to mention.
 				ui.message(_("Suggestions closed"))
-			elif self._playingId is not None:
+			elif self._playingId is not None or self._previewingId is not None:
 				self._stopPlayback()
 			elif self._recording:
 				self._discardRecording()
@@ -5259,6 +5712,12 @@ class ChatWindow(wx.Dialog):
 				return
 			if focus is self.messageList:
 				self._activateMessage()
+				return
+			if focus is self.foundList:
+				self._goToFound()
+				return
+			if focus is self.chatSearchBox:
+				self._searchOlder()
 				return
 			if focus is self.sectionList:
 				self.showTab(self.sectionList.GetSelection())
@@ -6063,6 +6522,9 @@ class ListDialog(wx.Dialog):
 class NewChatDialog(wx.Dialog):
 	"""Start a chat: type to find a saved contact by name or number, or type any phone number."""
 
+	# What ShowModal returns for the New contact button.
+	ID_NEW_CONTACT = wx.ID_HIGHEST + 1
+
 	def __init__(self, parent: wx.Window, contacts: list[dict], title: str = "", okLabel: str = "") -> None:
 		super().__init__(
 			parent,
@@ -6093,6 +6555,12 @@ class NewChatDialog(wx.Dialog):
 		okButton = wx.Button(self, wx.ID_OK, label=okLabel or _("&Chat"))
 		okButton.SetDefault()
 		buttons.AddButton(okButton)
+		if not title:
+			# As WhatsApp's New contact at the top of its new chat list; the number typed goes with it.
+			# Translators: A button in the New chat dialog that saves a new contact.
+			newContactButton = wx.Button(self, label=_("New co&ntact…"))
+			newContactButton.Bind(wx.EVT_BUTTON, lambda evt: self.EndModal(self.ID_NEW_CONTACT))
+			buttons.Add(newContactButton, 0, wx.RIGHT, 6)
 		# Translators: A button that closes the New chat dialog.
 		buttons.AddButton(wx.Button(self, wx.ID_CANCEL, label=_("Cancel")))
 		buttons.Realize()
@@ -6103,28 +6571,74 @@ class NewChatDialog(wx.Dialog):
 		self.searchBox.SetFocus()
 
 	def _fill(self) -> None:
-		query = messageText.nameSearchKey(self.searchBox.GetValue().strip())
-		digits = "".join(ch for ch in query if ch.isdigit())
-		self.shown = [
-			c
-			for c in self.contacts
-			if not query
-			or query in messageText.nameSearchKey(c.get("title", ""))
-			or (len(digits) >= 3 and digits in c["id"].split("@")[0])
-		][:300]
+		self.shown = messageText.newChatMatches(self.contacts, self.searchBox.GetValue())
 		self.list.Set([c.get("title", "") for c in self.shown])
 		if self.shown:
 			self.list.SetSelection(0)
+
+	def typedNumber(self) -> str:
+		"""The phone number typed in the search box, or "" when it is a name."""
+		return messageText.phoneNumberIn(self.searchBox.GetValue())
 
 	def choice(self) -> tuple[dict | None, str]:
 		"""The chosen contact, or else the number typed; (None, "") when there is neither."""
 		index = self.list.GetSelection()
 		if self.shown and index != wx.NOT_FOUND:
 			return self.shown[index], ""
-		text = self.searchBox.GetValue().strip()
-		if sum(ch.isdigit() for ch in text) >= 6:
-			return None, text
-		return None, ""
+		return None, self.typedNumber()
+
+
+class NewContactDialog(wx.Dialog):
+	"""Save a new contact, as WhatsApp's New contact: first and last name, phone number, and whether the
+	phone's contacts get it too."""
+
+	def __init__(self, parent: wx.Window, number: str = "") -> None:
+		# Translators: The title of the dialog that saves a new contact.
+		super().__init__(parent, title=_("New contact"))
+		helper = guiHelper.BoxSizerHelper(self, orientation=wx.VERTICAL)
+		# Translators: The label of the first name in the New contact dialog.
+		self.firstName = helper.addLabeledControl(_("&First name:"), wx.TextCtrl)
+		# Translators: The label of the last name in the New contact dialog.
+		self.lastName = helper.addLabeledControl(_("&Last name:"), wx.TextCtrl)
+		self.phone = helper.addLabeledControl(
+			# Translators: The label of the phone number in the New contact dialog.
+			_("&Phone number with country code:"),
+			wx.TextCtrl,
+			value=("+" + number) if number else "",
+		)
+		# Translators: A check box in the New contact dialog, as WhatsApp's "Sync contact to phone".
+		self.toPhone = helper.addItem(wx.CheckBox(self, label=_("&Save on the phone too")))
+		self.toPhone.SetValue(True)
+		helper.addDialogDismissButtons(wx.OK | wx.CANCEL, separated=True)
+		self.FindWindowById(wx.ID_OK).Bind(wx.EVT_BUTTON, self._onOk)
+		mainSizer = wx.BoxSizer(wx.VERTICAL)
+		mainSizer.Add(helper.sizer, border=guiHelper.BORDER_FOR_DIALOGS, flag=wx.ALL)
+		self.SetSizerAndFit(mainSizer)
+		self.CentreOnParent()
+		self.firstName.SetFocus()
+
+	def _onOk(self, evt: wx.CommandEvent) -> None:
+		first, last, phone, _toPhone = self.values()
+		if not (first or last):
+			# Translators: Said when OK is pressed in the New contact dialog without a name.
+			ui.message(_("Type a name"))
+			self.firstName.SetFocus()
+			return
+		if not phone:
+			# Translators: Said when OK is pressed in the New contact dialog without a usable phone number.
+			ui.message(_("Type the phone number with its country code"))
+			self.phone.SetFocus()
+			return
+		evt.Skip()
+
+	def values(self) -> tuple[str, str, str, bool]:
+		"""First name, last name, the phone number's digits ("" when it is no number), and toPhone."""
+		return (
+			self.firstName.GetValue().strip(),
+			self.lastName.GetValue().strip(),
+			messageText.phoneNumberIn(self.phone.GetValue()),
+			self.toPhone.GetValue(),
+		)
 
 
 class ChatPickerDialog(wx.Dialog):
@@ -6169,7 +6683,7 @@ class ChatPickerDialog(wx.Dialog):
 		query = messageText.nameSearchKey(self.searchBox.GetValue().strip())
 		self.shown = [
 			c for c in self.chats if not query or query in messageText.nameSearchKey(c.get("title", ""))
-		][:200]
+		]
 		self.list.Set([c.get("title", "") for c in self.shown])
 		for index, chat in enumerate(self.shown):
 			self.list.Check(index, chat["id"] in self.checked)
@@ -6417,6 +6931,9 @@ class StatusViewer(wx.Dialog):
 			if toggle and wasThis and self.session.stopAudio():
 				self._playingId = None
 				return
+			# Statuses play at their own speed, as in WhatsApp: not at the speed chosen for voice messages,
+			# which the player keeps from the last one. Voice messages set theirs again before playing.
+			self.session.setPlaybackRate(1)
 			self.session.setPlaybackVolume(volume)
 			self.session.playMessage(itemId)
 

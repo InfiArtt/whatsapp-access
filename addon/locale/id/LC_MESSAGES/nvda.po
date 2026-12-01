@@ -3099,6 +3099,99 @@ msgstr "&Grup baru (Ctrl+Shift+N)"
 msgid "New voice c&all…"
 msgstr "P&anggilan suara baru…"
 
+msgid "New c&ontact…"
+msgstr "&Kontak baru…"
+
+msgid "New co&ntact…"
+msgstr "Kontak bar&u…"
+
+msgid "New contact"
+msgstr "Kontak baru"
+
+msgid "&First name:"
+msgstr "Nama &depan:"
+
+msgid "&Last name:"
+msgstr "Nama &belakang:"
+
+msgid "&Phone number with country code:"
+msgstr "Nomor &telepon dengan kode negara:"
+
+msgid "&Save on the phone too"
+msgstr "&Simpan juga di ponsel"
+
+msgid "Type a name"
+msgstr "Ketik nama"
+
+msgid "Type the phone number with its country code"
+msgstr "Ketik nomor telepon dengan kode negaranya"
+
+msgid "{name} saved in your contacts"
+msgstr "{name} disimpan di kontak Anda"
+
+msgid "+{number}, not in contacts"
+msgstr "+{number}, bukan kontak"
+
+msgid "Searc&h in chat (Ctrl+F):"
+msgstr "Car&i di chat (Ctrl+F):"
+
+msgid "Sho&w:"
+msgstr "&Tampilkan:"
+
+msgid "Foun&d, {count}:"
+msgstr "&Ditemukan, {count}:"
+
+msgid "Search closed"
+msgstr "Pencarian ditutup"
+
+msgid "All messages"
+msgstr "Semua pesan"
+
+msgid "Photos"
+msgstr "Foto"
+
+msgid "Videos"
+msgstr "Video"
+
+msgid "Voice messages and audio"
+msgstr "Pesan suara dan audio"
+
+msgid "Polls"
+msgstr "Polling"
+
+msgid "No video plays at this link. Open it in the browser with Alt+L."
+msgstr "Tidak ada video yang bisa diputar di tautan ini. Buka di browser dengan Alt+L."
+
+msgid "Play on {site}: {link}"
+msgstr "Putar di {site}: {link}"
+
+msgid "Playing on {site}: {title}"
+msgstr "Memutar di {site}: {title}"
+
+msgid "Playing a video on {site}"
+msgstr "Memutar video di {site}"
+
+msgid "Loading the video on {site}…"
+msgstr "Memuat video di {site}…"
+
+msgid "Open {link} in the browser"
+msgstr "Buka {link} di browser"
+
+msgid "Pause or play (Enter)"
+msgstr "Jeda atau putar (Enter)"
+
+msgid "Back 10 seconds"
+msgstr "Mundur 10 detik"
+
+msgid "Forward 10 seconds"
+msgstr "Maju 10 detik"
+
+msgid "Stop (Escape)"
+msgstr "Hentikan (Escape)"
+
+msgid "Volume:"
+msgstr "Volume:"
+
 msgid "New voice call"
 msgstr "Panggilan suara baru"
 

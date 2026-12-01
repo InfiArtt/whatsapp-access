@@ -291,6 +291,77 @@ def test_strangers_names_say_they_are_not_contacts(wid, showNumbers, name):
     }
 
 
+CHOICES_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const take = (name) => {
+    const start = source.indexOf("\tfunction " + name + "(");
+    return source.slice(start, source.indexOf("\n\t}\n", start) + 4);
+};
+const wid = (text) => {
+    const [user, server] = text.split("@");
+    return { user, server, toString: () => text };
+};
+const [contacts, phones, me] = JSON.parse(process.argv[2]);
+const model = (id) => Object.assign({ id: wid(id) }, contacts[id]);
+const Contact = {
+    get: (id) => (contacts[String(id)] ? model(String(id)) : undefined),
+    getModelsArray: () => Object.keys(contacts).map(model),
+};
+const req = (module) => ({
+    WAWebApiContact: { getPhoneNumber: (id) => (phones[String(id)] ? wid(phones[String(id)]) : null) },
+    WAWebUserPrefsMeUser: { getMaybeMeLidUser: () => wid(me[0]), getMaybeMePnUser: () => wid(me[1]) },
+})[module];
+const collections = () => ({ Contact });
+const code = "const VERIFIED_HIGH = 2; let showNumbers = true; let notContact = '';" +
+    ["myIdSet", "phoneWidOf", "personName", "contactChoices"].map(take).join("\n") +
+    "; return contactChoices;";
+process.stdout.write(JSON.stringify(new Function("req", "collections", code)(req, collections)()));
+"""
+
+
+def test_contact_choices_include_contacts_kept_under_newer_ids_once():
+    contacts = {
+        "111@c.us": {"name": "Mom"},
+        # Kept only under the newer id: listed, with the number WhatsApp has for it.
+        "900@lid": {"name": "Zaki"},
+        # Kept under both, either way round: listed once, under the number.
+        "901@lid": {"name": "Andi"},
+        "62812@c.us": {"name": "Andi"},
+        "62813@c.us": {"name": "Budi"},
+        "904@lid": {"name": "Budi"},
+        # WhatsApp does not show the number: listed under the newer id, with no number.
+        "902@lid": {"name": "Citra"},
+        # Not saved, the user, bots and groups are left out.
+        "222@c.us": {"pushname": "Mom"},
+        "999@c.us": {"name": "Me", "isMe": True},
+        "903@lid": {"name": "Me again"},
+        "555@c.us": {"name": "Meta AI", "isBot": True},
+        "123-456@g.us": {"name": "Family"},
+    }
+    phones = {"900@lid": "6281234567890@c.us", "901@lid": "62812@c.us", "904@lid": "62813@c.us"}
+    result = subprocess.run(
+        [
+            NODE,
+            "-e",
+            CHOICES_HELPER,
+            str(PACKAGE_DIR / "pageBridge.js"),
+            json.dumps([contacts, phones, ["903@lid", "999@c.us"]]),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    assert json.loads(result.stdout) == [
+        {"id": "62812@c.us", "number": "62812", "title": "Andi"},
+        {"id": "62813@c.us", "number": "62813", "title": "Budi"},
+        {"id": "902@lid", "number": "", "title": "Citra"},
+        {"id": "111@c.us", "number": "111", "title": "Mom"},
+        {"id": "900@lid", "number": "6281234567890", "title": "Zaki"},
+    ]
+
+
 @pytest.mark.parametrize(
     ("text", "sent"),
     [

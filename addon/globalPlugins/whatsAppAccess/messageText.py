@@ -8,6 +8,7 @@ import os
 import re
 import time
 import unicodedata
+import urllib.parse
 
 from .localization import gettext as _
 
@@ -612,6 +613,35 @@ _WHATSAPP_LINK = re.compile(
 )
 
 
+def phoneNumberIn(text: str) -> str:
+	"""The digits of text when it is a phone number, such as "+64 21-123 4567"; else ""."""
+	text = text.strip()
+	digits = "".join(ch for ch in text if ch.isdigit())
+	if len(digits) < 6 or any(not (ch.isdigit() or ch in "+-() .") for ch in text):
+		return ""
+	return digits
+
+
+def newChatMatches(contacts: list[dict], text: str) -> list[dict]:
+	"""The contacts the New chat dialog lists for what was typed: by name or number. A phone number that is
+	no saved contact's comes first, as in WhatsApp: "+64 21 123 4567, not in contacts", to message them."""
+	query = nameSearchKey(text.strip())
+	digits = "".join(ch for ch in query if ch.isdigit())
+	shown = [
+		c
+		for c in contacts
+		if not query
+		or query in nameSearchKey(c.get("title", ""))
+		or (len(digits) >= 3 and digits in c.get("number", ""))
+	]
+	number = phoneNumberIn(text)
+	if number and not any(c.get("number") == number for c in shown):
+		# Translators: In the New chat dialog, a phone number typed that is not a saved contact's.
+		title = _("+{number}, not in contacts").format(number=number)
+		shown.insert(0, {"id": "", "number": number, "title": title})
+	return shown
+
+
 def isWhatsAppLink(link: str) -> bool:
 	"""Whether a link is one the add-on opens itself, as WhatsApp does, rather than in the browser."""
 	return bool(_WHATSAPP_LINK.match((link or "").strip()))
@@ -625,6 +655,84 @@ def linksIn(text: str) -> list[str]:
 		if link not in links:
 			links.append(link)
 	return links
+
+
+# What the Show choice beside a chat's search box keeps, in its order, and the message types of each.
+CHAT_SEARCH_KINDS = ("all", "photos", "videos", "audio", "documents", "links", "polls")
+_SEARCH_KIND_TYPES = {
+	"photos": ("image",),
+	"videos": ("video", "ptv"),
+	"audio": ("ptt", "audio"),
+	"documents": ("document",),
+	"polls": ("poll_creation",),
+}
+
+
+def chatSearchKindNames() -> list[str]:
+	"""The names in the Show choice, in the order of CHAT_SEARCH_KINDS."""
+	return [
+		# Translators: In the Show choice beside a chat's search box: every kind of message.
+		_("All messages"),
+		# Translators: In the Show choice beside a chat's search box.
+		_("Photos"),
+		# Translators: In the Show choice beside a chat's search box.
+		_("Videos"),
+		# Translators: In the Show choice beside a chat's search box.
+		_("Voice messages and audio"),
+		# Translators: In the Show choice beside a chat's search box.
+		_("Documents"),
+		# Translators: In the Show choice beside a chat's search box.
+		_("Links"),
+		# Translators: In the Show choice beside a chat's search box.
+		_("Polls"),
+	]
+
+
+def matchesChatSearch(message: dict, query: str, kind: str) -> bool:
+	"""Whether a message is one the search in a chat finds: of the kind chosen, and with the text typed in
+	what it says, its caption or its file's name, in any case."""
+	if isChatNotice(message):
+		return False
+	said = " ".join(message.get(key) or "" for key in ("text", "caption", "filename"))
+	if kind == "links":
+		if not linksIn(said):
+			return False
+	elif kind in _SEARCH_KIND_TYPES and message.get("type") not in _SEARCH_KIND_TYPES[kind]:
+		return False
+	return not query or nameSearchKey(query.strip()) in nameSearchKey(said)
+
+
+# Sites whose links Enter plays in the hidden browser, as WhatsApp plays their videos in a chat, with
+# their names: each with the sites under it, such as m.youtube.com and vm.tiktok.com.
+VIDEO_SITES = {
+	"youtube.com": "YouTube",
+	"youtu.be": "YouTube",
+	"tiktok.com": "TikTok",
+	"instagram.com": "Instagram",
+	"facebook.com": "Facebook",
+	"fb.watch": "Facebook",
+	"vimeo.com": "Vimeo",
+	"dailymotion.com": "Dailymotion",
+	"dai.ly": "Dailymotion",
+	"streamable.com": "Streamable",
+	"x.com": "X",
+	"twitter.com": "X",
+}
+
+
+def videoSiteName(url: str) -> str:
+	"""The name of the video site a web address is on, such as "TikTok"; "" for any other address."""
+	parts = urllib.parse.urlsplit(url if "://" in url else "https://" + url)
+	if parts.scheme.lower() not in ("http", "https"):
+		return ""
+	host = (parts.hostname or "").lower()
+	return next((name for site, name in VIDEO_SITES.items() if host == site or host.endswith("." + site)), "")
+
+
+def videoLinksIn(text: str) -> list[str]:
+	"""The links in a message to video sites, in order, as web addresses."""
+	urls = (link if "://" in link else "https://" + link for link in linksIn(text))
+	return [url for url in urls if videoSiteName(url)]
 
 
 def receiptLines(receipts: dict, isGroup: bool) -> list[str]:

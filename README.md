@@ -109,8 +109,13 @@ background for new messages and calls.
 - **Enter** opens a chat. **Alt+U** selects the next chat with unread messages.
 - The Applications key opens the chat's menu: notifications for this chat, archive, mute, pin, mark
   as read or unread. **Delete** deletes the chat after asking.
-- **Ctrl+N** starts a chat with a phone number, without saving the contact. **Ctrl+Shift+N** makes a
-  new group. **Ctrl+Shift+F** searches the messages of every chat.
+- **Ctrl+N** starts a chat: type a contact's name, or any phone number with its country code. A
+  number that is no contact's is listed first as "not in contacts", to message them without saving
+  them, as in WhatsApp. **Ctrl+Shift+N** makes a new group. **Ctrl+Shift+F** searches the messages of
+  every chat.
+- **New contact**, in the menu of the **New** button (Alt+N) and in the New chat dialog, saves someone
+  with WhatsApp as a contact: first and last name and phone number, and on your phone too unless you
+  uncheck it. Their chat opens after.
 - The **Options** button under the chat list (Alt+O) has **Open a WhatsApp link**, for a group's
   invite link, a channel or a wa.me link (one you copied is filled in), and **Mark all as read**.
 
@@ -125,6 +130,11 @@ background for new messages and calls.
   the newest one. Every message says who sent it ("You" for yours), what it says or holds, what it
   answers, its reactions, its time and, for yours, whether it was delivered and read. Up Arrow on the
   first message loads older ones. Opening a chat marks it as read.
+- **Search in chat** (Ctrl+F, or Shift+Tab from the messages) finds messages as you type, in what
+  they say, their captions and their files' names. **Show** beside it keeps only photos, videos, voice
+  messages and audio, documents, links or polls, older ones included. What is found is listed below
+  it, newest first: Enter goes to that message in the chat. Enter in the search box looks for the text
+  in older messages too. Escape ends the search.
 - Notices such as "Anas added Qisti" are read in WhatsApp's words. Photos and videos that can be
   viewed once say to open them on your phone, since WhatsApp Web cannot.
 
@@ -179,7 +189,7 @@ play stereo voice notes.
 
 | Key | What it does |
 |---|---|
-| Enter | Play a voice message or a video's sound (Enter again pauses, and again goes on; Escape stops); open a photo or document; vote in a poll; an event's details. Voice messages right after each other play one after another, and the cursor follows. On a voice message, Tab reaches its position slider: Left and Right go back and on 5 seconds, Page Up and Page Down 30. Tab again reaches the **Speed** button. Shift+Tab from the message box goes straight to the messages. |
+| Enter | Play a voice message or a video's sound (Enter again pauses, and again goes on; Escape stops); open a photo or document; vote in a poll; an event's details. On a link to a video, such as on YouTube or TikTok, the video's sound plays here, as WhatsApp plays these in a chat: Enter again pauses and goes on, Left and Right go back and on 5 seconds, Escape stops. Enter on another video plays that one instead. On a message with several video links, Enter asks which to play. While anything plays, a player comes after the message box's buttons (Tab from **Record voice note**): **Pause or play**, **Back 10 seconds**, **Forward 10 seconds**, **Stop** and **Volume**, the voice notes volume of the settings. Voice messages right after each other play one after another, and the cursor follows. On a voice message, Tab reaches its position slider: Left and Right go back and on 5 seconds, Page Up and Page Down 30. Tab again reaches the **Speed** button. Shift+Tab from the message box goes straight to the messages. |
 | Ctrl+S | Voice messages at 1x, 1.5x, 2x or 2.5x, as the **Speed** button beside the slider does. |
 | Alt+C | Show the message's text alone, to read it by character, word or line. |
 | Ctrl+C | Copy the message's text. |
@@ -187,7 +197,7 @@ play stereo voice notes.
 | Alt+R | Reply to it. |
 | Alt+F | Forward it to one or more chats. |
 | Alt+D | Save its file to a folder you choose. |
-| Alt+L | Open a link in it. WhatsApp links open here: a group's invite link asks whether to join, a channel's whether to follow, and a wa.me link opens that chat. |
+| Alt+L | Open a link in it, in your usual browser. On a message with links, Tab from the messages also reaches a button for each. WhatsApp links open here: a group's invite link asks whether to join, a channel's whether to follow, and a wa.me link opens that chat. |
 | Alt+I | For your own message: who received, read and played it, and when. |
 | Alt+P | Meta AI describes the photo, and the description is read out. The photo is sent to your chat with Meta AI with a question, as you could in WhatsApp, and stays there with the answer. The question is in the add-on's settings, where you can write your own. |
 | Delete | Delete it, for you or for everyone. |
