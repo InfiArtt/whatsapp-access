@@ -63,6 +63,74 @@ MEMORY_CHECK_SECONDS = 300.0
 MEMORY_TRIM_BYTES = 500 * 1024 * 1024
 BRIDGE_PATH = os.path.join(os.path.dirname(__file__), "pageBridge.js")
 _BRIDGE_MISSING = 'typeof window.__waAccess === "undefined"'
+# Video previews: a link to a video site, such as YouTube or TikTok, played in a tab of the hidden browser
+# beside WhatsApp's, as WhatsApp plays them in a chat. Only these fixed scripts run there; nothing from the
+# page reaches NVDA but the video's title, time and state.
+PREVIEW_TIMEOUT_SECONDS = 25.0
+# How long a video plays before its title is taken as it is, when the page still has only the site's name.
+PREVIEW_TITLE_WAIT_SECONDS = 4.0
+# What sites call their pages before, or besides, the video's own name.
+_SITE_TITLES = {"tiktok - make your day", "tiktok", "youtube", "instagram", "facebook", "x", "vimeo"}
+_TITLE_ENDINGS = (
+	" | tiktok",
+	" - youtube",
+	" | instagram",
+	" | facebook",
+	" / x",
+	" on vimeo",
+	" - video dailymotion",
+)
+# Finds the page's video once it can play, plays it with sound once, through to its end, and keeps it. The
+# page's other videos, as a feed's, are paused. A YouTube advert's end is not the video's.
+_PREVIEW_START = """((volume) => {
+	const videos = [...document.querySelectorAll("video")];
+	let video = window.__waAccessPreview;
+	if (!video || !video.isConnected) {
+		video = videos.find((v) => v.readyState > 0 && v.duration > 0) || null;
+		if (!video) return { found: false };
+		window.__waAccessPreview = video;
+		video.loop = false;
+		video.addEventListener("ended", () => {
+			if (!document.querySelector(".ad-showing")) window.__waAccessPreviewEnded = true;
+		});
+	}
+	for (const other of videos) if (other !== video && !other.paused) other.pause();
+	video.muted = false;
+	video.volume = volume;
+	if (video.paused && !window.__waAccessPreviewStarted) {
+		window.__waAccessPreviewStarted = true;
+		video.play().catch(() => {});
+	}
+	return { found: true, title: document.title };
+})(%s)"""
+# Where the video is: ended once it played to its end, when the page may go on to another video.
+_PREVIEW_STATE = """(() => {
+	const video = window.__waAccessPreview;
+	if (!video) return { found: false };
+	const ended = !!window.__waAccessPreviewEnded;
+	if (ended && !video.paused) video.pause();
+	return { found: true, ended: ended, paused: video.paused, time: video.currentTime || 0,
+		duration: Number.isFinite(video.duration) ? video.duration : 0 };
+})()"""
+_PREVIEW_TOGGLE = """(() => {
+	const video = window.__waAccessPreview;
+	if (!video || window.__waAccessPreviewEnded) return "stopped";
+	if (video.paused) { video.play().catch(() => {}); return "playing"; }
+	video.pause();
+	return "paused";
+})()"""
+_PREVIEW_VOLUME = """((volume) => {
+	const video = window.__waAccessPreview;
+	if (video) video.volume = volume;
+	return !!video;
+})(%s)"""
+_PREVIEW_SEEK = """((seconds) => {
+	const video = window.__waAccessPreview;
+	if (!video) return false;
+	const end = Number.isFinite(video.duration) ? video.duration : Infinity;
+	video.currentTime = Math.max(0, Math.min(video.currentTime + seconds, end));
+	return true;
+})(%s)"""
 
 _log = logging.getLogger(__name__)
 
@@ -101,6 +169,7 @@ def _codeFromPageError(description: str) -> WhatsAppError:
 		"recording",
 		"sampleRate",
 		"cannotRevoke",
+		"cannotForward",
 		"notAPoll",
 		"fileTooLarge",
 		"noDownload",
@@ -145,6 +214,17 @@ def _bridgeWasMissing(error: WhatsAppError, function: str) -> bool:
 		return False
 	frames = [line.strip() for line in lines[1:] if line.strip()]
 	return len(frames) <= 1 and all(frame.startswith("at <anonymous>:1:") for frame in frames)
+
+
+def previewTitle(title: str) -> str:
+	"""The video's name from its page's title, without the site's name; "" when the page has only that."""
+	title = " ".join(title.split())
+	lowered = title.lower()
+	for ending in _TITLE_ENDINGS:
+		if lowered.endswith(ending):
+			title = title[: -len(ending)].rstrip()
+			break
+	return "" if title.lower() in _SITE_TITLES else title
 
 
 @dataclass(frozen=True)
@@ -238,6 +318,13 @@ class WhatsAppSession:
 		self._heartbeat: threading.Thread | None = None
 		self._memoryGuard: threading.Thread | None = None
 		self._inCall = False
+		# The tab playing a video from a link, its session, and while it is being opened.
+		self._previewTargetId: str | None = None
+		self._previewSessionId: str | None = None
+		self._openingPreview = False
+		self._previewLock = threading.Lock()
+		# Counts videos opened and closed, so that closing one never closes a later one.
+		self._previewGeneration = 0
 
 	@property
 	def connected(self) -> bool:
@@ -549,6 +636,8 @@ class WhatsAppSession:
 			and self._hiddenBrowser
 			and params.get("targetInfo", {}).get("type") == "page"
 			and params["targetInfo"].get("targetId") != self._targetId
+			and not self._openingPreview
+			and params["targetInfo"].get("targetId") != self._previewTargetId
 		):
 			# A tab WhatsApp opened in the hidden browser would put WhatsApp's behind it.
 			self._closeNewTab(params["targetInfo"]["targetId"])
@@ -671,15 +760,20 @@ class WhatsAppSession:
 		return self._bridge("participants", chatId, includeAbout)
 
 	def messageActions(self, messageId: str) -> dict:
-		"""Which of WhatsApp's message menu items apply: star, starred, edit, deleteForEveryone, react, text."""
+		"""Which of WhatsApp's message menu items apply: star, starred, forward, edit, deleteForEveryone, react,
+		text."""
 		return self._bridge("messageActions", messageId)
 
 	def setTyping(self, chatId: str, state: str) -> None:
 		"""Show the other person that the user is typing ("composing"), recording, or stopped ("paused")."""
 		self._bridge("setTyping", chatId, state)
 
-	def forward(self, messageIds: list[str], chatIds: list[str]) -> None:
-		self._bridge("forward", messageIds, chatIds, timeout=120)
+	def forward(self, messageIds: list[str], chatIds: list[str]) -> dict:
+		"""Forward the messages WhatsApp lets be forwarded: forwarded and skipped say how many of each.
+
+		Fails with cannotForward when none of them may be.
+		"""
+		return self._bridge("forward", messageIds, chatIds, timeout=120)
 
 	def messageReceipts(self, messageId: str) -> dict:
 		"""For one of the user's messages: who received, read and played it, and when."""
@@ -692,6 +786,17 @@ class WhatsAppSession:
 	def chatWithGroupMember(self, groupId: str, memberId: str) -> dict:
 		"""Find or create the direct chat with the selected group member."""
 		return self._bridge("chatWithGroupMember", groupId, memberId, timeout=60)
+
+	def chatWithContact(self, contactId: str) -> dict:
+		"""The chat with a saved contact from contactChoices whose number WhatsApp does not show."""
+		return self._bridge("chatWithContact", contactId, timeout=60)
+
+	def saveContact(self, phone: str, firstName: str, lastName: str, toPhone: bool) -> dict:
+		"""Save a contact, also in the phone's contacts when toPhone is set; returns the chat with them.
+
+		Fails with badNumber or notOnWhatsApp.
+		"""
+		return self._bridge("saveContact", phone, firstName, lastName, toPhone, timeout=60)
 
 	def groupMemberInfo(self, groupId: str, memberId: str) -> dict:
 		"""Read a member's profile from the group without opening a direct chat."""
@@ -731,6 +836,10 @@ class WhatsAppSession:
 	def allMessages(self, chatId: str) -> list[dict]:
 		return self._bridge("allMessages", chatId)
 
+	def messagesUntil(self, chatId: str, messageId: str) -> list[dict]:
+		"""Every loaded message of a chat, older ones loaded until messageId is among them."""
+		return self._bridge("messagesUntil", chatId, messageId, 100, timeout=180)
+
 	def reactions(self, messageId: str) -> list[dict]:
 		"""Each emoji on a message, how many chose it, and whether the user did (mine)."""
 		return self._bridge("reactions", messageId)
@@ -755,7 +864,8 @@ class WhatsAppSession:
 		return result if isinstance(result, dict) else None
 
 	def messagesActions(self, messageIds: list[str]) -> dict:
-		"""For several messages: deleteForEveryone (all may be), star (any may be), allStarred."""
+		"""For several messages: deleteForEveryone (all may be), star (any may be), allStarred, and
+		forwardable, the ids of those that may be forwarded."""
 		return self._bridge("messagesActions", messageIds)
 
 	def deleteMessages(self, messageIds: list[str], forEveryone: bool) -> None:
@@ -1242,11 +1352,129 @@ class WhatsAppSession:
 		return float(self._bridge("setPlaybackRate", rate))
 
 	def setPlaybackVolume(self, percent: int) -> float:
-		"""How loud voice messages, videos and statuses play, now and from now on, from 0 to 100."""
-		return float(self._bridge("setPlaybackVolume", max(0, min(100, int(percent))) / 100))
+		"""How loud voice messages, videos and statuses play, now and from now on, from 0 to 100; and the
+		video from a link playing, if any."""
+		share = max(0, min(100, int(percent))) / 100
+		self._previewEvaluate(_PREVIEW_VOLUME % json.dumps(share))
+		return float(self._bridge("setPlaybackVolume", share))
 
 	def stopAudio(self) -> bool:
 		return bool(self._bridge("stopAudio"))
+
+	# Video previews ---------------------------------------------------------------------------------------
+
+	def _previewEvaluate(self, expression: str, otherwise: Any = None) -> Any:
+		"""Run one of the fixed scripts above in the video's tab; otherwise when it is gone, as after the
+		user closed it or the browser closed it."""
+		connection, sessionId = self._connection, self._previewSessionId
+		if connection is None or sessionId is None:
+			return otherwise
+		try:
+			result = connection.call(
+				"Runtime.evaluate",
+				{"expression": expression, "returnByValue": True, "userGesture": True},
+				sessionId,
+			)
+		except cdp.CdpError:
+			return otherwise
+		if result.get("exceptionDetails"):
+			return otherwise
+		return result.get("result", {}).get("value")
+
+	def openPreview(self, url: str, volume: int) -> dict:
+		"""Play the video at a link in a tab of its own, with sound, from 0 to 100, in place of any other.
+
+		Returns title, the page's name for the video ("" when it has only the site's), and generation, to
+		close this video and no later one. Fails with noVideo when nothing plays within
+		PREVIEW_TIMEOUT_SECONDS, and with noPreview when it was closed meanwhile.
+		"""
+		connection = self._connection
+		if connection is None or self._sessionId is None:
+			raise WhatsAppError("disconnected")
+		with self._previewLock:
+			self._previewGeneration += 1
+			generation = self._previewGeneration
+		# The video before, if any, goes first: its place is not kept, and its tab would use memory.
+		self._closePreviewTab()
+		params: dict[str, Any] = {"url": url}
+		if not self._hiddenBrowser:
+			# In the user's own browser, the tab opens behind theirs.
+			params["background"] = True
+		with self._previewLock:
+			if generation != self._previewGeneration:
+				raise WhatsAppError("noPreview")
+			# The hidden browser closes tabs it did not expect; this one it keeps.
+			self._openingPreview = True
+			try:
+				targetId = connection.call("Target.createTarget", params)["targetId"]
+			except cdp.CdpError as e:
+				raise WhatsAppError("failed", str(e)) from e
+			finally:
+				self._openingPreview = False
+			self._previewTargetId = targetId
+		try:
+			attached = connection.call("Target.attachToTarget", {"targetId": targetId, "flatten": True})
+		except cdp.CdpError as e:
+			closed = generation != self._previewGeneration
+			self.closePreview(generation)
+			raise WhatsAppError("noPreview" if closed else "failed", str(e)) from e
+		with self._previewLock:
+			if generation != self._previewGeneration:
+				raise WhatsAppError("noPreview")
+			self._previewSessionId = attached["sessionId"]
+		share = json.dumps(max(0, min(100, int(volume))) / 100)
+		deadline = time.monotonic() + PREVIEW_TIMEOUT_SECONDS
+		playingSince = None
+		title = ""
+		while time.monotonic() < deadline:
+			if generation != self._previewGeneration:
+				raise WhatsAppError("noPreview")
+			state = self._previewEvaluate(_PREVIEW_START % share)
+			if isinstance(state, dict) and state.get("found"):
+				title = previewTitle(str(state.get("title") or ""))
+				playingSince = playingSince or time.monotonic()
+				# Sites such as TikTok first name the page after themselves, and the video a moment later.
+				if title or time.monotonic() - playingSince > PREVIEW_TITLE_WAIT_SECONDS:
+					return {"title": title, "generation": generation}
+			time.sleep(0.5)
+		if playingSince is not None:
+			return {"title": title, "generation": generation}
+		self.closePreview(generation)
+		raise WhatsAppError("noVideo")
+
+	def previewState(self) -> dict:
+		"""found, and then ended, paused, time and duration in seconds; {"found": False} without one."""
+		state = self._previewEvaluate(_PREVIEW_STATE)
+		return state if isinstance(state, dict) else {"found": False}
+
+	def togglePreview(self) -> str:
+		"""Pause the video playing, or go on: "paused", "playing", or "stopped" when it ended or is gone."""
+		return str(self._previewEvaluate(_PREVIEW_TOGGLE) or "stopped")
+
+	def seekPreview(self, seconds: float) -> bool:
+		"""Move the video back or on by seconds."""
+		return bool(self._previewEvaluate(_PREVIEW_SEEK % json.dumps(float(seconds))))
+
+	def closePreview(self, generation: int | None = None) -> bool:
+		"""Close the video's tab, or stop it opening; with generation, only if no later one was opened."""
+		with self._previewLock:
+			if generation is not None and generation != self._previewGeneration:
+				return False
+			self._previewGeneration += 1
+		return self._closePreviewTab()
+
+	def _closePreviewTab(self) -> bool:
+		with self._previewLock:
+			targetId, self._previewTargetId = self._previewTargetId, None
+			self._previewSessionId = None
+		connection = self._connection
+		if targetId is None or connection is None:
+			return False
+		try:
+			connection.call("Target.closeTarget", {"targetId": targetId})
+		except cdp.CdpError:
+			pass
+		return True
 
 	def togglePause(self) -> str:
 		"""Pause the sound playing, or go on with it: "paused", "playing", or "stopped" if none is loaded."""

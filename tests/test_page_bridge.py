@@ -291,6 +291,159 @@ def test_strangers_names_say_they_are_not_contacts(wid, showNumbers, name):
     }
 
 
+CHOICES_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const take = (name) => {
+    const start = source.indexOf("\tfunction " + name + "(");
+    return source.slice(start, source.indexOf("\n\t}\n", start) + 4);
+};
+const wid = (text) => {
+    const [user, server] = text.split("@");
+    return { user, server, toString: () => text };
+};
+const [contacts, phones, me] = JSON.parse(process.argv[2]);
+const model = (id) => Object.assign({ id: wid(id) }, contacts[id]);
+const Contact = {
+    get: (id) => (contacts[String(id)] ? model(String(id)) : undefined),
+    getModelsArray: () => Object.keys(contacts).map(model),
+};
+const req = (module) => ({
+    WAWebApiContact: { getPhoneNumber: (id) => (phones[String(id)] ? wid(phones[String(id)]) : null) },
+    WAWebUserPrefsMeUser: { getMaybeMeLidUser: () => wid(me[0]), getMaybeMePnUser: () => wid(me[1]) },
+})[module];
+const collections = () => ({ Contact });
+const code = "const VERIFIED_HIGH = 2; let showNumbers = true; let notContact = '';" +
+    ["myIdSet", "phoneWidOf", "personName", "contactChoices"].map(take).join("\n") +
+    "; return contactChoices;";
+process.stdout.write(JSON.stringify(new Function("req", "collections", code)(req, collections)()));
+"""
+
+
+def test_contact_choices_include_contacts_kept_under_newer_ids_once():
+    contacts = {
+        "111@c.us": {"name": "Mom"},
+        # Kept only under the newer id: listed, with the number WhatsApp has for it.
+        "900@lid": {"name": "Zaki"},
+        # Kept under both, either way round: listed once, under the number.
+        "901@lid": {"name": "Andi"},
+        "62812@c.us": {"name": "Andi"},
+        "62813@c.us": {"name": "Budi"},
+        "904@lid": {"name": "Budi"},
+        # WhatsApp does not show the number: listed under the newer id, with no number.
+        "902@lid": {"name": "Citra"},
+        # Not saved, the user, bots and groups are left out.
+        "222@c.us": {"pushname": "Mom"},
+        "999@c.us": {"name": "Me", "isMe": True},
+        "903@lid": {"name": "Me again"},
+        "555@c.us": {"name": "Meta AI", "isBot": True},
+        "123-456@g.us": {"name": "Family"},
+    }
+    phones = {"900@lid": "6281234567890@c.us", "901@lid": "62812@c.us", "904@lid": "62813@c.us"}
+    result = subprocess.run(
+        [
+            NODE,
+            "-e",
+            CHOICES_HELPER,
+            str(PACKAGE_DIR / "pageBridge.js"),
+            json.dumps([contacts, phones, ["903@lid", "999@c.us"]]),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    assert json.loads(result.stdout) == [
+        {"id": "62812@c.us", "number": "62812", "title": "Andi"},
+        {"id": "62813@c.us", "number": "62813", "title": "Budi"},
+        {"id": "902@lid", "number": "", "title": "Citra"},
+        {"id": "111@c.us", "number": "111", "title": "Mom"},
+        {"id": "900@lid", "number": "6281234567890", "title": "Zaki"},
+    ]
+
+
+FORWARD_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const take = (name) => {
+    let start = source.indexOf("\tfunction " + name + "(");
+    if (start < 0) start = source.indexOf("\tasync function " + name + "(");
+    return source.slice(start, source.indexOf("\n\t}\n", start) + 4);
+};
+const [messages, ids, chatIds] = JSON.parse(process.argv[2]);
+const sent = [];
+const modules = {
+    // WhatsApp's own check, as its message menu asks it; one that fails says no.
+    WAWebMsgActionCapability: new Proxy({}, {
+        get: (target, name) => (m) => {
+            if (m.broken) throw new Error("broken");
+            return name === "canForwardMsg" ? !!m.forwardable : false;
+        },
+    }),
+    WAWebForwardMessageFlowLoadable: { requireBundle: async () => {} },
+    WAWebForwardMessagesToChat: {
+        forwardMessagesToChats: async ({ msgs, chats }) => sent.push({ msgs: msgs.map((m) => m.key), chats }),
+    },
+};
+const req = (name) => modules[name];
+const getMsg = (id) => Object.assign({ key: id, id: { fromMe: !!messages[id].fromMe } }, messages[id]);
+const getChat = (id) => id;
+const reactionsOf = () => [];
+const code = ["messageActions", "messagesActions", "forward"].map(take).join("\n") +
+    "; return { messagesActions, forward };";
+const bridge = new Function("req", "getMsg", "getChat", "reactionsOf", code)(req, getMsg, getChat, reactionsOf);
+(async () => {
+    const actions = bridge.messagesActions(ids);
+    let result;
+    try {
+        result = await bridge.forward(ids, chatIds);
+    } catch (e) {
+        result = e.message;
+    }
+    process.stdout.write(JSON.stringify({ forwardable: actions.forwardable, result, sent }));
+})();
+"""
+
+FORWARD_MESSAGES = {
+    "mine": {"type": "chat", "fromMe": True, "forwardable": True},
+    "theirs": {"type": "image", "forwardable": True},
+    "call": {"type": "call_log"},
+    "deleted": {"type": "revoked"},
+    "broken": {"type": "chat", "broken": True},
+}
+
+
+def forward(ids: list[str]) -> dict:
+    result = subprocess.run(
+        [
+            NODE,
+            "-e",
+            FORWARD_HELPER,
+            str(PACKAGE_DIR / "pageBridge.js"),
+            json.dumps([FORWARD_MESSAGES, ids, ["chat@c.us"]]),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def test_the_users_own_messages_and_others_are_forwarded_as_whatsapp_allows():
+    result = forward(["mine", "call", "theirs", "deleted", "broken"])
+    assert result["forwardable"] == ["mine", "theirs"]
+    assert result["result"] == {"forwarded": 2, "skipped": 3}
+    assert result["sent"] == [{"msgs": ["mine", "theirs"], "chats": ["chat@c.us"]}]
+
+
+def test_messages_that_cannot_be_forwarded_are_refused():
+    result = forward(["call", "deleted"])
+    assert result["forwardable"] == []
+    assert result["result"] == "cannotForward"
+    assert result["sent"] == []
+
+
 @pytest.mark.parametrize(
     ("text", "sent"),
     [

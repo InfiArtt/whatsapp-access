@@ -30,6 +30,10 @@ gerekir. Örneğin Chrome, Brave veya Microsoft Edge kullanabilirsiniz.
 | Ctrl+1 ile Ctrl+8 arası | Sırayla sohbetler, durum, aramalar, arşivlenenler, yıldızlılar, kanallar, topluluklar ve ayarları açar. |
 | Alt+S | Sohbet arama kutusuna gider. |
 | Alt+E | Mesaj yazma kutusuna gider. Enter gönderir, Shift+Enter yeni satır açar. |
+| Ctrl+N | Yeni sohbet: bir kişinin adını veya ülke koduyla herhangi bir numarayı yazın. Kişilerinizde olmayan numara "kişilerinizde değil" olarak ilk sırada çıkar. Aynı pencerede ve **Yeni** düğmesinin menüsünde **Yeni kişi** de vardır. |
+| Ctrl+F | Açık sohbette arama: yazdıkça mesajları bulur. Yanındaki **Göster** seçimi yalnızca fotoğrafları, videoları, sesli mesajları, belgeleri, bağlantıları veya anketleri gösterir. Escape aramayı kapatır. |
+| Enter (bağlantıda) | YouTube veya TikTok gibi bir video bağlantısının sesini burada oynatır: Birden çok video bağlantısında Enter hangisinin oynatılacağını sorar. Enter duraklatır, sol ve sağ ok 5 saniye geri ve ileri alır, Escape durdurur. Tab ile her bağlantıyı tarayıcıda açan düğmelere ulaşılır (Alt+L). Bir şey çalarken mesaj kutusunun düğmelerinden sonra oynatıcı düğmeleri çıkar: duraklat veya oynat, 10 saniye geri, 10 saniye ileri, durdur ve ses düzeyi. |
+| Alt+F | Mesajı bir veya daha fazla sohbete iletir; mesajın menüsündeki **İlet** de aynısını yapar (Uygulama tuşu). WhatsApp'ın izin verdiği her mesaj, sizinki de başkasınınki de: aramalar, bildirimler ve silinen mesajlar iletilmez. |
 | Alt+1, Alt+2, Alt+3, Alt+4 | Sırayla mesajlara, ilk okunmamış mesaja, sohbet listesine ve sabitlenmiş mesaja gider. |
 | Uygulama tuşu | Seçili sohbetin veya mesajın menüsünü açar. |
 | Ctrl+R, Ctrl+Shift+R, Ctrl+D | Sesli mesaj kaydını başlatır veya durdurur, kaydı gönderir ya da siler. |

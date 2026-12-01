@@ -669,6 +669,9 @@ msgstr "İletilecek sohbetler"
 msgid "Forwarded to {chats}"
 msgstr "İletildi: {chats}"
 
+msgid "{count} not forwarded, as WhatsApp does not allow it"
+msgstr "{count} iletilmedi, çünkü WhatsApp buna izin vermiyor"
+
 msgid "Groups"
 msgstr "Gruplar"
 
@@ -734,6 +737,9 @@ msgstr "{filter}, {count} sohbet"
 
 msgid "This number is not on WhatsApp."
 msgstr "Bu numara WhatsApp'ta kayıtlı değil."
+
+msgid "WhatsApp does not let this be forwarded."
+msgstr "WhatsApp bunun iletilmesine izin vermiyor."
 
 msgid "Type a phone number with its country code, such as +62 812 3456 7890."
 msgstr "Telefon numarasını ülke koduyla birlikte yazın. Örneğin +90 532 123 45 67."
@@ -2797,7 +2803,7 @@ msgid "Status update:"
 msgstr "Durum güncellemesi:"
 
 msgid "C&ontacts:"
-msgstr "&Kişiler:"
+msgstr "Kişi&ler:"
 
 msgid "&Chat"
 msgstr "&Sohbet"
@@ -2852,6 +2858,102 @@ msgstr "Yeni &grup (Ctrl+Shift+N)"
 
 msgid "New voice c&all…"
 msgstr "Yeni sesli &arama…"
+
+msgid "New c&ontact…"
+msgstr "Yeni &kişi…"
+
+msgid "New co&ntact…"
+msgstr "&Yeni kişi…"
+
+msgid "New contact"
+msgstr "Yeni kişi"
+
+msgid "&First name:"
+msgstr "&Ad:"
+
+msgid "&Last name:"
+msgstr "&Soyad:"
+
+msgid "&Phone number with country code:"
+msgstr "&Telefon numarası (ülke koduyla):"
+
+msgid "&Save on the phone too"
+msgstr "Telefona da &kaydet"
+
+msgid "Type a name"
+msgstr "Bir ad yazın"
+
+msgid "Type the phone number with its country code"
+msgstr "Telefon numarasını ülke koduyla yazın"
+
+msgid "{name} saved in your contacts"
+msgstr "{name} kişilerinize kaydedildi"
+
+msgid "+{number}, not in contacts"
+msgstr "+{number}, kişilerinizde değil"
+
+msgid "Searc&h in chat (Ctrl+F):"
+msgstr "Sohbet&te ara (Ctrl+F):"
+
+msgid "Sho&w:"
+msgstr "Göste&r:"
+
+msgid "Foun&d, {count}:"
+msgstr "&Bulunan, {count}:"
+
+msgid "Search closed"
+msgstr "Arama kapatıldı"
+
+msgid "All messages"
+msgstr "Tüm mesajlar"
+
+msgid "Photos"
+msgstr "Fotoğraflar"
+
+msgid "Videos"
+msgstr "Videolar"
+
+msgid "Voice messages and audio"
+msgstr "Sesli mesajlar ve ses dosyaları"
+
+msgid "Polls"
+msgstr "Anketler"
+
+msgid "No video plays at this link. Open it in the browser with Alt+L."
+msgstr "Bu bağlantıda oynatılacak video yok. Alt+L ile tarayıcıda açın."
+
+msgid "Play on {site}: {link}"
+msgstr "{site} üzerinde oynat: {link}"
+
+msgid "Playing on {site}: {title}"
+msgstr "{site} üzerinde oynatılıyor: {title}"
+
+msgid "Playing a video on {site}"
+msgstr "{site} üzerinde bir video oynatılıyor"
+
+msgid "Loading the video on {site}…"
+msgstr "{site} videosu yükleniyor…"
+
+msgid "Open {link} in the browser"
+msgstr "{link} bağlantısını tarayıcıda aç"
+
+msgid "Open {link} here"
+msgstr "{link} bağlantısını burada aç"
+
+msgid "Pause or play (Enter)"
+msgstr "Duraklat veya oynat (Enter)"
+
+msgid "Back 10 seconds"
+msgstr "10 saniye geri"
+
+msgid "Forward 10 seconds"
+msgstr "10 saniye ileri"
+
+msgid "Stop (Escape)"
+msgstr "Durdur (Escape)"
+
+msgid "Volume:"
+msgstr "Ses düzeyi:"
 
 msgid "New voice call"
 msgstr "Yeni sesli arama"

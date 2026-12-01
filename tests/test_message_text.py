@@ -564,3 +564,111 @@ def test_an_issue_about_the_check_has_versions_and_only_whatsapp_code_names():
     assert "- meWid: WAWebUserPrefsMeUser.getMeUserOrThrow" in body
     assert "profile" in body
     assert "chats" not in body
+
+
+@pytest.mark.parametrize(
+    ("typed", "number"),
+    [
+        ("+64 21-123 4567", "64211234567"),
+        ("(62) 812.3456", "628123456"),
+        ("12345", ""),
+        ("Andi 0812345678", ""),
+        ("", ""),
+    ],
+)
+def test_phone_numbers_are_told_from_names(typed, number):
+    assert messageText.phoneNumberIn(typed) == number
+
+
+NEW_CHAT_CONTACTS = [
+    {"id": "62812345678@c.us", "number": "62812345678", "title": "Andi"},
+    {"id": "900@lid", "number": "", "title": "Budi"},
+]
+
+
+def test_new_chat_offers_a_number_that_is_no_contacts():
+    shown = messageText.newChatMatches(NEW_CHAT_CONTACTS, "+64 21 123 4567")
+    assert shown == [{"id": "", "number": "64211234567", "title": "+64211234567, not in contacts"}]
+
+
+def test_new_chat_lists_the_contact_with_the_number_typed_instead():
+    assert messageText.newChatMatches(NEW_CHAT_CONTACTS, "62812345678") == NEW_CHAT_CONTACTS[:1]
+
+
+def test_new_chat_finds_contacts_by_name_and_part_of_their_number():
+    assert messageText.newChatMatches(NEW_CHAT_CONTACTS, "bud") == NEW_CHAT_CONTACTS[1:]
+    assert messageText.newChatMatches(NEW_CHAT_CONTACTS, "812") == NEW_CHAT_CONTACTS[:1]
+    assert messageText.newChatMatches(NEW_CHAT_CONTACTS, "") == NEW_CHAT_CONTACTS
+
+
+@pytest.mark.parametrize(
+    ("text", "links"),
+    [
+        ("look https://youtu.be/jNQXAC9IVRw!", ["https://youtu.be/jNQXAC9IVRw"]),
+        ("https://vm.tiktok.com/ZMabc/ lol", ["https://vm.tiktok.com/ZMabc/"]),
+        ("www.youtube.com/watch?v=1", ["https://www.youtube.com/watch?v=1"]),
+        # Every video link, in order, without the links to other sites.
+        (
+            "https://vt.tiktok.com/A then www.nvaccess.org then https://youtu.be/B",
+            ["https://vt.tiktok.com/A", "https://youtu.be/B"],
+        ),
+        # Only the sites themselves: not a site whose name ends the same way.
+        ("https://notyoutube.com/watch", []),
+        ("https://youtube.com.evil.example/x", []),
+        ("no links", []),
+    ],
+)
+def test_links_to_videos_are_found(text, links):
+    assert messageText.videoLinksIn(text) == links
+
+
+@pytest.mark.parametrize(
+    ("url", "site"),
+    [
+        ("https://vm.tiktok.com/ZMabc/", "TikTok"),
+        ("https://youtu.be/x", "YouTube"),
+        ("https://m.youtube.com/watch?v=1", "YouTube"),
+        ("https://fb.watch/abc", "Facebook"),
+        ("https://twitter.com/a/status/1", "X"),
+        ("https://www.nvaccess.org", ""),
+        ("ftp://youtube.com/x", ""),
+    ],
+)
+def test_video_sites_are_named(url, site):
+    assert messageText.videoSiteName(url) == site
+
+
+SEARCHED = [
+    {"id": "1", "type": "chat", "text": "Ayo makan İstanbul'da"},
+    {"id": "2", "type": "image", "caption": "Beach"},
+    {"id": "3", "type": "document", "filename": "Invoice.pdf"},
+    {"id": "4", "type": "chat", "text": "watch https://youtu.be/x"},
+    {"id": "5", "type": "ptt"},
+    {"id": "6", "type": "call_log", "text": "Missed call"},
+    {"id": "7", "type": "poll_creation", "text": "Lunch?"},
+]
+
+
+@pytest.mark.parametrize(
+    ("query", "kind", "found"),
+    [
+        ("", "photos", ["2"]),
+        ("", "documents", ["3"]),
+        ("", "links", ["4"]),
+        ("", "audio", ["5"]),
+        ("", "polls", ["7"]),
+        # Text in what a message says, its caption or its file's name, in any case.
+        ("invoice", "all", ["3"]),
+        ("beach", "photos", ["2"]),
+        ("beach", "documents", []),
+        ("istanbul", "all", ["1"]),
+        # Calls and people leaving are not messages to find.
+        ("missed", "all", []),
+    ],
+)
+def test_the_search_in_a_chat_finds_by_kind_and_text(query, kind, found):
+    assert [m["id"] for m in SEARCHED if messageText.matchesChatSearch(m, query, kind)] == found
+
+
+def test_the_chat_search_kinds_have_names():
+    assert len(messageText.chatSearchKindNames()) == len(messageText.CHAT_SEARCH_KINDS)

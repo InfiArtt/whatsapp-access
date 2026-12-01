@@ -867,16 +867,27 @@
 		return true;
 	}
 
+	// Forwards the messages WhatsApp lets be forwarded, as its Forward does, and says how many those were.
 	async function forward(messageIds, chatIds) {
 		await req("WAWebForwardMessageFlowLoadable").requireBundle();
-		const msgs = messageIds.map(getMsg);
+		const cap = req("WAWebMsgActionCapability");
+		const msgs = messageIds.map(getMsg).filter((m) => {
+			try {
+				return !!cap.canForwardMsg(m);
+			} catch (e) {
+				return false;
+			}
+		});
+		if (msgs.length === 0) {
+			throw new Error("cannotForward");
+		}
 		const chats = chatIds.map(getChat);
 		await req("WAWebForwardMessagesToChat").forwardMessagesToChats({
 			msgs: msgs,
 			chats: chats,
 			includeCaption: true,
 		});
-		return true;
+		return { forwarded: msgs.length, skipped: messageIds.length - msgs.length };
 	}
 
 	// Who received, read and played one of the user's messages, with times.
@@ -926,6 +937,30 @@
 		return chatInfo(chat);
 	}
 
+	// Saves a contact, as WhatsApp's New contact: names and a phone number with country code. toPhone also
+	// saves it in the phone's contacts, as WhatsApp's "Sync contact to phone". Returns the chat with them.
+	async function saveContact(phone, firstName, lastName, toPhone) {
+		const digits = String(phone || "").replace(/[^0-9]/g, "");
+		if (digits.length < 6) {
+			throw new Error("badNumber");
+		}
+		const found = await req("WAWebQueryExistsJob").queryWidExists(
+			req("WAWebWidFactory").createWid(digits + "@c.us")
+		);
+		if (!found || !found.wid) {
+			throw new Error("notOnWhatsApp");
+		}
+		await req("WAWebSaveContactAction").saveContactAction({
+			firstName: String(firstName || "").trim(),
+			lastName: String(lastName || "").trim(),
+			phoneNumber: digits,
+			prevPhoneNumber: digits,
+			syncToAddressbook: !!toPhone,
+			username: undefined,
+		});
+		return chatWithNumber(digits);
+	}
+
 	function groupMemberWid(groupId, memberId) {
 		const group = getChat(groupId);
 		const people = isGroupChat(group) && group.groupMetadata?.participants;
@@ -942,6 +977,20 @@
 		if (myIdSet().has(memberId)) {
 			throw new Error("chatNotFound");
 		}
+		return personChat(wid);
+	}
+
+	// A chat with a saved contact by the id WhatsApp keeps them under, for one whose number it does not show.
+	async function chatWithContact(contactId) {
+		const contact = collections().Contact.get(contactId);
+		if (!contact || !["c.us", "lid"].includes(contact.id?.server) || myIdSet().has(String(contact.id))) {
+			throw new Error("chatNotFound");
+		}
+		return personChat(contact.id);
+	}
+
+	// The chat with one person, made if there is none yet.
+	async function personChat(wid) {
 		const result = await req("WAWebFindChatAction").findOrCreateLatestChat(wid);
 		const chat = (result && result.chat) || result;
 		if (!chat || !["c.us", "lid"].includes(chat.id?.server) || isGroupChat(chat)) {
@@ -1189,6 +1238,21 @@
 		return visibleMessages(getChat(chatId)).map(messageInfo);
 	}
 
+	// Every loaded message of a chat, after loading older ones until one message is among them, as WhatsApp
+	// does to go to a message its search found. At most batches loads, each of WhatsApp's own size.
+	async function messagesUntil(chatId, messageId, batches) {
+		const chat = getChat(chatId);
+		for (let i = 0; i < (batches || 100); i++) {
+			if (visibleMessages(chat).some((m) => msgId(m) === messageId)) {
+				break;
+			}
+			if ((await loadEarlierOnce(chat)) === 0) {
+				break;
+			}
+		}
+		return visibleMessages(chat).map(messageInfo);
+	}
+
 	// Message and chat actions, as in WhatsApp's menus ---------------------------------------------------
 
 	function messageActions(messageId) {
@@ -1204,6 +1268,9 @@
 		return {
 			star: check("canStarMsg"),
 			starred: !!m.star,
+			// Whether WhatsApp's menu has Forward for it: the user's own messages and others' alike, but not
+			// such as calls, notices, deleted messages or photos viewed once.
+			forward: check("canForwardMsg"),
 			edit: !!m.id.fromMe && m.type === "chat" && check("canEditText"),
 			// Why it cannot be edited: not the user's, not text, or too late, as WhatsApp allows a while only.
 			editBlocked: !m.id.fromMe ? "notMine" : m.type !== "chat" ? "notText" : check("canEditText") ? "" : "tooLate",
@@ -1353,6 +1420,7 @@
 			deleteForEveryone: all.length > 0 && all.every((a) => a.deleteForEveryone),
 			star: all.some((a) => a.star),
 			allStarred: all.length > 0 && all.every((a) => a.starred || !a.star),
+			forwardable: messageIds.filter((id, i) => all[i].forward),
 		};
 	}
 
@@ -1622,13 +1690,31 @@
 		return ids.map((id) => C.Contact.get(id)).filter(Boolean);
 	}
 
-	// Contacts to choose from when making a group or adding people: saved contacts with WhatsApp.
+	// Contacts to choose from for a new chat or call, a group or sending contacts: saved contacts with
+	// WhatsApp. WhatsApp keeps some under their phone number and some only under their newer id (lid);
+	// someone kept under both is listed once, under the number. number is "" when WhatsApp does not show it.
 	function contactChoices() {
-		return collections()
-			.Contact.getModelsArray()
-			.filter((c) => c.id && c.id.server === "c.us" && c.name && !c.isMe && !c.isBot)
-			.map((c) => ({ id: c.id.toString(), title: personName(c) || c.id.user }))
-			.sort((a, b) => a.title.localeCompare(b.title));
+		const myIds = myIdSet();
+		const byPerson = new Map();
+		for (const c of collections().Contact.getModelsArray()) {
+			if (!c.id || !["c.us", "lid"].includes(c.id.server) || !String(c.name || "").trim()) {
+				continue;
+			}
+			if (c.isMe || c.isBot || myIds.has(c.id.toString())) {
+				continue;
+			}
+			const phone = phoneWidOf(c.id);
+			const key = phone ? phone.toString() : c.id.toString();
+			if (byPerson.has(key) && c.id.server !== "c.us") {
+				continue;
+			}
+			byPerson.set(key, {
+				id: c.id.toString(),
+				number: phone && phone.user ? String(phone.user) : "",
+				title: personName(c) || (phone && phone.user ? "+" + phone.user : c.id.user),
+			});
+		}
+		return [...byPerson.values()].sort((a, b) => a.title.localeCompare(b.title));
 	}
 
 	async function createGroup(title, contactIds) {
@@ -4680,6 +4766,8 @@
 		messageReceipts: messageReceipts,
 		chatWithNumber: chatWithNumber,
 		chatWithGroupMember: chatWithGroupMember,
+		chatWithContact: chatWithContact,
+		saveContact: saveContact,
 		linkInfo: linkInfo,
 		describePhoto: describePhoto,
 		togglePause: togglePause,
@@ -4691,6 +4779,7 @@
 		markAllRead: markAllRead,
 		searchMessages: searchMessages,
 		allMessages: allMessages,
+		messagesUntil: messagesUntil,
 		reactions: reactions,
 		react: react,
 		star: star,

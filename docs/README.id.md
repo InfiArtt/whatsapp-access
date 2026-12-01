@@ -108,8 +108,13 @@ pesan baru dan panggilan.
 - **Enter** membuka chat. **Alt+U** memilih chat berikutnya yang punya pesan belum dibaca.
 - Tombol Applications membuka menu chat: notifikasi untuk chat ini, arsipkan, bisukan, sematkan,
   tandai sudah atau belum dibaca. **Delete** menghapus chat setelah bertanya.
-- **Ctrl+N** memulai chat dengan nomor telepon, tanpa menyimpan kontak. **Ctrl+Shift+N** membuat
-  grup baru. **Ctrl+Shift+F** mencari pesan di semua chat.
+- **Ctrl+N** memulai chat: ketik nama kontak, atau nomor telepon apa pun dengan kode negaranya. Nomor
+  yang bukan milik kontak mana pun muncul paling atas sebagai "bukan kontak", untuk mengirim pesan tanpa
+  menyimpannya, seperti di WhatsApp. **Ctrl+Shift+N** membuat grup baru. **Ctrl+Shift+F** mencari pesan
+  di semua chat.
+- **Kontak baru**, di menu tombol **Baru** (Alt+B) dan di dialog Chat baru, menyimpan orang yang memakai
+  WhatsApp sebagai kontak: nama depan, nama belakang, dan nomor telepon, juga di ponsel Anda kecuali
+  Anda menghapus centangnya. Setelah itu chat dengannya terbuka.
 - Tombol **Opsi** di bawah daftar chat (Alt+O) berisi **Buka link WhatsApp**, untuk link undangan
   grup, channel, atau link wa.me (link yang sudah Anda salin langsung terisi), dan **Tandai semua
   sudah dibaca**.
@@ -125,6 +130,11 @@ pesan baru dan panggilan.
   dibaca, atau di pesan terbaru. Setiap pesan menyebut pengirimnya ("Anda" untuk pesan Anda), isinya,
   pesan yang dibalasnya, reaksinya, waktunya, dan untuk pesan Anda, apakah sudah terkirim dan dibaca.
   Panah atas di pesan pertama memuat pesan yang lebih lama. Membuka chat menandainya sudah dibaca.
+- **Cari di chat** (Ctrl+F, atau Shift+Tab dari daftar pesan) menemukan pesan sambil Anda mengetik, di
+  isinya, keterangannya, dan nama berkasnya. **Tampilkan** di sebelahnya hanya menyisakan foto, video,
+  pesan suara dan audio, dokumen, tautan, atau polling, termasuk yang lebih lama. Hasilnya tercantum di
+  bawahnya, yang terbaru dulu: Enter menuju pesan itu di chat. Enter di kotak pencarian juga mencari
+  teks itu di pesan yang lebih lama. Escape mengakhiri pencarian.
 - Pemberitahuan seperti "Anas menambahkan Qisti" dibacakan dengan kata-kata WhatsApp. Foto dan video
   sekali lihat menyebut agar dibuka di ponsel, karena WhatsApp Web tidak bisa membukanya.
 
@@ -182,15 +192,15 @@ dinyalakan di sana untuk mikrofon dua kanal, tetapi WhatsApp di iPhone tidak mem
 
 | Tombol | Fungsinya |
 |---|---|
-| Enter | Memutar pesan suara atau suara video (Enter lagi menjeda, lalu melanjutkan; Escape menghentikan); membuka foto atau dokumen; memilih di polling; detail acara. Pesan suara yang berurutan diputar beruntun, dan kursor ikut pindah. Di pesan suara, Tab menuju slider posisinya: panah kiri dan kanan mundur dan maju 5 detik, Page Up dan Page Down 30 detik. Tab lagi menuju tombol **Kecepatan**. Shift+Tab dari kotak pesan langsung ke daftar pesan. |
+| Enter | Memutar pesan suara atau suara video (Enter lagi menjeda, lalu melanjutkan; Escape menghentikan); membuka foto atau dokumen; memilih di polling; detail acara. Di tautan ke video, seperti di YouTube atau TikTok, suara videonya diputar di sini, seperti WhatsApp memutarnya di chat: Enter lagi menjeda dan melanjutkan, panah kiri dan kanan mundur dan maju 5 detik, Escape menghentikan. Enter di video lain langsung memutar video itu. Di pesan dengan beberapa tautan video, Enter menanyakan mana yang diputar. Selama sesuatu diputar, pemutar muncul setelah tombol-tombol kotak pesan (Tab dari **Rekam voice note**): **Jeda atau putar**, **Mundur 10 detik**, **Maju 10 detik**, **Hentikan**, dan **Volume**, yaitu volume voice note di pengaturan. Pesan suara yang berurutan diputar beruntun, dan kursor ikut pindah. Di pesan suara, Tab menuju slider posisinya: panah kiri dan kanan mundur dan maju 5 detik, Page Up dan Page Down 30 detik. Tab lagi menuju tombol **Kecepatan**. Shift+Tab dari kotak pesan langsung ke daftar pesan. |
 | Ctrl+S | Pesan suara 1x, 1,5x, 2x, atau 2,5x, sama seperti tombol **Kecepatan** di sebelah slider. |
 | Alt+C | Menampilkan teks pesan saja, untuk dibaca per huruf, kata, atau baris. |
 | Ctrl+C | Menyalin teks pesan. |
 | Alt+Y | Memberi reaksi emoji. |
 | Alt+R | Membalasnya. |
-| Alt+F | Meneruskannya ke satu chat atau lebih. |
+| Alt+F | Meneruskannya ke satu chat atau lebih, sama seperti **Teruskan** di menunya (tombol Applications). Pesan Anda maupun pesan orang lain, apa pun yang boleh diteruskan menurut WhatsApp: tidak untuk panggilan, pemberitahuan, atau pesan yang dihapus. |
 | Alt+D | Menyimpan filenya ke folder pilihan Anda. |
-| Alt+L | Membuka tautan di dalamnya. Link WhatsApp dibuka di sini: link undangan grup menanyakan apakah Anda ingin bergabung, link channel apakah Anda ingin mengikutinya, dan link wa.me membuka chat itu. |
+| Alt+L | Membuka tautan di dalamnya, di browser biasa Anda. Di pesan bertautan, Tab dari daftar pesan juga menuju tombol untuk setiap tautan. Link WhatsApp dibuka di sini: link undangan grup menanyakan apakah Anda ingin bergabung, link channel apakah Anda ingin mengikutinya, dan link wa.me membuka chat itu. |
 | Alt+I | Untuk pesan Anda: siapa yang menerima, membaca, dan memutarnya, dan kapan. |
 | Alt+P | Meta AI mendeskripsikan foto, lalu deskripsinya dibacakan. Foto dikirim ke chat Anda dengan Meta AI beserta pertanyaannya, seperti yang bisa Anda lakukan di WhatsApp, dan tetap tersimpan di sana bersama jawabannya. Pertanyaannya ada di pengaturan add-on, dan Anda bisa menulis pertanyaan sendiri. |
 | Delete | Menghapusnya, untuk Anda atau untuk semua orang. |

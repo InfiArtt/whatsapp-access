@@ -666,3 +666,61 @@ def test_a_connected_whatsapp_loading_its_chats_is_waited_for_longer():
     assert not stillLoadingChats({"socket": "LOADING"}, 90)
     assert not stillLoadingChats({}, 90)
     assert not stillLoadingChats({"socket": "UNPAIRED_IDLE"}, 90)
+
+
+@pytest.mark.parametrize(
+    ("title", "name"),
+    [
+        ("Scramble up ur name 😍 #foryoupage | TikTok", "Scramble up ur name 😍 #foryoupage"),
+        ("Me at the zoo - YouTube", "Me at the zoo"),
+        # Pages that only have the site's name yet.
+        ("TikTok - Make Your Day", ""),
+        ("YouTube", ""),
+        ("", ""),
+    ],
+)
+def test_videos_are_named_without_their_sites_name(title, name):
+    assert whatsApp.previewTitle(title) == name
+
+
+def preview_browser(closed: list):
+    """A browser with WhatsApp's tab, where each new tab is a page with a video playing."""
+    created = iter(["V1", "V2", "V3"])
+
+    def handler(message):
+        method, params = message["method"], message.get("params", {})
+        if method == "Target.getTargets":
+            return {"targetInfos": WHATSAPP_TABS[:1]}
+        if method == "Target.createTarget":
+            return {"targetId": next(created)}
+        if method == "Target.attachToTarget":
+            return {"sessionId": "S1" if params["targetId"] == "T1" else "P" + params["targetId"]}
+        if method == "Target.closeTarget":
+            closed.append(params["targetId"])
+            return {}
+        if method == "Runtime.evaluate":
+            if message.get("sessionId", "S1") != "S1":
+                return {"result": {"type": "object", "value": {"found": True, "title": "Cat video | TikTok"}}}
+            for start, value in {"window.__waAccess.install()": True, **LINKED}.items():
+                if params["expression"].startswith(start):
+                    return {"result": {"type": "object", "value": value}}
+            return {"result": {"type": "undefined"}}
+        return {}
+
+    return FakeBrowser(handler)
+
+
+def test_a_video_takes_the_place_of_the_one_before_and_is_not_closed_by_it():
+    closed = []
+    session = session_for(preview_browser(closed))
+    first = session.openPreview("https://www.tiktok.com/@a/video/1", 50)
+    assert first["title"] == "Cat video"
+    second = session.openPreview("https://youtu.be/x", 50)
+    # The first video's tab closed when the second opened.
+    assert closed == ["V1"]
+    # Closing the first video, late, leaves the second playing.
+    assert session.closePreview(first["generation"]) is False
+    assert closed == ["V1"]
+    assert session.closePreview(second["generation"]) is True
+    assert closed == ["V1", "V2"]
+    session.close()
