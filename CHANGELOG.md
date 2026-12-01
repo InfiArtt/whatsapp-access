@@ -3,6 +3,31 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
+## [0.10.0]
+
+- New contact, in the New button's menu (Alt+N) and in the New chat dialog, saves someone with WhatsApp
+  as a contact: first name, last name and phone number, and on your phone too unless you uncheck it.
+  Their chat opens after. Thanks to tylah (tsal312), who made everything in this release but Forward.
+- New chat, New voice call, Send contacts, New group, Add members and Forward list all your contacts.
+  They used to stop at the first 300 or 200, and contacts WhatsApp keeps only under its newer ids were
+  missing. A phone number you type that is no contact's is listed first as "not in contacts", to
+  message without saving it.
+- Search in chat (Ctrl+F, or Shift+Tab from the messages) finds messages as you type, in what they say,
+  their captions and their files' names. Show, beside it, keeps only photos, videos, voice messages and
+  audio, documents, links or polls, older ones included. Enter on a message found goes to it in the
+  chat, and Escape ends the search.
+- Enter on a link to a video on YouTube, TikTok, Instagram, Facebook, Vimeo, Dailymotion, Streamable or
+  X plays its sound here, as WhatsApp plays them in a chat, and says its name. Enter pauses and goes on,
+  Left and Right go back and on 5 seconds, and Escape stops. With several video links, Enter asks
+  which.
+- While a voice message, a sound or a video plays, a player comes after the message box's buttons:
+  Pause or play, Back 10 seconds, Forward 10 seconds, Stop and Volume.
+- On a message with links, Tab from the messages reaches a button to open each one.
+- Forward is in every message's menu (Applications), for your messages and others' alike, whenever
+  WhatsApp lets it be forwarded. When it doesn't, as for calls, notices and deleted messages, Alt+F says
+  so instead of asking where to.
+- Statuses play at normal speed again, not at the speed chosen for voice messages.
+
 ## [0.9.0]
 
 - New sounds for everything the add-on plays, from sending and receiving messages to calls and the
