@@ -496,6 +496,10 @@ class CallAnnouncer:
 			self._changed()
 			return
 		new = call.get("id") != before.get("id")
+		if new and call.get("connected") and not call.get("ended"):
+			# First heard of already connected: a call that went on while NVDA restarted.
+			self._pickUp(call)
+			return
 		if new:
 			self.connectedAt = None
 			self.muted = False
@@ -550,6 +554,28 @@ class CallAnnouncer:
 		self.call = call
 		if self.window:
 			self.window.update(call, self.connectedAt)
+		self._changed()
+
+	def resume(self, call: dict | None) -> None:
+		"""After the add-on connected again to the browser the broker kept while NVDA restarted: take up the
+		call WhatsApp has, if any. A call the bridge already reported is not taken up twice."""
+		if call and not call.get("ended") and call.get("id") != (self.call or {}).get("id"):
+			self.onCall(call)
+
+	def _pickUp(self, call: dict) -> None:
+		"""Take up a call already connected: no ring and no "Connected", but its window, as before."""
+		self.call = call
+		self.muted = bool(call.get("muted"))
+		self._expectedMute = None
+		self.connectedAt = time.monotonic() - messageText.callElapsed(call.get("since"), time.time())
+		if self.window is not None:
+			self.window.declined = False
+		ui.message(
+			# Translators: Said when NVDA restarted, or reloaded its add-ons, during a WhatsApp call that went
+			# on meanwhile. {name} is who the call is with, or the group's name.
+			_("Call with {name} still connected").format(name=call.get("name", ""))
+		)
+		self._showWindow(focus=True)
 		self._changed()
 
 	def _announceChanges(self, before: list[dict], after: list[dict]) -> None:

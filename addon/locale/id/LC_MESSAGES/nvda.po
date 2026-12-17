@@ -3299,3 +3299,6 @@ msgstr "&Escape di daftar chat menutup jendela WhatsApp"
 
 msgid "Enter adds it again; type on to go on writing"
 msgstr "Enter menambahkannya lagi; ketik untuk lanjut menulis"
+
+msgid "Call with {name} still connected"
+msgstr "Panggilan dengan {name} masih tersambung"

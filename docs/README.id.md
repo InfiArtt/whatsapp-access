@@ -268,6 +268,12 @@ speaker, dan seberapa banyak pengolahan suara untuk panggilan. Untuk berganti sa
 dari headset ke speaker laptop, tekan **Mikrofon dan speaker** di jendela panggilan: panggilannya
 langsung pindah. Voice note dan status diputar di speaker yang sama.
 
+Panggilan di browser tersembunyi tetap berjalan saat NVDA dimulai ulang atau memuat ulang add-on-nya
+(NVDA+Ctrl+F3). Setelah NVDA kembali, add-on tersambung lagi dengan sendirinya, mengucapkan "Panggilan
+dengan … masih tersambung", dan menampilkan jendela panggilan. Kalau NVDA tidak kembali dalam dua menit
+dan tidak ada panggilan, WhatsApp ditutup; WhatsApp juga ditutup bersama Windows, dan saat Anda
+menutupnya sepenuhnya.
+
 ## Berbintang, Saluran, dan Komunitas
 
 - **Berbintang** (Ctrl+5) menampilkan pesan berbintang dari semua chat. Enter membuka chatnya di

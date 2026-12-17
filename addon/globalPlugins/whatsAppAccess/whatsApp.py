@@ -384,6 +384,11 @@ class WhatsAppSession:
 					time.sleep(0.5)
 				if not pages:
 					raise WhatsAppError("noWhatsAppTab")
+				# The hidden browser, kept by the broker while NVDA restarted, still has WhatsApp open, perhaps
+				# with a call in it: it is taken up as it is, never loaded again.
+				resumed = bool(getattr(target, "resumed", False)) and cdp.isWhatsAppUrl(
+					pages[0].get("url", "")
+				)
 				self._targetId = pages[0]["targetId"]
 				self._mainContextId = None
 				attached = connection.call(
@@ -412,7 +417,8 @@ class WhatsAppSession:
 						{"userAgent": hidden.userAgent, "userAgentMetadata": hidden.userAgentMetadata},
 					)
 					# The override applies from the next load, so WhatsApp always opens with it.
-					self._call("Page.navigate", {"url": hidden.url})
+					if not resumed:
+						self._call("Page.navigate", {"url": hidden.url})
 			except WhatsAppError:
 				self._sessionId = None
 				self._connection = None

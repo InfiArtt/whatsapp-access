@@ -29,7 +29,16 @@ from logHandler import log
 from NVDAObjects import NVDAObject
 from scriptHandler import script
 
-from . import browserLauncher, dataFolder, localization, messageText, notifications, sounds, updateCheck
+from . import (
+	browserBroker,
+	browserLauncher,
+	dataFolder,
+	localization,
+	messageText,
+	notifications,
+	sounds,
+	updateCheck,
+)
 from .callWindow import CallAnnouncer
 from .chatWindow import ChatWindow, errorText
 from .configSpec import ANNOUNCE_CHOICES, CONFIG_SECTION, CONFIG_SPEC
@@ -48,6 +57,9 @@ MAX_RESTARTS = 3
 RESTART_WINDOW_SECONDS = 600
 # Starting WhatsApp with NVDA waits a little, so NVDA's own start is not slowed down.
 AUTO_START_DELAY_MS = 4000
+# A hidden browser the broker kept while NVDA restarted, perhaps with a call in it, is taken up sooner, and
+# also when WhatsApp does not start with NVDA.
+RESUME_DELAY_MS = 1000
 START_RETRY_SECONDS = 3
 # Starting with NVDA, as after the computer starts, may find no internet yet: it is tried again a few
 # times, a minute apart, without a word.
@@ -63,6 +75,13 @@ CONNECTION_LOST_DELAY_MS = 8000
 def _profileDir() -> str:
 	"""The hidden browser's own profile, with the WhatsApp login. See dataFolder for where it is."""
 	return os.path.join(dataFolder.addonDataPath(), "browser")
+
+
+def _brokerWaiting() -> bool:
+	"""Whether the broker kept the hidden browser running while NVDA restarted or reloaded the add-on."""
+	dataDir = dataFolder.addonDataPath()
+	state = browserBroker.readState(dataDir) if dataDir else None
+	return state is not None and browserBroker.isBroker(state.brokerPid, state.executable)
 
 
 def _ensureConfigSection() -> None:
@@ -138,8 +157,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._autoStartTimer: wx.CallLater | None = None
 		self._autoStartRetries = 0
 		settings = config.conf[CONFIG_SECTION]
-		if settings["setupDone"] and settings["connection"] == "hidden" and settings["startWithNVDA"]:
-			self._autoStartTimer = wx.CallLater(AUTO_START_DELAY_MS, self._startHidden, False, False)
+		if settings["setupDone"] and settings["connection"] == "hidden":
+			if _brokerWaiting():
+				log.info("WhatsApp Access: the hidden browser is still running; connecting to it again")
+				self._autoStartTimer = wx.CallLater(RESUME_DELAY_MS, self._startHidden, False, False)
+			elif settings["startWithNVDA"]:
+				self._autoStartTimer = wx.CallLater(AUTO_START_DELAY_MS, self._startHidden, False, False)
 		updateCheck.onRequired = self._requiredUpdateFound
 		self._updateTimer = updateCheck.scheduleAutoCheck()
 		WhatsAppSettingsPanel.plugin = self
@@ -248,7 +271,13 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._stopping = True
 		self.session.close()
 		if self.hidden is not None:
-			self.hidden.stop()
+			if self.hidden.detach(shutdown=browserLauncher.windowsShuttingDown()):
+				# The broker keeps the browser, and a call in it, while NVDA restarts; it closes it once no call
+				# goes on and the add-on has not come back, or when Windows shuts down.
+				log.info("WhatsApp Access: the hidden browser stays with the broker")
+			else:
+				# Never a browser the broker kept and this run has not taken up yet: a call may be in it.
+				self.hidden.stop(kept=False)
 		# Other people's photos and documents opened in this session are not left on the disk.
 		dataFolder.clearTempMedia()
 		super().terminate()
@@ -454,7 +483,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		if self.hidden is None or self.hidden.browser.path != browser.path:
 			if self.hidden is not None:
 				self.hidden.stop()
-			self.hidden = browserLauncher.HiddenBrowser(browser, _profileDir())
+			self.hidden = browserLauncher.HiddenBrowser(browser, _profileDir(), dataFolder.addonDataPath())
 		hidden = self.hidden
 		self._connecting = True
 		self._connectingSince = time.monotonic()
@@ -481,13 +510,23 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 					state = self.session.connect(target, options)
 				except (OSError, WhatsAppError) as e:
 					# Right after NVDA reloads, the last hidden browser may still be closing and hold the
-					# profile; try once more when it is gone.
-					if self._terminated or self.hidden is not hidden:
+					# profile; try once more when it is gone. A broker still in use is left alone: a call may
+					# run in it.
+					if (
+						self._terminated
+						or self.hidden is not hidden
+						or isinstance(e, browserBroker.BrokerBusy)
+					):
 						# Closed fully, reloaded or changed meanwhile: that is why it failed; no new try.
 						log.info(f"WhatsApp Access: start stopped ({e})")
 						return
 					log.info(f"WhatsApp Access: first start failed ({e}); trying again")
-					hidden.stop()
+					if hidden.resumed:
+						# The browser kept from before NVDA restarted may hold a call: let go and take it up
+						# again, never close it.
+						hidden.detach()
+					else:
+						hidden.stop()
 					time.sleep(START_RETRY_SECONDS)
 					target = hidden.start()
 					state = self.session.connect(target, options)
@@ -500,17 +539,30 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 					log.exception("WhatsApp Access: starting the hidden browser")
 				wx.CallAfter(self._connectFailed, e, browser.name, announce)
 				return
-			log.info(f"WhatsApp Access: hidden browser connected, {state}")
+			log.info(
+				f"WhatsApp Access: hidden browser connected, {state}{', taken up again' if target.resumed else ''}"
+			)
 			if self._terminated or self.hidden is not hidden:
-				# NVDA stopped the plugin while the browser started; it must not stay behind.
+				# NVDA stopped the plugin while the browser started; it must not stay behind, but under the broker
+				# it does while NVDA restarts, as after terminate.
 				self.session.close()
-				hidden.stop()
+				if not self._terminated:
+					hidden.stop()
+				elif not hidden.detach(shutdown=browserLauncher.windowsShuttingDown()):
+					hidden.stop(kept=False)
 				return
-			wx.CallAfter(self._hiddenStarted, state, thenShow)
+			call = None
+			if target.resumed and state == "ready":
+				# The browser went on while NVDA restarted: a call in it is shown again.
+				try:
+					call = self.session.callState()
+				except WhatsAppError as e:
+					log.debugWarning(f"WhatsApp Access: the call after reconnecting: {e}")
+			wx.CallAfter(self._hiddenStarted, state, thenShow, call)
 
 		threading.Thread(target=work, name="whatsAppAccess.hidden", daemon=True).start()
 
-	def _hiddenStarted(self, state: str, thenShow: bool) -> None:
+	def _hiddenStarted(self, state: str, thenShow: bool, call: dict | None = None) -> None:
 		self._connecting = False
 		self._autoStartRetries = 0
 		thenShow = thenShow or self._showWhenStarted
@@ -518,6 +570,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		if self._terminated:
 			return
 		self._sayMissingFeatures()
+		self.calls.resume(call)
 		if state == "needsLink":
 			# At NVDA's start nothing is said; the user links it when they first open WhatsApp.
 			if thenShow:

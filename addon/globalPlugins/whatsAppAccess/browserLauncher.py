@@ -7,13 +7,15 @@
 The browser runs headless, with its own profile, so the user's own browser and its profile are never
 touched. The add-on talks to it over a pair of anonymous pipes (--remote-debugging-pipe), not a debugging
 port: a port on 127.0.0.1 can be reached by every program on the computer, and through it, read the chats
-and send messages. Only the add-on holds the pipes, and the browser exits by itself when they close, even
-if NVDA does not exit cleanly.
+and send messages. The pipes are held by the broker (see browserBroker), which keeps the browser, and a
+call in it, through an NVDA restart; where the broker cannot run, the add-on holds them itself, and the
+browser exits by itself when they close, even if NVDA does not exit cleanly.
 It imports nothing from NVDA, so it can be tested on its own.
 """
 
 import ctypes
 import json
+import logging
 import os
 import re
 import subprocess
@@ -25,7 +27,9 @@ from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import cdp
+from . import browserBroker, cdp
+
+_log = logging.getLogger(__name__)
 
 # Headless "new" mode (a whole browser with no window), --remote-debugging-io-pipes on Windows (Chromium
 # 117) and everything else the add-on uses arrived before this.
@@ -214,18 +218,22 @@ def chromeUserAgentMetadata(version: tuple[int, ...]) -> dict:
 	}
 
 
-def launchArguments(browser: InstalledBrowser, profileDir: str, pipeHandles: tuple[int, int]) -> list[str]:
+def launchArguments(
+	browser: InstalledBrowser, profileDir: str, pipeHandles: tuple[int, int] | str
+) -> list[str]:
 	"""The hidden browser's command line.
 
-	:param pipeHandles: The Windows handles the browser reads DevTools commands from and writes answers to.
+	:param pipeHandles: The Windows handles the browser reads DevTools commands from and writes answers to,
+		or the broker's placeholder for them.
 	"""
+	pipes = pipeHandles if isinstance(pipeHandles, str) else f"{pipeHandles[0]},{pipeHandles[1]}"
 	return [
 		browser.path,
 		"--headless=new",
 		f"--user-data-dir={profileDir}",
 		# DevTools over the two pipes only; no port is opened.
 		"--remote-debugging-pipe",
-		f"--remote-debugging-io-pipes={pipeHandles[0]},{pipeHandles[1]}",
+		f"--remote-debugging-io-pipes={pipes}",
 		# Started with administrator rights (NVDA run as administrator, or UAC turned off), Microsoft Edge
 		# starts itself again without them and exits; the new one does not get the pipes.
 		"--do-not-de-elevate",
@@ -399,40 +407,68 @@ def closeLeftovers(profileDir: str, executable: str) -> str:
 
 
 class HiddenBrowser:
-	"""One hidden browser process with the add-on's profile. start() waits until it answers on its pipe."""
+	"""One hidden browser process with the add-on's profile. start() waits until it answers on its pipe.
 
-	def __init__(self, browser: InstalledBrowser, profileDir: str) -> None:
+	With dataDir, the browser runs under the broker (see browserBroker): stopping NVDA only detaches from
+	it, and the next start takes up the same browser, with WhatsApp and any call in it, again.
+	"""
+
+	def __init__(self, browser: InstalledBrowser, profileDir: str, dataDir: str = "") -> None:
 		self.browser = browser
 		self.profileDir = profileDir
+		self.dataDir = dataDir
+		"""Where the broker's program and its note are kept; "" for no broker."""
 		self.process: subprocess.Popen | None = None
-		self._transport: cdp.PipeTransport | None = None
+		self._transport: cdp.PipeTransport | browserBroker.NamedPipeTransport | None = None
+		self.brokerState: browserBroker.BrokerState | None = None
+		self.resumed = False
+		"""The browser running now was kept by the broker from before NVDA restarted."""
 		self._lock = threading.Lock()
 
 	@property
+	def brokered(self) -> bool:
+		"""Whether the browser runs under the broker, and so outlives NVDA."""
+		return self.brokerState is not None
+
+	@property
 	def running(self) -> bool:
+		if self.brokerState is not None:
+			return self._transport is not None and not self._transport.closed
 		return self.process is not None and self.process.poll() is None
+
+	@property
+	def _executable(self) -> str:
+		return os.path.basename(self.browser.path)
 
 	def start(self) -> cdp.PipeBrowser:
 		"""Start the browser, or give the one already running, and wait until it answers.
 
 		A pipe serves one connection for the browser's whole life. When the last connection closed it, the
-		browser is on its way out, so a new one is started.
+		browser is on its way out, so a new one is started. Under the broker, a browser it kept while NVDA
+		restarted is taken up again: the result then says resumed.
 		"""
 		with self._lock:
-			target = cdp.Browser(
-				self.browser.name, Path(self.profileDir), os.path.basename(self.browser.path), ""
-			)
+			target = cdp.Browser(self.browser.name, Path(self.profileDir), self._executable, "")
 			if self.running and self._transport is not None and not self._transport.closed:
 				return cdp.PipeBrowser(target, self._transport)
-			if self.running:
+			if self.running or self.brokerState is not None:
 				self._stopLocked()
 			os.makedirs(self.profileDir, exist_ok=True)
-			leftover = closeLeftovers(self.profileDir, os.path.basename(self.browser.path))
-			# Left by versions that used a debugging port; it names a port nothing listens on any more.
-			try:
-				(Path(self.profileDir) / "DevToolsActivePort").unlink()
-			except OSError:
-				pass
+			if self.dataDir:
+				transport = self._resumeBroker()
+				if transport is not None:
+					self.resumed = True
+					return cdp.PipeBrowser(target, transport, resumed=True)
+				try:
+					broker = browserBroker.brokerExecutable(self.dataDir)
+				except OSError as e:
+					_log.warning(
+						f"WhatsApp Access: the broker could not be made ({e}); the browser stops with NVDA"
+					)
+					broker = None
+				if broker is not None:
+					return cdp.PipeBrowser(target, self._startBrokered(broker))
+			leftover = self._prepareProfile()
 			transport, handles = cdp.PipeTransport.forChild()
 			info = subprocess.STARTUPINFO()
 			# Only the two pipe ends (and the standard handles subprocess adds) reach the browser.
@@ -461,13 +497,74 @@ class HiddenBrowser:
 				self._stopLocked()
 				raise
 			# Only now: a browser that never answered left nothing to close later.
-			try:
-				(Path(self.profileDir) / PID_FILE).write_text(str(self.process.pid), encoding="ascii")
-			except OSError:
-				pass
+			self._writePid(self.process.pid)
 			return cdp.PipeBrowser(target, transport)
 
-	def _waitForAnswer(self, transport: cdp.PipeTransport, leftover: str) -> None:
+	def _prepareProfile(self) -> str:
+		"""Close a browser left with the profile. Returns why it could not be closed, or ""."""
+		leftover = closeLeftovers(self.profileDir, self._executable)
+		# Left by versions that used a debugging port; it names a port nothing listens on any more.
+		try:
+			(Path(self.profileDir) / "DevToolsActivePort").unlink()
+		except OSError:
+			pass
+		return leftover
+
+	def _writePid(self, pid: int) -> None:
+		try:
+			(Path(self.profileDir) / PID_FILE).write_text(str(pid), encoding="ascii")
+		except OSError:
+			pass
+
+	def _resumeBroker(self) -> browserBroker.NamedPipeTransport | None:
+		"""Connect to the broker kept from before NVDA restarted, if there is one; None when there is none.
+
+		A broker that is gone or does not answer is cleared away; one whose pipe another connection still
+		holds is left alone, since a call may run in it, and the start fails.
+		"""
+		state = browserBroker.readState(self.dataDir)
+		if state is None:
+			return None
+		if state.browserExecutable.lower() != self._executable.lower():
+			# Another browser was chosen meanwhile.
+			browserBroker.stopBroker(state, self.dataDir)
+			return None
+		try:
+			transport, _welcome = browserBroker.connect(state)
+		except browserBroker.BrokerBusy:
+			raise
+		except OSError as e:
+			_log.info(f"WhatsApp Access: the broker from before is not usable ({e}); starting anew")
+			if browserBroker.isBroker(state.brokerPid, state.executable):
+				browserBroker.killTree(state.brokerPid)
+			browserBroker.forgetState(self.dataDir, state)
+			return None
+		self.brokerState = state
+		self._transport = transport
+		return transport
+
+	def _startBrokered(self, broker: str) -> browserBroker.NamedPipeTransport:
+		leftover = self._prepareProfile()
+		commandLine = subprocess.list2cmdline(
+			launchArguments(self.browser, self.profileDir, browserBroker.PIPES_PLACEHOLDER)
+		)
+		state = browserBroker.startBroker(
+			broker, commandLine, self.dataDir, self._executable, env=launchEnvironment()
+		)
+		self.brokerState = state
+		try:
+			transport, _welcome = browserBroker.connect(state)
+			self._transport = transport
+			self._waitForAnswer(transport, leftover)
+		except BaseException:
+			self._stopLocked()
+			raise
+		self._writePid(state.browserPid)
+		return transport
+
+	def _waitForAnswer(
+		self, transport: cdp.PipeTransport | browserBroker.NamedPipeTransport, leftover: str
+	) -> None:
 		"""Ask the browser its version over the pipe, and wait for the answer before anything else is sent."""
 		transport.send(json.dumps({"id": 0, "method": "Browser.getVersion"}))
 		outcome: dict[str, BaseException | str] = {}
@@ -501,12 +598,56 @@ class HiddenBrowser:
 			raise OSError(f"{self.browser.name} did not answer on its pipe: {outcome['error']}")
 		raise TimeoutError(f"{self.browser.name} did not start within {START_TIMEOUT_SECONDS:g} seconds")
 
-	def stop(self) -> None:
-		"""Close the browser and the processes it started."""
-		with self._lock:
-			self._stopLocked()
+	def stop(self, kept: bool = True) -> None:
+		"""Close the browser and the processes it started, and the broker with them.
 
-	def _stopLocked(self) -> None:
+		:param kept: Also close a browser the broker kept from before NVDA restarted that was not taken
+			up again yet.
+		"""
+		with self._lock:
+			self._stopLocked(kept)
+
+	def detach(self, shutdown: bool = False) -> bool:
+		"""Let go of a browser under the broker without closing it, as when NVDA exits: a call goes on,
+		and the broker closes the browser if the add-on does not come back. Returns whether it was one.
+
+		:param shutdown: Ask the broker to close the browser, without waiting for it, as when Windows
+			shuts down.
+		"""
+		with self._lock:
+			if self.brokerState is None:
+				return False
+			transport, self._transport = self._transport, None
+			self.brokerState = None
+			self.resumed = False
+		if isinstance(transport, browserBroker.NamedPipeTransport) and shutdown:
+			transport.shutdown()
+		elif transport is not None:
+			transport.close()
+			transport.closeReader()
+		return True
+
+	def _stopLocked(self, kept: bool = True) -> None:
+		self.resumed = False
+		state, self.brokerState = self.brokerState, None
+		if state is None and self.dataDir and kept:
+			# A broker kept from before, not taken up again: closing means closing it too.
+			state = browserBroker.readState(self.dataDir)
+			if state is not None and state.browserExecutable.lower() != self._executable.lower():
+				state = None
+		if state is not None:
+			transport, self._transport = self._transport, None
+			browserBroker.stopBroker(
+				state,
+				self.dataDir,
+				transport if isinstance(transport, browserBroker.NamedPipeTransport) else None,
+			)
+			try:
+				(Path(self.profileDir) / PID_FILE).unlink()
+			except OSError:
+				pass
+			if self.process is None:
+				return
 		process, self.process = self.process, None
 		transport, self._transport = self._transport, None
 		if process is not None:

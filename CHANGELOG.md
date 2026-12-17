@@ -5,6 +5,13 @@ notes the add-on shows before it installs an update.
 
 ## [Unreleased]
 
+- A call in the hidden browser goes on while NVDA restarts or reloads its add-ons (NVDA+Ctrl+F3). When
+  NVDA is back, the add-on connects again by itself, says the call is still connected and shows its
+  window. A small helper of the add-on's own now holds the browser's connection in NVDA's place,
+  through a pipe only you can open, with a secret made each time; no port is opened. If NVDA does not
+  come back within two minutes and no call is going on, it closes WhatsApp, as it does when Windows
+  shuts down or you close WhatsApp fully. It is built the first time with the C# compiler that comes
+  with Windows; where that is missing, WhatsApp stops with NVDA as before.
 - Messages you read in the open chat are marked read again, so your phone no longer rings for them and
   the chat no longer shows them as unread when you close it. Alt+T says again whether someone is online
   or when they were last seen. WhatsApp Web had started counting itself away for good; while the
