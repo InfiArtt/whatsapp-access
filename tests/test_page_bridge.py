@@ -1342,3 +1342,47 @@ def test_own_profile_reads_about_and_saves_through_whatsapps_matching_action(
         "after": {"name": "My name", "about": after},
         "writes": writes,
     }
+
+
+STREAM_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const start = source.indexOf("\t// Whether the user is at the WhatsApp window");
+const end = source.indexOf("\tfunction setOnline(on)");
+const listeners = [];
+const stream = {
+    available: false,
+    markAvailable() { this.available = true; },
+    markUnavailable() { this.available = false; },
+    set(value) { this.available = value; listeners.forEach((f) => f()); },
+};
+const req = (name) => ({ WAWebStreamModel: { Stream: stream } })[name];
+const on = (target, event, handler) => listeners.push(handler);
+const setStreamAvailable = new Function("req", "on", source.slice(start, end) + "; return setStreamAvailable;")(req, on);
+const seen = [];
+setStreamAvailable(true);
+seen.push(stream.available);
+// WhatsApp marks itself away after a while without input: back at once while the user is there.
+stream.set(false);
+seen.push(stream.available);
+setStreamAvailable(true);
+seen.push(listeners.length);
+setStreamAvailable(false);
+seen.push(stream.available);
+stream.set(true);
+stream.set(false);
+seen.push(stream.available);
+process.stdout.write(JSON.stringify(seen));
+"""
+
+
+def test_whatsapp_stays_available_while_the_user_is_at_the_window():
+    """Read receipts and others' online state need it; it was away for good, so read messages stayed unread."""
+    result = subprocess.run(
+        [NODE, "-e", STREAM_HELPER, str(PACKAGE_DIR / "pageBridge.js")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    assert json.loads(result.stdout) == [True, True, 1, False, False]

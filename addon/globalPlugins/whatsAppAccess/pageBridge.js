@@ -4293,8 +4293,44 @@
 
 	// Others' online state and last seen reach only someone who is online. WhatsApp Web is online while it
 	// is in front; the add-on is online while its window is open.
+	// Whether the user is at the WhatsApp window, as the add-on says. WhatsApp Web sends read receipts, and
+	// gets others' online state, only while its stream is "available": sendPresenceAvailable no longer makes
+	// it so, and in a hidden browser nobody moves the mouse, so WhatsApp counted itself away for good. Messages
+	// read in the open chat then stayed unread on the phone, and Alt+T found no online state.
+	let wantAvailable = false;
+	let availableStream = null;
+
+	function keepAvailable() {
+		const stream = availableStream;
+		if (stream && wantAvailable && !stream.available && typeof stream.markAvailable === "function") {
+			stream.markAvailable();
+		}
+	}
+
+	function setStreamAvailable(available) {
+		let stream;
+		try {
+			stream = req("WAWebStreamModel").Stream;
+		} catch (e) {
+			return;
+		}
+		wantAvailable = available;
+		if (availableStream !== stream) {
+			availableStream = stream;
+			// WhatsApp marks itself away again after a while without input; while the user is there, not.
+			on(stream, "change:available", keepAvailable);
+		}
+		if (available) {
+			keepAvailable();
+		} else if (stream.available && typeof stream.markUnavailable === "function") {
+			// Away: read receipts wait until the user is back, as the add-on promises.
+			stream.markUnavailable();
+		}
+	}
+
 	function setOnline(on) {
 		const action = req("WAWebPresenceChatAction");
+		setStreamAvailable(!!on);
 		if (on) {
 			action.sendPresenceAvailable();
 			// Back in front: ask again for the open chat's state, which was not sent while offline.
@@ -4714,6 +4750,9 @@
 			clearInterval(watched.timer);
 			watched = null;
 		}
+		// Its listener went with the handlers above.
+		availableStream = null;
+		wantAvailable = false;
 	}
 
 	let hooked = false;
