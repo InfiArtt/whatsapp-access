@@ -357,10 +357,17 @@ class PipeTransport:
 
 @dataclass(frozen=True)
 class PipeBrowser:
-	"""The add-on's own browser, reached through a pipe rather than a port."""
+	"""The add-on's own browser, reached through a pipe rather than a port.
+
+	The pipe is the browser's own, or the broker's named pipe that leads to it (see browserBroker).
+	"""
 
 	browser: Browser
-	transport: PipeTransport
+	transport: Any
+	"""A PipeTransport, or a browserBroker.NamedPipeTransport."""
+	resumed: bool = False
+	"""The browser was already running, kept by the broker while NVDA restarted: WhatsApp is open in it,
+	perhaps with a call, so it must not be loaded again."""
 
 
 # The connection -----------------------------------------------------------------------------------------------
@@ -387,7 +394,9 @@ class CdpConnection:
 		onClose: Callable[[], None] | None = None,
 	) -> None:
 		self._ws = ws
-		self._ids = itertools.count(1)
+		# Through the broker, the last connection's answers may still come: this one's ids differ.
+		firstId = getattr(ws, "firstId", 1)
+		self._ids = itertools.count(firstId if isinstance(firstId, int) else 1)
 		self._pending: dict[int, dict] = {}
 		self._lock = threading.Lock()
 		self._onEvent = onEvent
@@ -428,8 +437,9 @@ class CdpConnection:
 		finally:
 			self.closed = True
 			self._ws.close()
-			if isinstance(self._ws, PipeTransport):
-				self._ws.closeReader()
+			closeReader = getattr(self._ws, "closeReader", None)
+			if closeReader is not None:
+				closeReader()
 			with self._lock:
 				for slot in self._pending.values():
 					slot["done"].set()

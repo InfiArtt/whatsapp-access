@@ -6,8 +6,10 @@
 and keeps the WhatsApp login through updates; see dataFolder."""
 
 import importlib.util
+import json
 import os
 import subprocess
+import time
 
 _PACKAGE = os.path.join(os.path.dirname(__file__), "globalPlugins", "whatsAppAccess")
 
@@ -85,6 +87,34 @@ def _forceClose() -> None:
 	)
 
 
+def _stopBroker(dataPath: str) -> None:
+	"""Close the broker that keeps the hidden browser between NVDA's runs (see browserBroker), with the
+	browser, so the data folder can go. Only a process with the broker's id and program name is closed."""
+	try:
+		with open(os.path.join(dataPath, "broker.json"), encoding="utf-8") as file:
+			state = json.load(file)
+		pid, executable = int(state["brokerPid"]), str(state["executable"])
+	except (OSError, ValueError, KeyError, TypeError):
+		return
+	if not executable.lower().endswith(".exe") or any(c in executable for c in '"\\/'):
+		return
+	taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")
+	try:
+		subprocess.run(
+			[taskkill, "/F", "/T", "/FI", f"PID eq {pid}", "/FI", f"IMAGENAME eq {executable}"],
+			stdin=subprocess.DEVNULL,
+			stdout=subprocess.DEVNULL,
+			stderr=subprocess.DEVNULL,
+			creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+			timeout=10,
+			check=False,
+		)
+	except (OSError, subprocess.SubprocessError):
+		return
+	# The browser lets go of its files a moment after it is closed.
+	time.sleep(1)
+
+
 def onInstall() -> None:
 	try:
 		from config.configSections import registerSection
@@ -135,6 +165,9 @@ def onUninstall() -> None:
 	# Removed for good: the hidden browser's profile holds the WhatsApp login and chats; it goes too,
 	# from NVDA's configuration folder and, for an installed NVDA, from LocalAppData.
 	try:
+		for path in (dataFolder.dataPath(_configPath()), dataFolder.addonDataPath()):
+			if path:
+				_stopBroker(path)
 		dataFolder.removeAll(_configPath(), (dataFolder.addonDataPath(), dataFolder.tempMediaPath()))
 	except Exception:  # noqa: BLE001 - see comment above
 		from logHandler import log

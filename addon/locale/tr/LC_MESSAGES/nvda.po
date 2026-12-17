@@ -3053,3 +3053,6 @@ msgstr "Sohbet listesinde &Escape WhatsApp penceresini kapatır"
 
 msgid "Enter adds it again; type on to go on writing"
 msgstr "Enter onu yeniden ekler; yazmaya devam etmek için yazın"
+
+msgid "Call with {name} still connected"
+msgstr "{name} ile arama hâlâ bağlı"

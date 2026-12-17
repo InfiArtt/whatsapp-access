@@ -9,7 +9,7 @@ import threading
 import time
 
 import pytest
-from whatsAppAccess import browserLauncher, cdp
+from whatsAppAccess import browserBroker, browserLauncher, cdp
 
 
 def pipePair():
@@ -192,3 +192,37 @@ def test_the_browser_exits_by_itself_when_its_pipe_closes(tmp_path, browser):
         hidden.stop()
         time.sleep(0.5)
         shutil.rmtree(tmp_path / "profile", ignore_errors=True)
+
+
+@pytest.mark.skipif(
+    INSTALLED is None or browserBroker.findCompiler() is None,
+    reason="No Chromium browser, version 120 or newer, or no C# compiler of .NET Framework 4",
+)
+def test_the_hidden_browser_under_the_broker_outlives_its_connection(tmp_path):
+    """What an NVDA restart does to the real browser: the add-on lets go, and takes it up again."""
+    dataDir = str(tmp_path / "data")
+    os.makedirs(dataDir)
+    hidden = browserLauncher.HiddenBrowser(INSTALLED, str(tmp_path / "profile"), dataDir)
+    again = None
+    try:
+        target = hidden.start()
+        state = hidden.brokerState
+        assert state is not None and not target.resumed
+        connection = cdp.CdpConnection.open(target)
+        assert connection.call("Browser.getVersion")["product"]
+        assert _listeningPorts(state.browserPid) == []
+        connection.close()
+        assert hidden.detach()
+        time.sleep(1)
+        again = browserLauncher.HiddenBrowser(INSTALLED, str(tmp_path / "profile"), dataDir)
+        resumed = again.start()
+        assert resumed.resumed and again.brokerState == state
+        connection = cdp.CdpConnection.open(resumed)
+        assert connection.call("Browser.getVersion")["product"]
+        connection.close()
+    finally:
+        (again or hidden).stop()
+        hidden.stop()
+        time.sleep(0.5)
+        shutil.rmtree(tmp_path / "profile", ignore_errors=True)
+    assert browserBroker.readState(dataDir) is None

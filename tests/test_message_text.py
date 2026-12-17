@@ -678,3 +678,14 @@ def test_chat_line_counts_only_the_statuses_not_seen_yet():
     # Three seen, then a fourth posted: one is new, not four.
     chat = {"title": "Budi", "status": {"count": 4, "unseen": 1, "seen": False}}
     assert messageText.chatLine(chat).startswith("Budi, 1 status update, unseen")
+
+
+def test_how_long_a_call_taken_up_again_has_lasted():
+    now = 1_800_000_000.0
+    assert messageText.callElapsed(now - 125, now) == 125
+    # WhatsApp may give milliseconds.
+    assert messageText.callElapsed((now - 30) * 1000, now) == 30
+    # Not known, or nonsense: counted from now.
+    for since in (None, 0, "x", now + 50):
+        assert messageText.callElapsed(since, now) == 0
+    assert messageText.callElapsed(1, now) == messageText.MAX_CALL_SECONDS

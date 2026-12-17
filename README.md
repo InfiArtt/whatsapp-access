@@ -258,6 +258,11 @@ the microphone, the speaker and how much sound processing calls use. To switch d
 example from your headset to the laptop's speaker, press **Microphone and speaker** in the call
 window: the call moves over at once. Voice notes and statuses play on the same speaker.
 
+A call in the hidden browser goes on while NVDA restarts or reloads its add-ons (NVDA+Ctrl+F3). When
+NVDA is back, the add-on connects again by itself, says "Call with … still connected" and shows the
+call window. If NVDA does not come back within two minutes and no call is going on, WhatsApp closes;
+it also closes with Windows, and when you close it fully.
+
 ## Starred, Channels and Communities
 
 - **Starred** (Ctrl+5) lists your starred messages from every chat. Enter opens the chat at the

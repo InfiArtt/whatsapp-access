@@ -92,6 +92,27 @@ def duration(seconds: float) -> str:
 	return _("{seconds} sec").format(seconds=seconds)
 
 
+# A call is not counted as older than this, whatever WhatsApp says of when it began.
+MAX_CALL_SECONDS = 24 * 3600
+
+
+def callElapsed(since: object, now: float) -> float:
+	"""How long ago a call began, from WhatsApp's time of its offer (seconds, or milliseconds, since 1970).
+
+	For a call that went on while NVDA restarted, so its length is still said rightly when it ends.
+	:return: Seconds, 0 when it is not known.
+	"""
+	try:
+		began = float(since or 0)
+	except (TypeError, ValueError):
+		return 0.0
+	if began <= 0:
+		return 0.0
+	if began > 1e11:
+		began /= 1000
+	return min(max(now - began, 0.0), MAX_CALL_SECONDS)
+
+
 # WhatsApp's formatting: ```monospace```, `code`, *bold*, _italic_ and ~strikethrough~. A mark counts only
 # next to text and not inside a word, as in WhatsApp, so 2*3*4, snake_case and "a * b" stay as they are.
 # The text between two marks holds no mark of the same kind, so each try stops at the next mark and a long

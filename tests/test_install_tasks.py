@@ -1,7 +1,9 @@
 """installTasks run as NVDA runs them: an update keeps the WhatsApp login, removing the add-on does not."""
 
 import importlib.util
+import json
 import shutil
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -121,6 +123,26 @@ def test_removing_the_add_on_removes_the_login(tmp_path, monkeypatch):
     installed.onUninstall()
     assert "unregister" in calls
     assert not login.exists()
+
+
+def test_removing_the_add_on_closes_the_broker_still_keeping_the_browser(tmp_path, monkeypatch):
+    config = tmp_path / "config"
+    login = linked(config)
+    sleeper = [sys.executable, "-c", "import time; time.sleep(60)"]
+    broker, other = subprocess.Popen(sleeper), subprocess.Popen(sleeper)
+    try:
+        (config / "whatsAppAccess" / "broker.json").write_text(
+            json.dumps({"brokerPid": broker.pid, "executable": Path(sys.executable).name}), encoding="utf-8"
+        )
+        installed = install_copy(tmp_path / "addons", "whatsAppAccess")
+        nvda(monkeypatch, config)
+        installed.onUninstall()
+        assert broker.wait(10) is not None
+        assert other.poll() is None
+        assert not login.exists()
+    finally:
+        for process in (broker, other):
+            process.kill()
 
 
 def test_a_cancelled_update_gives_the_data_back(tmp_path, monkeypatch):

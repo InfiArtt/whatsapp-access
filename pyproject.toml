@@ -10,6 +10,7 @@ dev = ["pytest>=8", "ruff>=0.16", "markdown>=3.5"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["broker(grace, inCall): how the broker under test is started"]
 
 [tool.ruff]
 line-length = 110

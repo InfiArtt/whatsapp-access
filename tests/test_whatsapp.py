@@ -2,6 +2,7 @@ import base64
 import json
 import sys
 import threading
+import types
 
 import pytest
 from fakeBrowser import FakeBrowser
@@ -506,6 +507,27 @@ def test_the_hidden_browser_gets_chromes_user_agent_before_whatsapp_opens():
         "userAgent": "Mozilla/5.0 Chrome/157.0.0.0",
         "userAgentMetadata": {"brands": []},
     }
+    session.close()
+
+
+def test_a_hidden_browser_taken_up_again_after_nvda_restarted_is_not_loaded_again():
+    """A call may be going on in it: loading WhatsApp again would end the call."""
+    browser = page({"window.__waAccess.install()": True, **LINKED})
+    target = types.SimpleNamespace(
+        browser=cdp.Browser("Brave", None, "brave.exe", ""),
+        port=browser.port,
+        wsPath="/devtools/browser/x",
+        resumed=True,
+    )
+    session = whatsApp.WhatsAppSession(findBrowsers=lambda: [target])
+    hidden = whatsApp.HiddenOptions(
+        "Mozilla/5.0 Chrome/157.0.0.0", {"brands": []}, "https://web.whatsapp.com/"
+    )
+    assert session.connect(target, hidden) == "ready"
+    methods = [m["method"] for m in browser.received]
+    assert "Page.navigate" not in methods
+    # Still Chrome's user agent, should WhatsApp ever load again by itself.
+    assert "Emulation.setUserAgentOverride" in methods
     session.close()
 
 
