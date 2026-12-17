@@ -3,7 +3,7 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
-## [Unreleased]
+## [0.12.0]
 
 - A call in the hidden browser goes on while NVDA restarts or reloads its add-ons (NVDA+Ctrl+F3). When
   NVDA is back, the add-on connects again by itself, says the call is still connected and shows its
