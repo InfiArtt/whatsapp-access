@@ -39,6 +39,9 @@ class Companion:
 	showWindow: Callable[[], None]
 	"""Open its window, connecting first if needed, as its own key does."""
 	version: int = 1
+	hideWindow: Callable[[], None] | None = None
+	"""Hide its window, left for the other's by NVDA+Control+Tab; showWindow brings it back. Added later: an
+	older companion has none."""
 
 
 def others(own: Companion) -> list[Companion]:
@@ -112,11 +115,91 @@ def switchWindow(own: Companion) -> str | None:
 	runningOthers = others(own)
 	if _inFront(own):
 		if runningOthers:
-			wx.CallAfter(runningOthers[0].showWindow)
+			_switch(own, runningOthers[0])
 			return None
 		return next(key for key in ADDONS if key != own.addonName)
-	wx.CallAfter(own.showWindow)
+	left = next((companion for companion in runningOthers if _inFront(companion)), None)
+	_switch(left, own)
 	return None
+
+
+def _switch(left: Companion | None, to: Companion) -> None:
+	"""Show the window of one add-on and, once it is in front, hide the one the user left, so that only one is
+	open at a time and Escape closes that one."""
+
+	def hideLeft() -> None:
+		hide = getattr(left, "hideWindow", None)
+		if hide is not None and _inFront(to):
+			try:
+				hide()
+			except Exception:  # noqa: BLE001 - the other add-on's window simply stays
+				log.debugWarning("Hiding an add-on's window", exc_info=True)
+
+	wx.CallAfter(to.showWindow)
+	wx.CallAfter(hideLeft)
+
+
+def inFront(windows: list) -> bool:
+	"""Whether Windows' foreground window is one of these wx windows or a dialog they own.
+
+	Safe off NVDA's main thread: NVDA asks which command a key runs on its keyboard thread, where wx's active
+	window is always None.
+	"""
+	import ctypes
+
+	handles = set()
+	for window in windows:
+		try:
+			if window:
+				handles.add(window.GetHandle())
+		except RuntimeError:  # Closed meanwhile.
+			continue
+	user32 = ctypes.windll.user32
+	user32.GetForegroundWindow.restype = ctypes.c_void_p
+	user32.GetWindow.restype = ctypes.c_void_p
+	user32.GetWindow.argtypes = (ctypes.c_void_p, ctypes.c_uint)
+	user32.GetAncestor.restype = ctypes.c_void_p
+	user32.GetAncestor.argtypes = (ctypes.c_void_p, ctypes.c_uint)
+	gwOwner, gaRoot = 4, 2
+	hwnd = user32.GetForegroundWindow()
+	for _step in range(10):
+		if not hwnd:
+			return False
+		if hwnd in handles:
+			return True
+		# A dialog of the window is owned by it, or by its top window.
+		owner = user32.GetWindow(hwnd, gwOwner)
+		hwnd = owner or user32.GetAncestor(hwnd, gaRoot)
+		if not owner and hwnd in handles:
+			return True
+		if not owner:
+			return False
+	return False
+
+
+def bringForward(window) -> None:
+	"""Bring a window of the add-on that is already open to the front, as NVDA+Control+Tab does.
+
+	wx's Raise alone left it behind the other add-on's window.
+	"""
+	import ctypes
+
+	window.Show()
+	if window.IsIconized():
+		window.Iconize(False)
+	window.Raise()
+	user32 = ctypes.windll.user32
+	user32.SetForegroundWindow.argtypes = (ctypes.c_void_p,)
+	user32.SetForegroundWindow(window.GetHandle())
+
+
+def hide(window) -> None:
+	"""Hide the add-on's window, unless one of its dialogs is open: hidden with it, the dialog would be lost."""
+	if not window or not window.IsShown():
+		return
+	if any(isinstance(child, wx.Dialog) and child.IsShown() for child in window.GetChildren()):
+		return
+	window.Hide()
 
 
 def isInstalled(addonName: str) -> bool:

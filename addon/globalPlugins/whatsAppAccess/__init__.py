@@ -152,6 +152,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			toggleCallMute=self._toggleCallMute,
 			windowInFront=self._windowInFront,
 			showWindow=lambda: self.script_openWindow(None),
+			hideWindow=lambda: companion.hide(self.window),
 		)
 		self._restarts: list[float] = []
 		self._stopping = False
@@ -478,13 +479,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 	def _windowInFront(self) -> bool:
 		"""Whether the user is in the WhatsApp window, the call's window, or one of their dialogs."""
-		windows = [w for w in (self.window, self.calls.window) if w]
-		active = wx.GetActiveWindow()
-		while windows and active is not None:
-			if active in windows:
-				return True
-			active = active.GetParent()
-		return False
+		return companion.inFront([self.window, self.calls.window])
 
 	# The first time --------------------------------------------------------------------------------------
 
@@ -854,8 +849,10 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			gui.mainFrame.postPopup()
 			self.window.refreshChats(focus=True)
 		else:
-			self.window.Raise()
-			self.window.Show()
+			# Back to the window already open, as from Telegram Access's window by NVDA+Ctrl+Tab: Windows brings
+			# it forward, and it gives focus back to the control that had it.
+			companion.bringForward(self.window)
+			return
 		self.window.SetFocus()
 
 	def _windowClosed(self) -> None:

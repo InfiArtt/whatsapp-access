@@ -3,6 +3,20 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
+## [0.13.1]
+
+WhatsApp Access and Telegram Access now feel like one add-on (see "With Telegram Access" in the help):
+
+- NVDA+Ctrl+Tab in the WhatsApp window goes to Telegram Access's window, and back. It works only in these two
+  windows; everywhere else the key does what it always did. It did nothing in 0.13.0, as the add-on asked for
+  the window in front from NVDA's keyboard thread, where wx knows no window.
+- Going back to the WhatsApp window when it was already open brings it to the front; before, it stayed behind
+  Telegram's.
+- One window at a time: the window you leave is hidden once the other is in front, so Escape closes only the one
+  you are in. NVDA+Ctrl+Tab or NVDA+Shift+W brings the hidden one back as you left it. A window with a dialog
+  open is not hidden.
+- Needs Telegram Access 0.1.2 or later for all of this; with an older one the call keys still work together.
+
 ## [0.13.0]
 
 - Works together with Telegram Access: NVDA+Alt+A, H and M answer, end or mute a call in whichever add-on has

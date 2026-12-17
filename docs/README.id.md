@@ -277,6 +277,16 @@ dengan … masih tersambung", dan menampilkan jendela panggilan. Kalau NVDA tida
 dan tidak ada panggilan, WhatsApp ditutup; WhatsApp juga ditutup bersama Windows, dan saat Anda
 menutupnya sepenuhnya.
 
+## Bersama Telegram Access
+
+WhatsApp Access dan [Telegram Access](https://github.com/InfiArtt/telegram-access) bekerja seperti satu add-on kalau keduanya terpasang:
+
+- **Satu set tombol panggilan.** NVDA+Alt+A menerima atau menampilkan lagi panggilan, NVDA+Alt+H menolak atau mengakhirinya, dan NVDA+Alt+M mematikan atau menyalakan mikrofon, di add-on mana pun panggilannya. Kalau keduanya sama-sama ada panggilan, tombolnya bekerja untuk add-on yang lebih dulu menerimanya dari NVDA.
+- **NVDA+Ctrl+Tab berpindah antara dua jendela.** Di jendela WhatsApp tombol ini membuka jendela Telegram Access, dan di jendela Telegram Access kembali ke sini; kalau jendela yang lain belum terbuka, dibuka dulu.
+- **Satu jendela sekaligus.** Jendela yang Anda tinggalkan disembunyikan setelah yang lain tampil, jadi Escape hanya menutup jendela tempat Anda berada. Jendela yang disembunyikan tidak ditutup: NVDA+Ctrl+Tab, atau tombolnya sendiri, menampilkannya lagi seperti saat ditinggalkan. Jendela yang sedang membuka dialog tetap tampil.
+- **Di tempat lain tidak ada yang berubah.** Di luar dua jendela ini, NVDA+Ctrl+Tab tetap untuk NVDA dan programnya seperti biasa.
+- Tanpa Telegram Access, NVDA+Ctrl+Tab memberi tahu bahwa add-on itu belum terpasang, atau terpasang tapi tidak berjalan.
+
 ## Berbintang, Saluran, dan Komunitas
 
 - **Berbintang** (Ctrl+5) menampilkan pesan berbintang dari semua chat. Enter membuka chatnya di
