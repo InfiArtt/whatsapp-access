@@ -243,6 +243,8 @@ def bridgeReferences(source: str) -> tuple[list[str], list[list]]:
 	bundles = sorted(
 		set(re.findall(r'loadBundle\("([\w.]+)"\)', source))
 		| set(re.findall(r'JSResourceForInteraction"\)\("([\w.]+)"\)', source))
+		# Flows loaded with req("...Loadable").requireBundle(), which bring modules such as Forward's.
+		| set(re.findall(r'req\("(\w+Loadable)"\)\.requireBundle\(\)', source))
 	)
 	refs: dict[tuple[str, str], set[str]] = {}
 	function = ""

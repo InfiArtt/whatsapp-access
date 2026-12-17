@@ -672,3 +672,9 @@ def test_the_search_in_a_chat_finds_by_kind_and_text(query, kind, found):
 
 def test_the_chat_search_kinds_have_names():
     assert len(messageText.chatSearchKindNames()) == len(messageText.CHAT_SEARCH_KINDS)
+
+
+def test_chat_line_counts_only_the_statuses_not_seen_yet():
+    # Three seen, then a fourth posted: one is new, not four.
+    chat = {"title": "Budi", "status": {"count": 4, "unseen": 1, "seen": False}}
+    assert messageText.chatLine(chat).startswith("Budi, 1 status update, unseen")

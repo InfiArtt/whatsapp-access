@@ -1162,6 +1162,12 @@ class WhatsAppSettingsPanel(SettingsPanel):
 			choices=list(announceLabels),
 		)
 		self.announceChoice.SetSelection(ANNOUNCE_CHOICES.index(settings["announce"]))
+		self.escapeClosesBox = helper.addItem(
+			# Translators: A checkbox in this add-on's settings. Unchecked, Escape in the chat list does nothing,
+			# and the window stays open; Alt+F4 still closes it.
+			wx.CheckBox(self, label=_("&Escape in the chat list closes the WhatsApp window"))
+		)
+		self.escapeClosesBox.SetValue(settings["escapeClosesWindow"])
 		self._addSection(
 			helper,
 			# Translators: A button in this add-on's settings: opens the settings of how WhatsApp is reached.
@@ -1629,6 +1635,7 @@ class WhatsAppSettingsPanel(SettingsPanel):
 		settings["interfaceLanguage"] = localization.LANGUAGES[self.languageChoice.GetSelection()]
 		settings["announce"] = ANNOUNCE_CHOICES[self.announceChoice.GetSelection()]
 		settings["checkUpdates"] = self.checkUpdatesBox.GetValue()
+		settings["escapeClosesWindow"] = self.escapeClosesBox.GetValue()
 		for key in SECTION_SETTINGS:
 			if key in VOLUME_SETTINGS:
 				# Only volumes changed here: F7 and F8 may have changed others since the panel opened.

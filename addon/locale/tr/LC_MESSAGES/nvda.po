@@ -3047,3 +3047,9 @@ msgstr "Profil fotoğrafınız değiştirilemedi."
 
 msgid "The rest was saved."
 msgstr "Diğer değişiklikler kaydedildi."
+
+msgid "&Escape in the chat list closes the WhatsApp window"
+msgstr "Sohbet listesinde &Escape WhatsApp penceresini kapatır"
+
+msgid "Enter adds it again; type on to go on writing"
+msgstr "Enter onu yeniden ekler; yazmaya devam etmek için yazın"

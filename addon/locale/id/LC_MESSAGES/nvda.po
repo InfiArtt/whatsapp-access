@@ -3293,3 +3293,9 @@ msgstr "Foto profil Anda tidak dapat diubah."
 
 msgid "The rest was saved."
 msgstr "Perubahan lainnya disimpan."
+
+msgid "&Escape in the chat list closes the WhatsApp window"
+msgstr "&Escape di daftar chat menutup jendela WhatsApp"
+
+msgid "Enter adds it again; type on to go on writing"
+msgstr "Enter menambahkannya lagi; ketik untuk lanjut menulis"

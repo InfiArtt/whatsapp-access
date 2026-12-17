@@ -960,12 +960,12 @@ def test_chat_statuses_are_active_matched_by_identity_and_open_only_the_chosen_p
     )
     report = json.loads(result.stdout)
     assert dict(report["main"]) == {
-        "1010@c.us": {"id": "101@lid", "count": 2, "seen": False},
+        "1010@c.us": {"id": "101@lid", "count": 2, "unseen": 1, "seen": False},
         "888@c.us": None,
         "999@c.us": None,
         "303@c.us": None,
     }
-    assert report["archived"] == [["2020@lid", {"id": "202@c.us", "count": 1, "seen": True}]]
+    assert report["archived"] == [["2020@lid", {"id": "202@c.us", "count": 1, "unseen": 0, "seen": True}]]
     assert report["chosen"] == [{"id": "101@lid", "unread": 1, "items": [["seen", True], ["new", False]]}]
     assert dict(report["afterExpiry"])["1010@c.us"]["count"] == 1
     assert report["expired"] == []

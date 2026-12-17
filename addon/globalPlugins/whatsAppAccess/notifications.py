@@ -93,7 +93,7 @@ def decide(
 		announce = False
 	elif inOpenChat:
 		announce = True
-	elif chat.get("muted") or announceMode == "openChat":
+	elif chat.get("muted") or chat.get("archived") or announceMode == "openChat":
 		announce = False
 	elif announceMode == "personal":
 		announce = not isGroup

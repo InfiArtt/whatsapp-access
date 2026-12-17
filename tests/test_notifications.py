@@ -49,3 +49,10 @@ def test_rules_are_kept_as_json_without_defaults():
     assert notifications.loadRules(text) == {"1@c.us": Rule(announce="always", sound="notifyBell")}
     assert notifications.loadRules("not json") == {}
     assert notifications.loadRules('{"x": {"announce": "loud"}}') == {"x": Rule()}
+
+
+def test_archived_chats_stay_quiet_unless_open_or_always_read():
+    archived = {"id": "4@c.us", "isGroup": False, "archived": True}
+    assert not decide(archived).announce
+    assert decide(archived, inOpenChat=True).announce
+    assert decide(archived, Rule(announce="always")).announce
