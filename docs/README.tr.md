@@ -39,6 +39,7 @@ gerekir. Örneğin Chrome, Brave veya Microsoft Edge kullanabilirsiniz.
 | Ctrl+R, Ctrl+Shift+R, Ctrl+D | Sesli mesaj kaydını başlatır veya durdurur, kaydı gönderir ya da siler. |
 | NVDA+Alt+A, NVDA+Alt+H | Aramayı yanıtlar, reddeder veya bitirir. |
 | NVDA+Alt+M | Arama sırasında mikrofonu açar veya kapatır. |
+| NVDA+Ctrl+Tab | Telegram Access penceresine geçer ve geri döner (yalnızca bu iki pencerede). Telegram Access de kuruluysa arama tuşları hangisinde arama varsa onda çalışır. |
 | Escape | Açık sohbeti veya pencereyi kapatır. WhatsApp arka planda çalışmayı sürdürür. |
 | Ctrl+/ | Kısayolların tamamını gösterir. |
 

@@ -32,6 +32,7 @@ from scriptHandler import script
 from . import (
 	browserBroker,
 	browserLauncher,
+	companion,
 	dataFolder,
 	localization,
 	messageText,
@@ -142,6 +143,16 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._connectingSince = 0.0
 		self.hidden: browserLauncher.HiddenBrowser | None = None
 		self.calls = CallAnnouncer(self.session, lambda: config.conf[CONFIG_SECTION]["hints"])
+		# With Telegram Access: the same call keys for both, and NVDA+Control+Tab between the two windows.
+		self.infiArttCompanion = companion.Companion(
+			addonName="whatsAppAccess",
+			hasCall=self._hasCall,
+			answerOrShowCall=self.calls.answerOrShow,
+			hangUpCall=self.calls.hangUp,
+			toggleCallMute=self._toggleCallMute,
+			windowInFront=self._windowInFront,
+			showWindow=lambda: self.script_openWindow(None),
+		)
 		self._restarts: list[float] = []
 		self._stopping = False
 		self._closeDialog: wx.Dialog | None = None
@@ -391,9 +402,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		gesture="kb:NVDA+alt+a",
 	)
 	def script_answerCall(self, gesture) -> None:
-		if not self.calls.answerOrShow():
-			# Translators: Reported when there is no WhatsApp call to answer or show.
-			ui.message(_("No WhatsApp call"))
+		# The same key answers a Telegram Access call too, whichever add-on NVDA gives it to.
+		if not companion.answerOrShowCall(self.infiArttCompanion):
+			self._sayNoCall()
 
 	@script(
 		# Translators: Describes a command in the Input Gestures dialog.
@@ -402,11 +413,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		gesture="kb:NVDA+alt+m",
 	)
 	def script_toggleCallMute(self, gesture) -> None:
-		if not self.calls.inCall:
+		if not companion.toggleCallMute(self.infiArttCompanion):
 			# Translators: Said when the user asks to mute the microphone but no call is going on.
 			ui.message(_("Not in a call"))
-			return
-		self.calls.toggleMute()
 
 	@script(
 		# Translators: Describes a command in the Input Gestures dialog.
@@ -415,9 +424,67 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		gesture="kb:NVDA+alt+h",
 	)
 	def script_hangUp(self, gesture) -> None:
-		if not self.calls.hangUp():
-			# Translators: Reported when there is no WhatsApp call to decline or end.
+		if not companion.hangUpCall(self.infiArttCompanion):
+			self._sayNoCall()
+
+	def _hasCall(self) -> bool:
+		call = self.calls.call
+		return bool(call and not call.get("ended"))
+
+	def _toggleCallMute(self) -> None:
+		if not self.calls.inCall:
+			# Translators: Said when the user asks to mute the microphone but no call is going on.
+			ui.message(_("Not in a call"))
+			return
+		self.calls.toggleMute()
+
+	def _sayNoCall(self) -> None:
+		if companion.others(self.infiArttCompanion):
+			# Translators: Said when neither WhatsApp Access nor Telegram Access has a call to answer or end.
+			ui.message(_("No WhatsApp or Telegram call"))
+		else:
+			# Translators: Reported when there is no WhatsApp call to answer, show, decline or end.
 			ui.message(_("No WhatsApp call"))
+
+	@script(
+		# Translators: Describes a command in the Input Gestures dialog: from the WhatsApp window to Telegram
+		# Access's, and back.
+		description=_("In the WhatsApp or Telegram Access window, moves to the other one"),
+		category=SCRCAT_WHATSAPP,
+		gesture="kb:NVDA+control+tab",
+	)
+	def script_switchApp(self, gesture) -> None:
+		missing = companion.switchWindow(self.infiArttCompanion)
+		if missing is None:
+			return
+		name = companion.ADDONS[missing]
+		if companion.isInstalled(missing):
+			ui.message(
+				# Translators: Said by NVDA+Control+Tab when the other add-on is installed but not running.
+				_("{addon} is installed but not running. Enable it in NVDA's Add-on Store").format(addon=name)
+			)
+		else:
+			# Translators: Said by NVDA+Control+Tab when the other add-on, such as Telegram Access, is not installed.
+			ui.message(_("{addon} is not installed").format(addon=name))
+
+	def getScript(self, gesture):
+		script = super().getScript(gesture)
+		# NVDA+Control+Tab only in the two windows; elsewhere NVDA looks on, as if this add-on had no such key.
+		if getattr(script, "__name__", "") == "script_switchApp" and not companion.switchHere(
+			self.infiArttCompanion
+		):
+			return None
+		return script
+
+	def _windowInFront(self) -> bool:
+		"""Whether the user is in the WhatsApp window, the call's window, or one of their dialogs."""
+		windows = [w for w in (self.window, self.calls.window) if w]
+		active = wx.GetActiveWindow()
+		while windows and active is not None:
+			if active in windows:
+				return True
+			active = active.GetParent()
+		return False
 
 	# The first time --------------------------------------------------------------------------------------
 

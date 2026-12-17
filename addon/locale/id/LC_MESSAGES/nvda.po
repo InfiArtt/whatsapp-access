@@ -3302,3 +3302,15 @@ msgstr "Enter menambahkannya lagi; ketik untuk lanjut menulis"
 
 msgid "Call with {name} still connected"
 msgstr "Panggilan dengan {name} masih tersambung"
+
+msgid "No WhatsApp or Telegram call"
+msgstr "Tidak ada panggilan WhatsApp atau Telegram"
+
+msgid "In the WhatsApp or Telegram Access window, moves to the other one"
+msgstr "Di jendela WhatsApp atau Telegram Access, pindah ke jendela yang lain"
+
+msgid "{addon} is installed but not running. Enable it in NVDA's Add-on Store"
+msgstr "{addon} terpasang tapi tidak berjalan. Aktifkan di Toko Add-on NVDA"
+
+msgid "{addon} is not installed"
+msgstr "{addon} belum terpasang"
