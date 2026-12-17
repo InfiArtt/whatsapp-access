@@ -70,10 +70,13 @@ atau tidak memakai WhatsApp di ponsel sekitar 14 hari, seperti semua perangkat t
 | NVDA+Alt+A | Di mana saja | Mengangkat panggilan, atau kembali ke jendela panggilan. |
 | NVDA+Alt+H | Di mana saja | Menolak panggilan, atau mengakhirinya. |
 | NVDA+Alt+M | Di mana saja | Mematikan atau menyalakan mikrofon saat panggilan. |
+| NVDA+Ctrl+Tab | Jendela | Pindah ke jendela Telegram Access, dan kembali. Di tempat lain tombol ini bekerja seperti biasa. |
 | NVDA+Alt+Backspace | Di mana saja | Menutup WhatsApp sepenuhnya, setelah menjelaskan artinya: tidak ada pesan atau panggilan sampai dibuka lagi. |
 | Ctrl+/ | Jendela | Semua pintasan keyboard, per bagian. |
 | Escape | Jendela | Menutup chat yang terbuka, atau menutup jendela. WhatsApp tetap berjalan. |
 | Ctrl+W | Jendela | Menutup chat yang terbuka. Daftar chat tetap ada di sampingnya. |
+
+Kalau Telegram Access juga terpasang, NVDA+Alt+A, H, dan M bekerja untuk add-on yang sedang ada panggilan.
 
 Lima tombol yang bekerja di mana saja (NVDA+Shift+W, NVDA+Alt+A, NVDA+Alt+H, NVDA+Alt+M, dan
 NVDA+Alt+Backspace) bisa diganti di dialog Input Gestures NVDA, kategori WhatsApp Access. Tombol di dalam jendela WhatsApp tidak

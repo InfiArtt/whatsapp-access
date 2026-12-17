@@ -3056,3 +3056,15 @@ msgstr "Enter onu yeniden ekler; yazmaya devam etmek için yazın"
 
 msgid "Call with {name} still connected"
 msgstr "{name} ile arama hâlâ bağlı"
+
+msgid "No WhatsApp or Telegram call"
+msgstr "WhatsApp veya Telegram araması yok"
+
+msgid "In the WhatsApp or Telegram Access window, moves to the other one"
+msgstr "WhatsApp veya Telegram Access penceresindeyken diğerine geçer"
+
+msgid "{addon} is installed but not running. Enable it in NVDA's Add-on Store"
+msgstr "{addon} kurulu ama çalışmıyor. NVDA Eklenti Mağazası'ndan etkinleştirin"
+
+msgid "{addon} is not installed"
+msgstr "{addon} kurulu değil"

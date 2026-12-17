@@ -3,6 +3,11 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
+## [0.13.0]
+
+- Works together with Telegram Access: NVDA+Alt+A, H and M answer, end or mute a call in whichever add-on has
+  it, and NVDA+Ctrl+Tab in either window opens the other. Elsewhere NVDA+Ctrl+Tab does what it always did.
+
 ## [0.12.1]
 
 - The box saying how a call goes, in the call window, and the box with the code to type on the phone, when
