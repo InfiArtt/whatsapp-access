@@ -79,7 +79,10 @@ class CallWindow(wx.Dialog):
 		sizer = wx.BoxSizer(wx.VERTICAL)
 		# Translators: The label of the box in the call window that says who is calling and how it goes.
 		sizer.Add(wx.StaticText(self, label=_("Call:")), 0, wx.LEFT | wx.RIGHT | wx.TOP, 8)
-		self.statusBox = wx.TextCtrl(self, style=wx.TE_READONLY, size=(420, -1))
+		# Multiline: wx leaves a one-line read-only box out of Tab's order.
+		self.statusBox = wx.TextCtrl(
+			self, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_NO_VSCROLL, size=(420, 44)
+		)
 		sizer.Add(self.statusBox, 0, wx.EXPAND | wx.ALL, 8)
 		buttons = wx.BoxSizer(wx.HORIZONTAL)
 		# Translators: A button that answers a call. NVDA+Alt+A does this from anywhere.

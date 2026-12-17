@@ -104,7 +104,10 @@ class LinkDialog(wx.Dialog):
 		sizer.Add(self.codeButton, 0, wx.BOTTOM, 6)
 		# Translators: The label of the box showing the code to type on the phone.
 		sizer.Add(wx.StaticText(self, label=_("C&ode to type on your phone:")))
-		self.codeBox = wx.TextCtrl(self, style=wx.TE_READONLY)
+		# Multiline: wx leaves a one-line read-only box out of Tab's order.
+		self.codeBox = wx.TextCtrl(
+			self, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_NO_VSCROLL, size=(-1, 44)
+		)
 		sizer.Add(self.codeBox, 0, wx.EXPAND | wx.BOTTOM, 6)
 		# Translators: A button that copies the link code.
 		self.copyButton = wx.Button(self, label=_("&Copy code"))

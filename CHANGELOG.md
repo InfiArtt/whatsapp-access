@@ -3,6 +3,11 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
+## [0.12.1]
+
+- The box saying how a call goes, in the call window, and the box with the code to type on the phone, when
+  linking, are reached with Tab: as boxes that cannot be edited, they were left out of the Tab order.
+
 ## [0.12.0]
 
 - A call in the hidden browser goes on while NVDA restarts or reloads its add-ons (NVDA+Ctrl+F3). When
