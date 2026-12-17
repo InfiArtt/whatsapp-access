@@ -43,6 +43,10 @@ gerekir. Örneğin Chrome, Brave veya Microsoft Edge kullanabilirsiniz.
 | Escape | Açık sohbeti veya pencereyi kapatır. WhatsApp arka planda çalışmayı sürdürür. |
 | Ctrl+/ | Kısayolların tamamını gösterir. |
 
+## Telegram Access ile birlikte
+
+[Telegram Access](https://github.com/InfiArtt/telegram-access) de kuruluysa iki eklenti tek eklenti gibi çalışır: NVDA+Alt+A, H ve M, arama hangisindeyse onda çalışır. NVDA+Ctrl+Tab iki pencere arasında geçiş yapar ve bıraktığınız pencere gizlenir; böylece Escape yalnızca öndeki pencereyi kapatır. Gizlenen pencere kapanmaz, NVDA+Ctrl+Tab onu geri getirir. Bu iki pencerenin dışında NVDA+Ctrl+Tab her zamanki gibi çalışır.
+
 ## Ayarlar ve yardım
 
 WhatsApp penceresinde Ctrl+8 ile **Ayarlar** bölümüne geçip **Eklenti ayarları** öğesini açabilirsiniz.

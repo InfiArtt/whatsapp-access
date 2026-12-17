@@ -266,6 +266,16 @@ NVDA is back, the add-on connects again by itself, says "Call with … still con
 call window. If NVDA does not come back within two minutes and no call is going on, WhatsApp closes;
 it also closes with Windows, and when you close it fully.
 
+## With Telegram Access
+
+WhatsApp Access and [Telegram Access](https://github.com/InfiArtt/telegram-access) work as one when both are installed:
+
+- **One set of call keys.** NVDA+Alt+A answers or brings back the call, NVDA+Alt+H declines or ends it and NVDA+Alt+M turns your microphone off or on, whichever of the two the call is in. If both ever had a call, the key works on the one that got it from NVDA first.
+- **NVDA+Ctrl+Tab moves between the two windows.** In the WhatsApp window it opens Telegram Access's, and in Telegram Access's it comes back here, opening the other first if it was not open yet.
+- **One window at a time.** The window you leave is hidden once the other is in front, so Escape closes only the one you are in. A hidden window is not closed: NVDA+Ctrl+Tab, or its own key, brings it back as you left it. A window with one of its dialogs open stays.
+- **Elsewhere nothing changes.** Outside these two windows, NVDA+Ctrl+Tab goes to NVDA and the program as before.
+- Without Telegram Access, NVDA+Ctrl+Tab says it is not installed, or that it is installed but not running.
+
 ## Starred, Channels and Communities
 
 - **Starred** (Ctrl+5) lists your starred messages from every chat. Enter opens the chat at the
