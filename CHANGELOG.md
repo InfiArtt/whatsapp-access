@@ -3,6 +3,19 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
+## [Unreleased]
+
+- New messages in archived chats are no longer read out, as WhatsApp keeps them quiet; the open chat and
+  chats set to "always" still are.
+- A new setting, "Escape in the chat list closes the WhatsApp window": unchecked, Escape there does
+  nothing and the window stays open.
+- After choosing an emoji offered for ":name", Enter adds it again as often as you like, and the arrows
+  choose another. Typing on ends it, and Enter sends again.
+- The chat list counts only the statuses you have not seen: a new one after three seen is "1 status
+  update, unseen", not 4.
+- Check what works with WhatsApp no longer says Forward and New group are not found: it loads them as
+  the add-on does before using them.
+
 ## [0.10.0]
 
 - New contact, in the New button's menu (Alt+N) and in the New chat dialog, saves someone with WhatsApp

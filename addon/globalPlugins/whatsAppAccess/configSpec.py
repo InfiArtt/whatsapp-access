@@ -30,6 +30,8 @@ CONFIG_SPEC = {
 	"voiceKbps": "integer(min=16, max=256, default=128)",
 	# Hold back WhatsApp's own notification banner and sound for new messages; the add-on reads them out.
 	"replaceNotifications": "boolean(default=True)",
+	# Escape in the chat list, with no chat open, closes the WhatsApp window; off, it does nothing there.
+	"escapeClosesWindow": "boolean(default=True)",
 	# Add which keys to press to messages, such as "Ctrl+Shift+R sends it" after recording.
 	"hints": "boolean(default=True)",
 	# When voice messages play one after another, the messages list moves to the next; NVDA reads it too.

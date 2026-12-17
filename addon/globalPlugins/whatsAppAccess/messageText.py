@@ -446,7 +446,10 @@ def isUnread(chat: dict) -> bool:
 def chatLine(chat: dict, now: float | None = None) -> str:
 	"""One chat in the list: name, any unseen status notice, unread count, then the last message."""
 	parts = [chat.get("title", "")]
-	if (status := chat.get("status")) and not status.get("seen") and (count := status.get("count", 0)):
+	status = chat.get("status")
+	# Only the statuses not seen yet: a new one after three seen is "1 status update", not 4.
+	count = (status.get("unseen", status.get("count", 0)) or 0) if status else 0
+	if status and not status.get("seen") and count:
 		if count == 1:
 			# Translators: After a name in the chat list, when this person has one active WhatsApp status.
 			parts.append(_("1 status update"))

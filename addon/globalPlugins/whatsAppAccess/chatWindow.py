@@ -3271,17 +3271,28 @@ class ChatWindow(wx.Dialog):
 		)
 
 	def _insertEmoji(self) -> None:
+		"""Enter on an emoji offered: it takes the place of ":name". The choice stays, so Enter again adds the
+		same emoji once more and the arrows another one; typing on ends it, and Enter sends again."""
 		emoji = self._emojiMatches[self._emojiIndex]
 		text = self.composeBox.GetValue()
 		position = self.composeBox.GetInsertionPoint()
 		before, after = text[:position], text[position:]
 		match = _EMOJI_PATTERN.search(before)
 		start = match.end() - len(match.group(1)) - 1 if match else position
-		self._closeEmoji()
+		# ChangeValue, not SetValue: no text event, which would end the choice.
 		self.composeBox.ChangeValue(before[:start] + emoji + after)
 		self.composeBox.SetInsertionPoint(start + len(emoji))
 		self._updateButtons()
-		ui.message(emoji)
+		if match:
+			ui.message(
+				withHint(
+					emoji,
+					# Translators: A hint after an emoji was added from the ones offered for ":name".
+					_("Enter adds it again; type on to go on writing"),
+				)
+			)
+		else:
+			ui.message(emoji)
 
 	def _closeMentions(self) -> None:
 		self._mentionMatches = []
@@ -5726,8 +5737,9 @@ class ChatWindow(wx.Dialog):
 			elif chatOpen:
 				# From the chat or from the list beside it: the chat closes first, the window only after.
 				self.showChats()
-			else:
+			elif config.conf[CONFIG_SECTION]["escapeClosesWindow"]:
 				self.Close()
+			# Otherwise the window stays, as the user chose; Alt+F4 closes it.
 			return
 		if (
 			key in (wx.WXK_UP, wx.WXK_DOWN)

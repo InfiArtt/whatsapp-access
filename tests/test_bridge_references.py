@@ -18,3 +18,10 @@ def test_the_bundles_the_bridge_loads_are_listed():
     bundles, _refs = _references()
     assert "WAWebProfileDrawer.react" in bundles
     assert "WAWebPollsCreatePollModal" in bundles
+
+
+def test_flows_loaded_before_use_are_loaded_by_the_check_too():
+    # Forward and New group need their flow's bundle; without it the check said they were not found.
+    bundles, _refs = _references()
+    assert "WAWebForwardMessageFlowLoadable" in bundles
+    assert "WAWebNewGroupFlowLoadable" in bundles

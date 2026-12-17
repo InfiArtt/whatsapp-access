@@ -3639,6 +3639,17 @@
 			|| !!status.readKeys?.[String(message.id)];
 	}
 
+	// Which of a person's active statuses, oldest first, the user has not seen. WhatsApp counts them itself
+	// (unreadCount): a new status after three seen ones is 1, while the seen ones do not always carry a mark of
+	// their own, which made all 4 count as unseen. The newest ones are the unseen ones.
+	function unseenStatuses(status, items) {
+		const marked = items.map((m) => !statusMessageViewed(status, m));
+		const count = typeof status.unreadCount === "number" && status.unreadCount >= 0
+			? Math.min(status.unreadCount, items.length)
+			: marked.filter(Boolean).length;
+		return items.map((m, i) => i >= items.length - count);
+	}
+
 	function alternateStatusId(id) {
 		try {
 			const wid = typeof id === "string" ? req("WAWebWidFactory").createWid(id) : id;
@@ -3656,12 +3667,13 @@
 		const now = Date.now() / 1000;
 		let nextExpiry = Infinity;
 		for (const author of statusAuthors(C)) {
-			const items = activeStatusMessages(author, now);
+			const items = activeStatusMessages(author, now).sort((a, b) => messageTime(a) - messageTime(b));
 			if (!items.length) {
 				continue;
 			}
 			const id = String(author.id);
-			const status = { id, count: items.length, seen: items.every((m) => statusMessageViewed(author, m)) };
+			const unseen = unseenStatuses(author, items).filter(Boolean).length;
+			const status = { id, count: items.length, unseen: unseen, seen: unseen === 0 };
 			byId.set(id, status);
 			// Status and chat can use different WhatsApp identifiers for the same contact.
 			const alias = alternateStatusId(author.id);
@@ -3684,9 +3696,9 @@
 		const now = Date.now() / 1000;
 		return statusAuthors(collections(), personId)
 			.map((s) => {
-				const items = activeStatusMessages(s, now)
-					.sort((a, b) => messageTime(a) - messageTime(b))
-					.map((m) => ({ ...messageInfo(m), viewed: statusMessageViewed(s, m) }));
+				const active = activeStatusMessages(s, now).sort((a, b) => messageTime(a) - messageTime(b));
+				const unseen = unseenStatuses(s, active);
+				const items = active.map((m, i) => ({ ...messageInfo(m), viewed: !unseen[i] }));
 				const last = items.length ? items[items.length - 1] : null;
 				return {
 					id: String(s.id),
@@ -4442,7 +4454,16 @@
 
 	async function checkFeatures(bundles, refs) {
 		for (const name of bundles) {
-			await loadBundle(name);
+			if (name.endsWith("Loadable")) {
+				// A flow the bridge loads with requireBundle() before using its modules, such as Forward's.
+				try {
+					await req(name).requireBundle();
+				} catch (e) {
+					// Reported below, by the modules it should have brought.
+				}
+			} else {
+				await loadBundle(name);
+			}
 		}
 		let map = {};
 		try {
@@ -4557,7 +4578,14 @@
 		emit({
 			type: "message",
 			message: info,
-			chat: { id: chat.id._serialized, title: chatTitle(chat), isGroup: isGroupChat(chat), muted: isMutedChat(chat) },
+			chat: {
+				id: chat.id._serialized,
+				title: chatTitle(chat),
+				isGroup: isGroupChat(chat),
+				muted: isMutedChat(chat),
+				// Archived chats stay quiet, as in WhatsApp, where they stay archived when a message comes.
+				archived: !!chat.archive,
+			},
 		});
 	}
 
