@@ -3,7 +3,7 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
-## [Unreleased]
+## [0.11.0]
 
 - New messages in archived chats are no longer read out, as WhatsApp keeps them quiet; the open chat and
   chats set to "always" still are.
