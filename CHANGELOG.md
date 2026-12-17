@@ -3,6 +3,13 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
+## [Unreleased]
+
+- Messages you read in the open chat are marked read again, so your phone no longer rings for them and
+  the chat no longer shows them as unread when you close it. Alt+T says again whether someone is online
+  or when they were last seen. WhatsApp Web had started counting itself away for good; while the
+  WhatsApp window is in front, the add-on now keeps it present, and away again when you leave.
+
 ## [0.11.0]
 
 - New messages in archived chats are no longer read out, as WhatsApp keeps them quiet; the open chat and
