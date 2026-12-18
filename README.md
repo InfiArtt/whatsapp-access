@@ -165,7 +165,8 @@ background for new messages and calls.
 - **Attach** (Alt+A) opens WhatsApp's attach menu: **Document**, **Photos and videos**, **Audio**,
   **Contact**, **Poll**, in a group **Event**, and **Sticker**. Files chosen with Document go as
   documents, even photos; with the others they go as photos, videos or audio. You can also copy files
-  in File Explorer and press **Ctrl+V** in the message box. What you type becomes the caption.
+  in File Explorer, or take a picture with Print Screen, and press **Ctrl+V** in the message box; a picture goes
+  as a photo. What you type becomes the caption.
 - While you write, the other person sees "typing…", as in WhatsApp.
 - **Translating**, only when you ask: **Ctrl+T** on a message reads it in your language (press it twice
   to show the translation to read line by line). **Ctrl+T** in the message box puts what you wrote

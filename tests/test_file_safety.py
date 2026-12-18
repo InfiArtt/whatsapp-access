@@ -1,5 +1,6 @@
 """Files from other people's messages: names on disk, and which ones Enter may open."""
 
+import os
 import sys
 
 import pytest
@@ -85,3 +86,10 @@ def test_only_a_file_marked_as_from_the_internet_is_opened(tmp_path):
 
 def test_a_missing_file_is_not_opened(tmp_path):
     assert not fileSafety.isSafeToOpen(str(tmp_path / "gone.jpg"))
+
+
+def test_a_free_file_never_replaces_one_that_is_there(tmp_path):
+    first = fileSafety.createFreeFile(str(tmp_path), "Gambar tempelan 14.05.03.png")
+    second = fileSafety.createFreeFile(str(tmp_path), "Gambar tempelan 14.05.03.png")
+    assert os.path.basename(first) == "Gambar tempelan 14.05.03.png"
+    assert os.path.basename(second) == "Gambar tempelan 14.05.03 (2).png"

@@ -3,6 +3,11 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
+## [0.14.0]
+
+- A picture on the clipboard, such as one taken with Print Screen, can be pasted with Ctrl+V in the message
+  box: it is attached as a photo, without saving it first. Copied text still pastes as text.
+
 ## [0.13.1]
 
 WhatsApp Access and Telegram Access now feel like one add-on (see "With Telegram Access" in the help):

@@ -2307,8 +2307,8 @@ msgstr ":ad"
 msgid "Emoji: Left and Right Arrow choose, Enter adds"
 msgstr "Emoji: Sol ve sağ ok seçer, Enter ekler"
 
-msgid "Paste; files copied in File Explorer are attached"
-msgstr "Yapıştır. Dosya Gezgini'nden kopyalanan dosyalar eklenir"
+msgid "Paste; copied files and pictures, such as Print Screen, are attached"
+msgstr "Yapıştır. Kopyalanan dosyalar ve Print Screen gibi resimler eklenir"
 
 msgid "Cancel reply or edit"
 msgstr "Yanıtı veya düzenlemeyi iptal et"
@@ -3068,3 +3068,8 @@ msgstr "{addon} kurulu ama çalışmıyor. NVDA Eklenti Mağazası'ndan etkinle�
 
 msgid "{addon} is not installed"
 msgstr "{addon} kurulu değil"
+
+#. Translators: The name of a picture pasted from the clipboard, read out when it is attached.
+#. {time} is when it was pasted, such as 14.05.03.
+msgid "Pasted picture {time}"
+msgstr "Yapıştırılan resim {time}"
