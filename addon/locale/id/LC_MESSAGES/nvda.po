@@ -2455,8 +2455,8 @@ msgid "Emoji: Left and Right Arrow choose, Enter adds"
 msgstr "Emoji: panah kiri dan kanan memilih, Enter menambahkan"
 
 #. Translators: In the keyboard shortcuts list.
-msgid "Paste; files copied in File Explorer are attached"
-msgstr "Tempel; file yang disalin di File Explorer dilampirkan"
+msgid "Paste; copied files and pictures, such as Print Screen, are attached"
+msgstr "Tempel; file dan gambar yang disalin, seperti Print Screen, dilampirkan"
 
 #. Translators: In the keyboard shortcuts list.
 msgid "Cancel reply or edit"
@@ -3314,3 +3314,8 @@ msgstr "{addon} terpasang tapi tidak berjalan. Aktifkan di Toko Add-on NVDA"
 
 msgid "{addon} is not installed"
 msgstr "{addon} belum terpasang"
+
+#. Translators: The name of a picture pasted from the clipboard, read out when it is attached.
+#. {time} is when it was pasted, such as 14.05.03.
+msgid "Pasted picture {time}"
+msgstr "Gambar tempelan {time}"

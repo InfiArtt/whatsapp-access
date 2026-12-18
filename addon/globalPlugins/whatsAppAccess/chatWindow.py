@@ -3073,6 +3073,41 @@ class ChatWindow(wx.Dialog):
 		self._attach(paths)
 		return True
 
+	def _pastePicture(self) -> bool:
+		"""Ctrl+V in the message box: a picture on the clipboard, such as one from Print Screen, is attached as a
+		photo. Returns whether it did. Text wins when both are there: Word and Excel copy a picture of the text."""
+		clipboard = wx.TheClipboard
+		if not clipboard.Open():
+			return False
+		try:
+			if clipboard.IsSupported(wx.DataFormat(wx.DF_UNICODETEXT)) or not clipboard.IsSupported(
+				wx.DataFormat(wx.DF_BITMAP)
+			):
+				return False
+			data = wx.BitmapDataObject()
+			if not clipboard.GetData(data):
+				return False
+			bitmap = data.GetBitmap()
+		finally:
+			clipboard.Close()
+		if not bitmap.IsOk():
+			return False
+		folder = dataFolder.tempMediaPath()
+		os.makedirs(folder, exist_ok=True)
+		# Translators: The name of a picture pasted from the clipboard, read out when it is attached.
+		# {time} is when it was pasted, such as 14.05.03.
+		name = _("Pasted picture {time}").format(time=time.strftime("%H.%M.%S"))
+		path = fileSafety.createFreeFile(folder, fileSafety.safeFileName(name + ".png"))
+		if not bitmap.ConvertToImage().SaveFile(path, wx.BITMAP_TYPE_PNG):
+			log.debugWarning("WhatsApp Access: could not save a pasted picture")
+			try:
+				os.remove(path)
+			except OSError:
+				pass
+			return False
+		self._attach([path])
+		return True
+
 	def _attach(self, paths: list[str]) -> None:
 		self._attachments.extend(p for p in paths if p not in self._attachments)
 		self._updateButtons()
@@ -5909,7 +5944,7 @@ class ChatWindow(wx.Dialog):
 			and key == ord("V")
 			and evt.GetModifiers() == wx.MOD_CONTROL
 			and wx.Window.FindFocus() is self.composeBox
-			and (self._pasteFiles() or self._pasteText())
+			and (self._pasteFiles() or self._pastePicture() or self._pasteText())
 		):
 			return
 		if inConversation and evt.GetModifiers() == wx.MOD_ALT and key in (ord("C"), ord("Y")):

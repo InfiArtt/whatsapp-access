@@ -168,7 +168,8 @@ pesan baru dan panggilan.
 - **Lampirkan** (Alt+A) membuka menu lampiran seperti di WhatsApp: **Dokumen**, **Foto dan video**,
   **Audio**, **Kontak**, **Polling**, di grup **Acara**, dan **Stiker**. File yang dipilih lewat
   Dokumen dikirim sebagai dokumen, termasuk foto; lewat yang lain dikirim sebagai foto, video, atau
-  audio. Anda juga bisa menyalin file di File Explorer lalu menekan **Ctrl+V** di kotak pesan. Yang
+  audio. Anda juga bisa menyalin file di File Explorer, atau mengambil gambar layar dengan Print Screen, lalu
+  menekan **Ctrl+V** di kotak pesan; gambar dikirim sebagai foto. Yang
   Anda ketik menjadi keterangannya.
 - Selama Anda menulis, lawan bicara melihat "mengetik…", seperti di WhatsApp.
 - **Menerjemahkan**, hanya saat Anda minta: **Ctrl+T** di sebuah pesan membacakannya dalam bahasa Anda

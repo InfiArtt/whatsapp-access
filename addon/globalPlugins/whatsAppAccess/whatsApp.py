@@ -261,24 +261,6 @@ def bridgeReferences(source: str) -> tuple[list[str], list[list]]:
 	return bundles, [[f, m, sorted(c)] for (f, m), c in sorted(refs.items())]
 
 
-def _createFreeFile(folder: str, name: str) -> str:
-	"""Create an empty folder/name, or folder/name (2) and so on, never replacing a file that is there.
-
-	Creating it is what claims the name, so another file made at the same moment can't be overwritten.
-
-	:return: The path of the new, empty file.
-	"""
-	stem, extension = os.path.splitext(name)
-	number = 1
-	while True:
-		path = os.path.join(folder, name if number == 1 else f"{stem} ({number}){extension}")
-		try:
-			with open(path, "xb"):
-				return path
-		except FileExistsError:
-			number += 1
-
-
 class WhatsAppSession:
 	"""One connection to the WhatsApp Web tab. Listeners run on the connection's reader thread."""
 
@@ -1180,7 +1162,7 @@ class WhatsAppSession:
 					)
 					os.close(handle)
 				else:
-					path = partial = _createFreeFile(
+					path = partial = fileSafety.createFreeFile(
 						folder, fileSafety.safeFileName(str(info.get("name") or ""))
 					)
 				with open(partial, "wb") as file:

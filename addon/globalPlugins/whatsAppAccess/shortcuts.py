@@ -128,7 +128,7 @@ def sections() -> list[tuple[str, list[tuple[str, str]]]]:
 				# Translators: In the keyboard shortcuts list.
 				("Ctrl+T", _("Translate what you wrote; again, your own words back")),
 				# Translators: In the keyboard shortcuts list.
-				("Ctrl+V", _("Paste; files copied in File Explorer are attached")),
+				("Ctrl+V", _("Paste; copied files and pictures, such as Print Screen, are attached")),
 				# Translators: In the keyboard shortcuts list.
 				("Escape", _("Cancel reply or edit")),
 			],
