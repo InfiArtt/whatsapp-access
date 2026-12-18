@@ -657,6 +657,17 @@ def test_a_call_made_while_the_bridge_was_missing_is_tried_again():
     session.close()
 
 
+def test_a_call_made_before_whatsapp_loaded_its_code_waits_and_is_tried_again():
+    # WhatsApp reloaded itself and the bridge was back before WhatsApp's own module loader.
+    browser, sends = reloading_page(
+        "Error: notReady\n    at req (<anonymous>:22:10)\n    at <anonymous>:1:19"
+    )
+    session = session_for(browser)
+    session.sendText("1@c.us", "halo")
+    assert len(sends) == 2
+    session.close()
+
+
 @pytest.mark.parametrize(
     "firstSend",
     [

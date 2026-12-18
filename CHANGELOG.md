@@ -3,6 +3,11 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
+## [0.14.1]
+
+- No more "failed: TypeError: window.require is not a function" right after WhatsApp Web updates or reloads
+  itself: a request made before WhatsApp has loaded again now waits for it and is then done.
+
 ## [0.14.0]
 
 - A picture on the clipboard, such as one taken with Print Screen, can be pasted with Ctrl+V in the message

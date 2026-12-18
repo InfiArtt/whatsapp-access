@@ -188,6 +188,7 @@ def _codeFromPageError(description: str) -> WhatsAppError:
 		"channelNotFound",
 		"callInProgress",
 		"callLinkFailed",
+		"notReady",
 	}
 	if code in known:
 		return WhatsAppError(code, detail)
@@ -723,10 +724,13 @@ class WhatsAppSession:
 			return self._evaluate(expression, timeout)
 		except WhatsAppError as e:
 			# The page was reloaded and the bridge was not back yet when the call started. Only then is the
-			# call tried again: the function never ran, so nothing can be sent twice. A page that reloaded
-			# while the function ran ("Execution context was destroyed") may have sent already.
-			if _bridgeWasMissing(e, function) and self._evaluate(_BRIDGE_MISSING):
-				self.installBridge()
+			# call tried again: the function never ran, so nothing can be sent twice. The same when WhatsApp's
+			# own code was not loaded yet (notReady): the function stopped before it could do anything. A page
+			# that reloaded while the function ran ("Execution context was destroyed") may have sent already.
+			missing = e.code == "notReady" or (
+				_bridgeWasMissing(e, function) and self._evaluate(_BRIDGE_MISSING)
+			)
+			if missing and self.installBridge() == "ready":
 				return self._evaluate(expression, timeout)
 			raise
 
