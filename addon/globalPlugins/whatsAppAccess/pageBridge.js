@@ -16,7 +16,14 @@
 		old.unhook();
 	}
 
-	const req = (name) => window.require(name);
+	// While WhatsApp loads, or loads again after updating itself, its module loader is not there yet. A call
+	// that comes then fails before it can do anything, with a code the add-on waits out and tries again.
+	const req = (name) => {
+		if (typeof window.require !== "function") {
+			throw new Error("notReady");
+		}
+		return window.require(name);
+	};
 	const collections = () => req("WAWebCollections");
 
 	function emit(event) {
