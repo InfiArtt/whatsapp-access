@@ -22,7 +22,6 @@ import hashlib
 import json
 import os
 import random
-import secrets
 import subprocess
 import sys
 import threading
@@ -128,7 +127,7 @@ def forgetState(dataDir: str, state: BrokerState | None = None) -> None:
 
 def newPipeName() -> str:
 	"""A name nobody can guess, so no other program can take it before the broker does."""
-	return f"whatsAppAccess-{secrets.token_hex(16)}"
+	return f"whatsAppAccess-{os.urandom(16).hex()}"
 
 
 # Compiling the broker ---------------------------------------------------------------------------------
@@ -295,7 +294,7 @@ def startBroker(
 	"""
 	state = {
 		"pipe": newPipeName(),
-		"token": secrets.token_hex(32),
+		"token": os.urandom(32).hex(),
 	}
 	config = {
 		**state,

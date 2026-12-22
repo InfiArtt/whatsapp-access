@@ -3,6 +3,11 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
+## [0.14.2]
+
+- The add-on loads again in NVDA 2025: there it did not start at all, and NVDA's log said
+  "No module named 'secrets'", a part of Python that only NVDA 2026 brings along.
+
 ## [0.14.1]
 
 - No more "failed: TypeError: window.require is not a function" right after WhatsApp Web updates or reloads
