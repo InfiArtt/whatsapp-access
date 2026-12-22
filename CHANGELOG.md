@@ -3,6 +3,11 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
+## [Unreleased]
+
+- Downloads and files you send say how far they are: at 25, 50 and 75 percent when they take more than a few
+  seconds, and whenever you press Ctrl+J in the WhatsApp window.
+
 ## [0.14.2]
 
 - The add-on loads again in NVDA 2025: there it did not start at all, and NVDA's log said

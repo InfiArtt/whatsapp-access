@@ -41,6 +41,7 @@ gerekir. Örneğin Chrome, Brave veya Microsoft Edge kullanabilirsiniz.
 | NVDA+Alt+M | Arama sırasında mikrofonu açar veya kapatır. |
 | NVDA+Ctrl+Tab | Telegram Access penceresine geçer ve geri döner (yalnızca bu iki pencerede). Telegram Access de kuruluysa arama tuşları hangisinde arama varsa onda çalışır. |
 | Escape | Açık sohbeti veya pencereyi kapatır. WhatsApp arka planda çalışmayı sürdürür. |
+| Ctrl+J | İndirme ve göndermelerin ne kadar ilerlediğini söyler. Uzun sürenler yüzde 25, 50 ve 75'te kendiliğinden de söylenir. |
 | Ctrl+/ | Kısayolların tamamını gösterir. |
 
 ## Telegram Access ile birlikte
