@@ -9,6 +9,7 @@ It imports nothing from NVDA, so it can be tested on its own.
 """
 
 import base64
+import contextlib
 import hashlib
 import json
 import logging
@@ -18,7 +19,7 @@ import tempfile
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -54,6 +55,8 @@ PAGE_DIAGNOSIS = """(() => {
 UPLOAD_CHUNK_BYTES = 512 * 1024
 # Files go through the browser's memory; WhatsApp's own limit for documents is higher.
 MAX_FILE_BYTES = 200 * 2**20
+# How often to ask the page how far a download or upload is.
+PROGRESS_SECONDS = 1.0
 # How often the add-on tells the page it is still there. The page gives up after 60 seconds.
 HEARTBEAT_SECONDS = 20.0
 # WhatsApp Web keeps about 100 to 300 MB of JavaScript. Every few minutes the add-on looks, and above
@@ -1087,8 +1090,39 @@ class WhatsAppSession:
 		"""Pause or resume recording. Returns whether it is now paused."""
 		return bool(self._bridge("pauseRecording"))
 
+	@contextlib.contextmanager
+	def _progress(self, transferId: str, onProgress: Callable[[int, int], None] | None) -> Iterator[None]:
+		"""While the block runs, give onProgress the bytes gone and how many there are, from another thread."""
+		if onProgress is None:
+			yield
+			return
+		ended = threading.Event()
+
+		def ask() -> None:
+			while not ended.wait(PROGRESS_SECONDS):
+				try:
+					found = self._evaluate(f"window.__waAccess.transferProgress({json.dumps(transferId)})")
+				except WhatsAppError:
+					# Progress is only news: the download or upload itself says what went wrong.
+					continue
+				if isinstance(found, dict) and not ended.is_set():
+					onProgress(int(found.get("done") or 0), int(found.get("total") or 0))
+
+		threading.Thread(target=ask, name="whatsAppAccess.progress", daemon=True).start()
+		try:
+			yield
+		finally:
+			ended.set()
+
 	def sendFile(
-		self, chatId: str, path: str, kind: str, mime: str, caption: str = "", quotedId: str = ""
+		self,
+		chatId: str,
+		path: str,
+		kind: str,
+		mime: str,
+		caption: str = "",
+		quotedId: str = "",
+		onProgress: Callable[[int, int], None] | None = None,
 	) -> None:
 		"""Send a file as a photo, video, audio or document, as WhatsApp's attach menu does.
 
@@ -1103,7 +1137,8 @@ class WhatsAppSession:
 				while chunk := file.read(UPLOAD_CHUNK_BYTES):
 					self._bridge("uploadChunk", uploadId, base64.b64encode(chunk).decode("ascii"))
 			name = os.path.basename(path)
-			self._bridge("sendFile", chatId, uploadId, name, mime, kind, caption, quotedId, timeout=300)
+			with self._progress(uploadId, onProgress):
+				self._bridge("sendFile", chatId, uploadId, name, mime, kind, caption, quotedId, timeout=300)
 		except BaseException:
 			try:
 				self._bridge("uploadCancel", uploadId)
@@ -1129,7 +1164,14 @@ class WhatsAppSession:
 			raise
 		return uploadId
 
-	def download(self, messageId: str, folder: str = "", path: str = "", requireMark: bool = False) -> str:
+	def download(
+		self,
+		messageId: str,
+		folder: str = "",
+		path: str = "",
+		requireMark: bool = False,
+		onProgress: Callable[[int, int], None] | None = None,
+	) -> str:
 		"""Save a message's photo, video, audio or document.
 
 		The file gets the mark Windows gives files from the internet, so SmartScreen and Office's Protected
@@ -1142,10 +1184,12 @@ class WhatsAppSession:
 			to it first, and replaces a file already at path only once it is complete.
 		:param requireMark: For a file that is about to be opened: when the mark cannot be written, as on
 			drives without NTFS, the file is removed and WhatsAppError("notMarked") raised.
+		:param onProgress: Called in another thread with the bytes downloaded and how many there are.
 		:return: Where the file was saved.
 		"""
 		try:
-			info = self._bridge("downloadStart", messageId, timeout=300)
+			with self._progress(messageId, onProgress):
+				info = self._bridge("downloadStart", messageId, timeout=300)
 		except WhatsAppError as e:
 			if e.code == "fileTooLarge":
 				# Said differently from a file too large to send.

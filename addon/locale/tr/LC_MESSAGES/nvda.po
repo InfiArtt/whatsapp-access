@@ -3073,3 +3073,39 @@ msgstr "{addon} kurulu değil"
 #. {time} is when it was pasted, such as 14.05.03.
 msgid "Pasted picture {time}"
 msgstr "Yapıştırılan resim {time}"
+
+#. Translators: Said while a file is sent, at 25, 50 and 75 percent.
+msgid "Sending {name}, {percent} percent"
+msgstr "{name} gönderiliyor, yüzde {percent}"
+
+#. Translators: Said while a file is downloaded, at 25, 50 and 75 percent.
+msgid "Downloading {name}, {percent} percent"
+msgstr "{name} indiriliyor, yüzde {percent}"
+
+#. Translators: How far a file being sent is, said when the user asks. {size} is such as 12 MB.
+msgid "Sending {name}, {percent} percent of {size}"
+msgstr "{name} gönderiliyor, {size} boyutun yüzde {percent} kadarı"
+
+#. Translators: How far a download is, said when the user asks. {size} is such as 12 MB.
+msgid "Downloading {name}, {percent} percent of {size}"
+msgstr "{name} indiriliyor, {size} boyutun yüzde {percent} kadarı"
+
+#. Translators: Said when the user asks about a file being sent whose progress is not known yet.
+msgid "Sending {name}, {seconds} seconds so far"
+msgstr "{name} gönderiliyor, şimdiye kadar {seconds} saniye"
+
+#. Translators: Said when the user asks about a download whose progress is not known yet.
+msgid "Downloading {name}, {seconds} seconds so far"
+msgstr "{name} indiriliyor, şimdiye kadar {seconds} saniye"
+
+#. Translators: Stands for the name of a photo or other file that has none, when saying its progress.
+msgid "file"
+msgstr "dosya"
+
+#. Translators: Said when the user asks how far downloads and uploads are, and there are none.
+msgid "No downloads or uploads in progress"
+msgstr "Süren indirme veya gönderme yok"
+
+#. Translators: In the keyboard shortcuts list.
+msgid "How far downloads and uploads are"
+msgstr "İndirme ve göndermelerin ne kadar ilerlediği"
