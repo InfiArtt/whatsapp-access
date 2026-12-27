@@ -1445,3 +1445,75 @@ def test_whatsapps_own_downloads_are_off_in_the_page_only():
         # WhatsApp changed them: nothing breaks.
         "gone": [False, False],
     }
+
+
+ACTIONS_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const take = (head) => {
+    const start = source.indexOf("\t" + head + "(");
+    const end = source.indexOf("\n\t}\n", start) + 4;
+    return source.slice(start, end);
+};
+const [gating, pinned] = JSON.parse(process.argv[2]);
+const calls = [];
+const wid = { toString: () => "chat" };
+const pins = Array.from({ length: pinned }, (_, i) => ({ chatId: "chat", parentMsgKey: "pin" + i }));
+const loaded = new Set();
+const modules = {
+    "WAWebProtobufsE2E.pb": { Message$PinInChatMessage$Type: { PIN_FOR_ALL: "pin", UNPIN_FOR_ALL: "unpin" } },
+    WAWebSendPinMessageAction: { sendPinInChatMsg: async (o) => calls.push([o.pinType, o.msg.key]) },
+    WAWebMsgActionCapability: { canPinMsg: () => true },
+    WAWebPinInChatCollection: { PinInChatCollection: { getModelsArray: () => pins }, isPinValid: () => true },
+    WAWebPinMsgGatingUtils: gating === "older"
+        ? { getMaxPins: () => 3 }
+        : { getMaxPinsForChat: (chat, count) => (calls.push(["max", String(chat), count]), 3) },
+    JSResourceForInteraction: (name) => ({ load: async () => { loaded.add(name); } }),
+};
+const req = (name) => {
+    if (name === "WAWebRevokeStatusAction" && loaded.has("WAWebStatusDrawerFlow.react")) {
+        return { sendStatusRevokeMsgAction: async (status, msg) => calls.push(["revoke", status, msg.key]) };
+    }
+    if (!(name in modules)) {
+        throw new Error("Unavailable module: " + name);
+    }
+    return modules[name];
+};
+const collections = () => ({
+    Msg: { get: (key) => ({ key, t: Number(key.slice(3)) }) },
+    Status: { getMyStatus: () => "mine" },
+});
+const getMsg = (key) => ({ key, id: { remote: wid } });
+const actions = new Function(
+    "req", "collections", "getMsg", "PIN_DURATIONS",
+    ["async function loadBundle", "async function pinMessage", "function maxPins", "function pinnedOf",
+        "async function deleteMyStatus"].map(take).join("") + "; return { pinMessage, deleteMyStatus };"
+)(req, collections, getMsg, { week: "SevenDays" });
+(gating === "status" ? actions.deleteMyStatus("new") : actions.pinMessage("new", "week"))
+    .then(() => process.stdout.write(JSON.stringify(calls)));
+"""
+
+
+def _action(kind, pinned=0):
+    result = subprocess.run(
+        [NODE, "-e", ACTIONS_HELPER, str(PACKAGE_DIR / "pageBridge.js"), json.dumps([kind, pinned])],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def test_pinning_asks_for_the_limit_of_the_chat_with_the_new_pin_counted():
+    assert _action("newer", 2) == [["max", "chat", 3], ["pin", "new"]]
+    # Full: the oldest makes room first.
+    assert _action("newer", 3) == [["max", "chat", 4], ["unpin", "pin0"], ["pin", "new"]]
+
+
+def test_pinning_still_works_with_the_one_limit_of_older_builds():
+    assert _action("older", 3) == [["unpin", "pin0"], ["pin", "new"]]
+
+
+def test_deleting_a_status_loads_the_part_of_whatsapp_that_does_it():
+    assert _action("status") == [["revoke", "mine", "new"]]

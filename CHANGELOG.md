@@ -20,6 +20,12 @@ Lighter on slow computers and slow connections:
   instead of giving up after one minute and starting again.
 - The chat list is read once at a time, so many changes at once no longer pile up.
 
+Fixed after a change in WhatsApp:
+
+- Pinning a message works again; WhatsApp now has a limit for each chat instead of one for all.
+- Deleting your own status loads the part of WhatsApp that does it, which is no longer there from the start.
+- "Check what works with WhatsApp now" no longer lists the contact's About, which works another way now.
+
 ## [0.14.2]
 
 - The add-on loads again in NVDA 2025: there it did not start at all, and NVDA's log said

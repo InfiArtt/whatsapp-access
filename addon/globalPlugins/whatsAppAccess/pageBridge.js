@@ -2019,7 +2019,7 @@
 			throw new Error("cannotPin");
 		}
 		const pins = pinnedOf(m.id.remote.toString());
-		if (pins.length >= req("WAWebPinMsgGatingUtils").getMaxPins()) {
+		if (pins.length >= maxPins(m.id.remote, pins.length + 1)) {
 			let oldest = pins[0].msg;
 			if (!oldest) {
 				try {
@@ -2035,6 +2035,16 @@
 		}
 		await send({ msg: m, pinType: T.PIN_FOR_ALL, pinExpiryDurationOption: PIN_DURATIONS[duration] || "SevenDays" });
 		return true;
+	}
+
+	// How many messages can be pinned in a chat that would have count of them with the new one.
+	function maxPins(chatWid, count) {
+		// WhatsApp made this depend on the chat, as a group can allow more; older builds have one number.
+		const older = req("WAWebPinMsgGatingUtils");
+		if (typeof older.getMaxPins === "function") {
+			return older.getMaxPins();
+		}
+		return req("WAWebPinMsgGatingUtils").getMaxPinsForChat(chatWid, count);
 	}
 
 	function pinnedOf(chatId) {
@@ -2319,6 +2329,8 @@
 	}
 
 	async function deleteMyStatus(messageId) {
+		// WhatsApp loads this with its Status screen, which the add-on never opens.
+		await loadBundle("WAWebStatusDrawerFlow.react");
 		await req("WAWebRevokeStatusAction").sendStatusRevokeMsgAction(collections().Status.getMyStatus(), getMsg(messageId));
 		return true;
 	}
@@ -3532,7 +3544,7 @@
 			} else if (typeof legacy?.getStatus === "function") {
 				status = await legacy.getStatus({ token: "", wid: wid });
 			} else {
-				status = await req("WAWebStatusContactAction").getStatus(wid);
+				status = await aboutModule("WAWebStatusContactAction", "getStatus").getStatus(wid);
 			}
 			const raw = status && (status.status ?? status.attributes?.status);
 			const text = typeof raw === "string" ? raw.trim() : "";
