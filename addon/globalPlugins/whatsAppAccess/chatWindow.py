@@ -13,7 +13,6 @@ import urllib.parse
 import webbrowser
 from bisect import bisect_right
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import api
@@ -38,6 +37,7 @@ from .moreDialogs import (
 	selectMemberForMenu,
 )
 from .questions import askThreeWay, askYesNo
+from .statusSound import StatusSound
 from .whatsApp import WhatsAppError, WhatsAppSession
 
 MESSAGES_TO_LOAD = 50
@@ -110,6 +110,8 @@ SEARCH_LOOKUPS = {
 }
 # Played in the hidden browser, with no other program: voice notes, audio, and the sound of videos.
 PLAYED_TYPES = ("ptt", "audio", "video", "ptv")
+# How long a status's sound may take to start before the user hears that it is loading.
+STATUS_LOADING_MS = 2000
 # Voice messages and audio have the position slider.
 SEEKABLE_TYPES = ("ptt", "audio")
 POSITION_STEP_SECONDS = 5
@@ -6980,12 +6982,9 @@ class StatusViewer(wx.Dialog):
 		self.openFile = openFile
 		self.describe = describe
 		self.saveFile = save
-		self._playingId: str | None = None
+		self._sound = StatusSound(session, onError=lambda e: wx.CallAfter(self._soundFailed, e))
 		self._liked: set[str] = set()
 		"""Statuses liked in this viewer: each like is a message, so a second press sends nothing."""
-		# Stopping and playing go to the browser one after another, in the order asked: from two threads,
-		# the stop for the status left could arrive after the play for the next one, and cut it off.
-		self._audio = ThreadPoolExecutor(max_workers=1, thread_name_prefix="whatsAppAccess.statusAudio")
 		self.Bind(wx.EVT_WINDOW_DESTROY, self._onDestroy)
 		items = people[personIndex].get("items") or []
 		# Start at the first status not seen yet, as WhatsApp does.
@@ -7065,11 +7064,11 @@ class StatusViewer(wx.Dialog):
 
 	def _onDestroy(self, evt: wx.WindowDestroyEvent) -> None:
 		if evt.GetEventObject() is self:
-			self._audio.shutdown(wait=False)
+			self._sound.close()
 		evt.Skip()
 
 	def move(self, step: int, byPerson: bool = False) -> None:
-		self._audio.submit(self._quietly, self.session.stopAudio)
+		self._sound.stop()
 		person, item = self.person, self.item
 		if byPerson:
 			person += step
@@ -7115,23 +7114,23 @@ class StatusViewer(wx.Dialog):
 
 	def play(self, item: dict, toggle: bool = True) -> None:
 		"""Plays the status's sound in the hidden browser, as voice notes are; a second Enter stops it."""
-		itemId = item["id"]
-		wasThis = self._playingId == itemId
-		self._playingId = itemId
+		request = self._sound.play(item["id"], int(config.conf[CONFIG_SECTION]["statusVolume"]), toggle)
+		wx.CallLater(STATUS_LOADING_MS, self._sayLoading, request)
 
-		volume = int(config.conf[CONFIG_SECTION]["statusVolume"])
+	def _sayLoading(self, request: object) -> None:
+		if self._sound.isLoading(request):
+			# Translators: Announced while the sound of a status takes long to download.
+			ui.message(_("Loading…"))
 
-		def work() -> None:
-			if toggle and wasThis and self.session.stopAudio():
-				self._playingId = None
-				return
-			# Statuses play at their own speed, as in WhatsApp: not at the speed chosen for voice messages,
-			# which the player keeps from the last one. Voice messages set theirs again before playing.
-			self.session.setPlaybackRate(1)
-			self.session.setPlaybackVolume(volume)
-			self.session.playMessage(itemId)
-
-		self._audio.submit(self._quietly, work)
+	def _soundFailed(self, error: Exception) -> None:
+		log.warning(f"WhatsApp Access: the sound of a status did not play: {error}")
+		if not self:
+			return
+		if getattr(error, "code", "") == "disconnected":
+			ui.message(errorText(error))
+			return
+		# Translators: Reported when the sound of a voice or video status could not be downloaded or played.
+		ui.message(_("The sound of this status could not be played. Press Enter to try again."))
 
 	def like(self) -> None:
 		item = self.current
@@ -7219,7 +7218,7 @@ class StatusViewer(wx.Dialog):
 			}[key]()
 			return
 		if key == wx.WXK_ESCAPE:
-			self._audio.submit(self._quietly, self.session.stopAudio)
+			self._sound.stop()
 		evt.Skip()
 
 

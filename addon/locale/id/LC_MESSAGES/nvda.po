@@ -1209,6 +1209,9 @@ msgstr "{section}, sekarang"
 msgid "&Download"
 msgstr "&Unduh"
 
+msgid "The sound of this status could not be played. Press Enter to try again."
+msgstr "Suara status ini tidak bisa diputar. Tekan Enter untuk mencoba lagi."
+
 msgid "This status is only text"
 msgstr "Status ini hanya teks"
 

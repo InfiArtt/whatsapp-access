@@ -64,6 +64,9 @@ MEMORY_TRIM_BYTES = 300 * 1024 * 1024
 # While the WhatsApp window is closed nobody waits for WhatsApp, so memory is looked at more often and given back
 # much sooner: whenever it grew this much since the last time, and once this long after the window closed.
 IDLE_CHECK_SECONDS = 60.0
+# A video's sound comes with the whole video, which on a slow connection takes minutes. Going on to another
+# status, or closing them, ends the wait at once.
+SOUND_DOWNLOAD_SECONDS = 600.0
 IDLE_TRIM_GROWTH_BYTES = 30 * 1024 * 1024
 IDLE_TRIM_DELAY_SECONDS = 10.0
 # In the hidden browser nobody sees pictures, such as everyone's profile photo, so they are neither downloaded
@@ -1435,6 +1438,15 @@ class WhatsAppSession:
 	def playMessage(self, messageId: str, startAt: float = 0) -> None:
 		"""Play a voice message or a video's sound, from startAt seconds."""
 		self._bridge("playMessage", messageId, startAt, timeout=60)
+
+	def startMessage(self, messageId: str) -> None:
+		"""Play a message's sound as playMessage does, without waiting until it is downloaded."""
+		self._bridge("startMessage", messageId)
+
+	def messageStarted(self, messageId: str) -> bool:
+		"""Wait until the message given to startMessage plays. False when it was stopped, or another was
+		played, before it was downloaded."""
+		return bool(self._bridge("messageStarted", messageId, timeout=SOUND_DOWNLOAD_SECONDS))
 
 	def audioPosition(self) -> dict:
 		"""Where the sound playing is: loaded, and then time and duration in seconds, and paused."""

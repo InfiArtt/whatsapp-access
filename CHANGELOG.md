@@ -24,6 +24,15 @@ Also new:
 
 - A voice note sent while you are replying to a message is now a reply to it, as text and files already were.
 
+Fixed in statuses:
+
+- Going quickly through statuses no longer leaves a video silent. Each video passed was still downloaded to its
+  end before the next one could play; now leaving a status stops its download, so the one you are on plays as
+  soon as its own video has arrived.
+- When a status's sound takes long to arrive, "Loading…" is said, and when it cannot be played, that is said
+  too. It used to stay silent.
+- In chats too, a voice message you left while it was loading no longer starts playing later.
+
 Fixed after a change in WhatsApp:
 
 - Pinning a message works again; WhatsApp now has a limit for each chat instead of one for all.

@@ -3068,6 +3068,8 @@
 
 	let player = null;
 	let playerUrl = null;
+	// Stops the download of the sound asked for last, until it plays; null when none is on its way.
+	let loadingSound = null;
 	let playbackRate = 1;
 
 	// 1, 1.5 or 2 times, as in WhatsApp. The pitch stays the same.
@@ -3090,8 +3092,14 @@
 		return playbackVolume;
 	}
 
+	// Also stops a sound still being downloaded, so it neither plays later nor takes the connection from
+	// the next one.
 	function stopAudio() {
-		const wasPlaying = !!(player && !player.paused);
+		const wasPlaying = !!loadingSound || !!(player && !player.paused);
+		if (loadingSound) {
+			loadingSound.abort();
+			loadingSound = null;
+		}
 		if (player) {
 			player.pause();
 			player = null;
@@ -3227,8 +3235,8 @@
 		return bytes;
 	}
 
-	// maxBytes is the most the file may have once decrypted.
-	async function downloadMedia(m, maxBytes) {
+	// maxBytes is the most the file may have once decrypted. signal, if given, stops the download.
+	async function downloadMedia(m, maxBytes, signal) {
 		const info = MEDIA_KEY_INFO[m.type];
 		if (!info || !m.directPath || !m.mediaKey) {
 			throw new Error("noMedia");
@@ -3239,7 +3247,7 @@
 		if (url.origin !== MEDIA_HOST) {
 			throw new Error("noMedia");
 		}
-		const response = await fetch(url.href);
+		const response = await fetch(url.href, { signal: signal });
 		if (!response.ok) {
 			throw new Error("mediaGone:" + response.status);
 		}
@@ -3440,11 +3448,47 @@
 	// A voice note or audio file longer than this is not a real one: 64 MB is hours of speech.
 	const MAX_AUDIO_PLAY_BYTES = 64 * 1024 * 1024;
 
+	// The sound asked for last is the one that plays: whatever played, or was still being downloaded, stops.
+	// Returns false when that happens to this one before it starts.
 	async function playMessage(messageId, startAt) {
 		// getMsg also finds statuses, which are not in the chats' messages.
 		const m = getMsg(messageId);
 		const limit = m.type === "ptt" || m.type === "audio" ? MAX_AUDIO_PLAY_BYTES : MAX_FILE_BYTES;
-		return play(await downloadMedia(m, limit), messageId, startAt);
+		stopAudio();
+		const loading = new AbortController();
+		loadingSound = loading;
+		let blob;
+		try {
+			blob = await downloadMedia(m, limit, loading.signal);
+		} catch (e) {
+			if (loadingSound !== loading) {
+				return false;
+			}
+			loadingSound = null;
+			throw e;
+		}
+		if (loadingSound !== loading) {
+			return false;
+		}
+		loadingSound = null;
+		return play(blob, messageId, startAt);
+	}
+
+	// Playing without waiting for the download, for statuses: the add-on asks for them one after another,
+	// and the next one, or a stop, must not wait until this one has arrived. messageStarted then waits.
+	let starting = null;
+
+	function startMessage(messageId, startAt) {
+		const started = playMessage(messageId, startAt);
+		// A failure is told by messageStarted, if it is still asked for.
+		started.catch(() => {});
+		starting = { messageId: messageId, started: started };
+		return true;
+	}
+
+	// Whether the message startMessage was asked for plays: false when it was stopped or replaced first.
+	async function messageStarted(messageId) {
+		return starting && starting.messageId === messageId ? starting.started : false;
 	}
 
 	async function playRecording() {
@@ -4901,6 +4945,8 @@
 		audioDevices: audioDevices,
 		emojiSuggestions: emojiSuggestions,
 		playMessage: playMessage,
+		startMessage: startMessage,
+		messageStarted: messageStarted,
 		messageActions: messageActions,
 		setTyping: setTyping,
 		forward: forward,

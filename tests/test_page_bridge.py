@@ -1575,3 +1575,86 @@ def test_a_voice_note_without_a_reply_quotes_nothing():
 
 def test_a_voice_note_is_kept_when_the_message_it_replies_to_is_gone():
     assert _sendRecording("gone") == [["noMessage"], True]
+
+
+# The real functions, with downloads that end when the test says, or when they are stopped.
+PLAY_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const between = (from, to) => source.slice(source.indexOf(from), source.indexOf(to));
+const body = between("\tlet player = null;", "\t// Where the sound playing is") +
+    between("\tconst MAX_AUDIO_PLAY_BYTES", "\tasync function playRecording");
+const log = [];
+const downloads = {};
+class Audio {
+    constructor(url) { this.url = url; this.paused = true; }
+    async play() { this.paused = false; log.push("play " + this.url); }
+    pause() { this.paused = true; log.push("pause " + this.url); }
+}
+const downloadMedia = (m, limit, signal) => new Promise((resolve, reject) => {
+    log.push("download " + m.id);
+    downloads[m.id] = { resolve: () => resolve(m.id), reject };
+    signal.addEventListener("abort", () => {
+        log.push("abort " + m.id);
+        // "late" had already arrived when it was stopped.
+        if (m.id !== "late") reject(new Error("AbortError"));
+    });
+});
+const bridge = new Function(
+    "Audio", "URL", "callAudio", "deviceIdFor", "emit", "getMsg", "downloadMedia", "MAX_FILE_BYTES",
+    body + "; return { stopAudio, playMessage, startMessage, messageStarted };"
+)(Audio, { createObjectURL: (b) => b, revokeObjectURL: () => {} }, {}, null, () => {},
+    (id) => ({ id, type: "video" }), downloadMedia, 1);
+(async () => {
+    const result = await new Function("bridge", "downloads", "log", "return (async () => {" + process.argv[2] + "})()")(
+        bridge, downloads, log);
+    process.stdout.write(JSON.stringify([result, log]));
+})();
+"""
+
+
+def _play(steps):
+    result = subprocess.run(
+        [NODE, "-e", PLAY_HELPER, str(PACKAGE_DIR / "pageBridge.js"), steps],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def test_the_next_status_stops_the_download_of_the_one_before():
+    result, log = _play("""
+        bridge.startMessage("a");
+        const first = bridge.messageStarted("a");
+        bridge.startMessage("b");
+        downloads.b.resolve();
+        return [await first, await bridge.messageStarted("b")];
+    """)
+    assert result == [False, True]
+    assert log == ["download a", "abort a", "download b", "play b"]
+
+
+def test_a_sound_stopped_while_loading_does_not_play_later():
+    result, log = _play("""
+        const playing = bridge.playMessage("late");
+        const wasPlaying = bridge.stopAudio();
+        downloads.late.resolve();
+        return [wasPlaying, await playing, bridge.stopAudio()];
+    """)
+    assert result == [True, False, False]
+    assert log == ["download late", "abort late"]
+
+
+def test_a_failed_download_is_told_and_another_can_play():
+    result, log = _play("""
+        bridge.startMessage("a");
+        downloads.a.reject(new Error("mediaGone:404"));
+        const error = await bridge.messageStarted("a").catch((e) => e.message);
+        bridge.startMessage("a");
+        downloads.a.resolve();
+        return [error, await bridge.messageStarted("a")];
+    """)
+    assert result == ["mediaGone:404", True]
+    assert log == ["download a", "download a", "play a"]

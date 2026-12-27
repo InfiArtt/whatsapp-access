@@ -1161,6 +1161,9 @@ msgstr "{section}, açık bölüm"
 msgid "&Download"
 msgstr "&İndir"
 
+msgid "The sound of this status could not be played. Press Enter to try again."
+msgstr "Bu durumun sesi oynatılamadı. Yeniden denemek için Enter'a basın."
+
 msgid "This status is only text"
 msgstr "Bu durum yalnızca metin içeriyor"
 
