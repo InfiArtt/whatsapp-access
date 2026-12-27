@@ -858,6 +858,56 @@
 		}
 	}
 
+	// Closes the chat in WhatsApp's own view, which otherwise keeps its messages drawn, and in memory.
+	function closeInWhatsApp(chatId) {
+		req("WAWebCmd").Cmd.closeChat(getChat(chatId));
+		return true;
+	}
+
+	// Less to download and keep ----------------------------------------------------------------------------
+
+	// WhatsApp Web downloads the photos and voice messages of a chat by itself, to show them. In the hidden
+	// browser nobody sees them, and the add-on fetches what the user opens itself (downloadMedia), so
+	// everything came twice, which a slow connection feels. The user's own setting is not touched: WhatsApp
+	// saves and syncs that, so it is only answered with "off" in this page.
+	const AUTO_DOWNLOADS = ["getAutoDownloadPhotos", "getAutoDownloadAudio", "getAutoDownloadVideos", "getAutoDownloadDocuments"];
+	let autoDownloads = null;
+
+	function setLowData(on) {
+		try {
+			if (on && !autoDownloads) {
+				const prefs = req("WAWebUserPrefsGeneral");
+				const originals = {};
+				for (const name of AUTO_DOWNLOADS) {
+					if (typeof prefs[name] === "function") {
+						originals[name] = prefs[name];
+						prefs[name] = () => false;
+					}
+				}
+				autoDownloads = { prefs: prefs, originals: originals };
+			} else if (!on && autoDownloads) {
+				Object.assign(autoDownloads.prefs, autoDownloads.originals);
+				autoDownloads = null;
+			}
+		} catch (e) {
+			// WhatsApp changed it: it downloads as before.
+		}
+		return !!autoDownloads;
+	}
+
+	// Empties what WhatsApp keeps only to be faster, as it does itself when the browser runs out of memory.
+	function releaseCaches() {
+		try {
+			req("WAWebGetters").clearAllGetterCaches();
+			for (const cache of req("WAWebMemoryPressureCacheRegistry").getMemoryPressureCaches()) {
+				cache.release();
+			}
+		} catch (e) {
+			return false;
+		}
+		return true;
+	}
+
 	// Typing, forwarding, message info, new chats and search -----------------------------------------
 
 	// Tells the other person the user is typing ("composing"), recording, or stopped ("paused").
@@ -4739,6 +4789,7 @@
 		}
 		stopAudio();
 		quietNotifications(false);
+		setLowData(false);
 		unhookMicrophone();
 		watchSpeakers(null);
 		forgetClosedCallAudio();
@@ -4819,6 +4870,9 @@
 		pollInfo: pollInfo,
 		vote: vote,
 		openInWhatsApp: openInWhatsApp,
+		closeInWhatsApp: closeInWhatsApp,
+		setLowData: setLowData,
+		releaseCaches: releaseCaches,
 		watchPresence: watchPresence,
 		isRecording: () => !!recording,
 		sendRecording: sendRecording,

@@ -204,3 +204,13 @@ def test_windows_shutting_down_is_read_from_system_metrics():
     assert browserLauncher.windowsShuttingDown(metrics) is True
     assert asked == [browserLauncher.SM_SHUTTINGDOWN]
     assert browserLauncher.windowsShuttingDown(lambda index: 0) is False
+
+
+def test_parts_nobody_uses_in_a_hidden_browser_are_off_but_not_what_keeps_sites_apart():
+    arguments = browserLauncher.launchArguments(browser("chrome", 159), r"C:\profile", (11, 22))
+    # Chromium takes only the last --disable-features, so there must be one.
+    (features,) = [a for a in arguments if a.startswith("--disable-features=")]
+    names = features.partition("=")[2].split(",")
+    assert {"SpareRendererForSitePerProcess", "WebUIOmniboxPopup", "Translate"} <= set(names)
+    assert len(names) == len(set(names))
+    assert not {"IsolateOrigins", "SitePerProcess", "site-per-process"} & set(names)

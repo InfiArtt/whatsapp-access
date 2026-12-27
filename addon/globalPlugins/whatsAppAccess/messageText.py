@@ -791,6 +791,21 @@ def receiptLines(receipts: dict, isGroup: bool) -> list[str]:
 	return lines
 
 
+def mergeMessages(shown: list[dict], latest: list[dict]) -> list[dict]:
+	"""The messages of a chat after reading them again, oldest first.
+
+	Those in both are brought up to date in place, as one may be being edited or replied to. Those only in
+	shown stay, such as one that came while the chat was read, or older ones loaded since.
+	"""
+	byId = {m.get("id"): m for m in latest}
+	for message in shown:
+		new = byId.pop(message.get("id"), None)
+		if new is not None and new is not message:
+			message.clear()
+			message.update(new)
+	return sorted([*shown, *byId.values()], key=messageTime) if byId else list(shown)
+
+
 def firstUnreadId(messages: list[dict], unread: int) -> str | None:
 	"""The first of the last `unread` messages from other people: where WhatsApp's "unread" divider is."""
 	if unread <= 0:

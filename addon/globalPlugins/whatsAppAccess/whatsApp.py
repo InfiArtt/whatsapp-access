@@ -60,7 +60,31 @@ HEARTBEAT_SECONDS = 20.0
 # this it asks the browser to give memory back, as Chromium does by itself when the computer runs low.
 # Nothing is reloaded, so calls, recordings and uploads go on undisturbed.
 MEMORY_CHECK_SECONDS = 300.0
-MEMORY_TRIM_BYTES = 500 * 1024 * 1024
+MEMORY_TRIM_BYTES = 300 * 1024 * 1024
+# While the WhatsApp window is closed nobody waits for WhatsApp, so memory is given back much sooner: whenever
+# it grew this much since the last time, and once this long after the window closed.
+IDLE_TRIM_GROWTH_BYTES = 30 * 1024 * 1024
+IDLE_TRIM_DELAY_SECONDS = 10.0
+# In the hidden browser nobody sees pictures, such as everyone's profile photo, so they are neither downloaded
+# nor kept in memory. Each is answered with a one-pixel GIF rather than refused: WhatsApp asks its server for a
+# new address when a photo fails. Only <img> pictures from the internet match; the photos, videos and voice
+# messages the add-on opens are fetched another way, and pictures being sent never come from the internet.
+PICTURE_PATTERNS = [{"urlPattern": "https://*", "resourceType": "Image"}]
+BLANK_PICTURE = {
+	"responseCode": 200,
+	"responseHeaders": [
+		{"name": "Content-Type", "value": "image/gif"},
+		{"name": "Access-Control-Allow-Origin", "value": "*"},
+	],
+	"body": "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+}
+# On a slow connection WhatsApp's own code, several megabytes, takes minutes the first time. While parts of
+# the page keep arriving, none taking longer than this, the wait goes on, as while the chats load.
+PAGE_STALLED_SECONDS = 60.0
+PAGE_PROGRESS = (
+	'document.readyState + " " + performance.getEntriesByType("resource").length'
+	' + " " + document.scripts.length + " " + typeof window.require'
+)
 BRIDGE_PATH = os.path.join(os.path.dirname(__file__), "pageBridge.js")
 _BRIDGE_MISSING = 'typeof window.__waAccess === "undefined"'
 # Video previews: a link to a video site, such as YouTube or TikTok, played in a tab of the hidden browser
@@ -202,6 +226,11 @@ def stillLoadingChats(state: dict, waited: float) -> bool:
 	return connected and waited < LOADING_CHATS_TIMEOUT_SECONDS
 
 
+def stillLoadingPage(waited: float, sinceProgress: float) -> bool:
+	"""Whether parts of WhatsApp's page still arrive, as on a slow connection, within the longer wait."""
+	return sinceProgress < PAGE_STALLED_SECONDS and waited < LOADING_CHATS_TIMEOUT_SECONDS
+
+
 def _bridgeWasMissing(error: WhatsAppError, function: str) -> bool:
 	"""Whether a bridge call failed only because window.__waAccess was not there, so its function never ran.
 
@@ -303,6 +332,9 @@ class WhatsAppSession:
 		self._heartbeat: threading.Thread | None = None
 		self._memoryGuard: threading.Thread | None = None
 		self._inCall = False
+		self._windowOpen = False
+		self._trimmedAt = 0
+		"""The bytes of JavaScript in use after memory was last given back."""
 		# The tab playing a video from a link, its session, and while it is being opened.
 		self._previewTargetId: str | None = None
 		self._previewSessionId: str | None = None
@@ -399,6 +431,11 @@ class WhatsAppSession:
 						"Emulation.setUserAgentOverride",
 						{"userAgent": hidden.userAgent, "userAgentMetadata": hidden.userAgentMetadata},
 					)
+					try:
+						self._call("Fetch.enable", {"patterns": PICTURE_PATTERNS})
+					except WhatsAppError as e:
+						# WhatsApp works with its pictures too, only heavier.
+						_log.info(f"WhatsApp Access: pictures are not held back: {e}")
 					# The override applies from the next load, so WhatsApp always opens with it.
 					if not resumed:
 						self._call("Page.navigate", {"url": hidden.url})
@@ -437,6 +474,7 @@ class WhatsAppSession:
 		hashLiteral = json.dumps(self._bridgeHash)
 		started = time.monotonic()
 		deadline = started + READY_TIMEOUT_SECONDS
+		progress, progressAt = None, started
 		while True:
 			# The page may still be loading, or loading again: install the bridge until it is there. A bridge
 			# from another version of the add-on, left in a page that stayed open, is replaced: the new
@@ -464,6 +502,8 @@ class WhatsAppSession:
 					)
 				self.setQuietNotifications(self.quietWhatsAppNotifications)
 				self.setShowNumbers(self.showNumbers)
+				if self._hiddenBrowser:
+					self._bridge("setLowData", True)
 				self._bridge(
 					"setCallAudio",
 					{
@@ -474,7 +514,20 @@ class WhatsAppSession:
 					},
 				)
 				return "ready"
-			if time.monotonic() > deadline and not stillLoadingChats(state, time.monotonic() - started):
+			try:
+				latest = self._evaluate(PAGE_PROGRESS)
+			except WhatsAppError as e:
+				if e.code == "disconnected":
+					raise
+				latest = progress
+			now = time.monotonic()
+			if latest != progress:
+				progress, progressAt = latest, now
+			if (
+				now > deadline
+				and not stillLoadingChats(state, now - started)
+				and not stillLoadingPage(now - started, now - progressAt)
+			):
 				diagnosis = self._diagnosePage()
 				# What the page shows may be chats: names and messages stay out of NVDA's log, which users
 				# attach to bug reports.
@@ -564,7 +617,9 @@ class WhatsAppSession:
 				continue
 			waited = 0.0
 			try:
-				if self.memoryInUse() > MEMORY_TRIM_BYTES:
+				used = self.memoryInUse()
+				idle = not self._windowOpen and not self._inCall
+				if used > MEMORY_TRIM_BYTES or (idle and used > self._trimmedAt + IDLE_TRIM_GROWTH_BYTES):
 					self.trimMemory()
 			except WhatsAppError:
 				pass
@@ -575,8 +630,32 @@ class WhatsAppSession:
 
 	def trimMemory(self) -> None:
 		"""Ask the browser to free what it can: caches, and memory nothing uses any more."""
+		if not self._windowOpen and not self._inCall:
+			try:
+				self._bridge("releaseCaches")
+			except WhatsAppError:
+				# Not linked yet, or WhatsApp changed: the rest still helps.
+				pass
 		self._call("Memory.simulatePressureNotification", {"level": "critical"})
 		self._call("HeapProfiler.collectGarbage")
+		self._trimmedAt = self.memoryInUse()
+
+	def setWindowOpen(self, isOpen: bool) -> None:
+		"""Whether the WhatsApp window is open. Shortly after it closes, WhatsApp's memory is given back."""
+		self._windowOpen = isOpen
+		if isOpen:
+			return
+
+		def trim() -> None:
+			time.sleep(IDLE_TRIM_DELAY_SECONDS)
+			if self._windowOpen or self._inCall or not self.connected:
+				return
+			try:
+				self.trimMemory()
+			except WhatsAppError:
+				pass
+
+		threading.Thread(target=trim, name="whatsAppAccess.trimIdle", daemon=True).start()
 
 	def _trimSoon(self) -> None:
 		def trim() -> None:
@@ -636,6 +715,13 @@ class WhatsAppSession:
 		if sessionId != self._sessionId:
 			if method == "Target.detachedFromTarget" and params.get("sessionId") == self._sessionId:
 				self._lost()
+			return
+		if method == "Fetch.requestPaused":
+			connection = self._connection
+			if connection is not None:
+				connection.notify(
+					"Fetch.fulfillRequest", {"requestId": params.get("requestId"), **BLANK_PICTURE}, sessionId
+				)
 			return
 		if method == "Runtime.bindingCalled" and params.get("name") == EVENT_BINDING:
 			contextId = params.get("executionContextId")
@@ -736,6 +822,10 @@ class WhatsAppSession:
 
 	def chats(self, archived: bool = False) -> list[dict]:
 		return self._bridge("chats", {"archived": archived})
+
+	def closeInWhatsApp(self, chatId: str) -> None:
+		"""Close the chat in WhatsApp Web's own hidden view, which keeps it drawn and in memory until then."""
+		self._bridge("closeInWhatsApp", chatId)
 
 	def messages(self, chatId: str, count: int = 50) -> list[dict]:
 		return self._bridge("messages", chatId, count, timeout=60)

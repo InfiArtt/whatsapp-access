@@ -1386,3 +1386,62 @@ def test_whatsapp_stays_available_while_the_user_is_at_the_window():
         check=True,
     )
     assert json.loads(result.stdout) == [True, True, 1, False, False]
+
+
+LOW_DATA_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const start = source.indexOf("\tconst AUTO_DOWNLOADS");
+const end = source.indexOf("\t// Typing, forwarding, message info");
+let saved = 0;
+const prefs = {
+    getAutoDownloadPhotos: () => true,
+    getAutoDownloadAudio: () => true,
+    getAutoDownloadVideos: () => false,
+    setAutoDownloadPhotos: () => { saved++; },
+};
+let released = 0;
+const modules = {
+    WAWebUserPrefsGeneral: prefs,
+    WAWebGetters: { clearAllGetterCaches: () => { released++; } },
+    WAWebMemoryPressureCacheRegistry: { getMemoryPressureCaches: () => [{ release: () => { released++; } }] },
+};
+const req = (name) => { if (!modules[name]) throw new Error("gone"); return modules[name]; };
+const [setLowData, releaseCaches] =
+    new Function("req", source.slice(start, end) + "; return [setLowData, releaseCaches];")(req);
+const read = () => [prefs.getAutoDownloadPhotos(), prefs.getAutoDownloadAudio(), prefs.getAutoDownloadVideos()];
+const out = { before: read() };
+setLowData(true);
+setLowData(true);
+out.on = read();
+setLowData(false);
+out.off = read();
+out.added = "getAutoDownloadDocuments" in prefs;
+out.saved = saved;
+out.released = [releaseCaches(), released];
+delete modules.WAWebGetters;
+delete modules.WAWebUserPrefsGeneral;
+out.gone = [setLowData(true), releaseCaches()];
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def test_whatsapps_own_downloads_are_off_in_the_page_only():
+    """The user's saved setting, which WhatsApp syncs, is neither changed nor lost."""
+    result = subprocess.run(
+        [NODE, "-e", LOW_DATA_HELPER, str(PACKAGE_DIR / "pageBridge.js")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    assert json.loads(result.stdout) == {
+        "before": [True, True, False],
+        "on": [False, False, False],
+        "off": [True, True, False],
+        "added": False,
+        "saved": 0,
+        "released": [True, 2],
+        # WhatsApp changed them: nothing breaks.
+        "gone": [False, False],
+    }

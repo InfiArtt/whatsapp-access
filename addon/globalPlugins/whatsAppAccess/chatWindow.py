@@ -42,6 +42,8 @@ from .whatsApp import WhatsAppError, WhatsAppSession
 
 MESSAGES_TO_LOAD = 50
 MAX_MESSAGES_TO_REACH_UNREAD = 400
+# How long after a chat closes it is closed in WhatsApp's hidden view too, unless one was opened meanwhile.
+CLOSE_IN_WHATSAPP_DELAY_MS = 3000
 # How long after a message arrives in the open chat it is marked read; see _markSeenSoon.
 MARK_SEEN_DELAY_MS = 1500
 MENTION_SUGGESTIONS = 20
@@ -447,6 +449,9 @@ class ChatWindow(wx.Dialog):
 		self.Bind(wx.EVT_ACTIVATE, self._onActivate)
 		self._online = False
 		self._seenWaiting = False
+		# The chat list is read one at a time: a change that comes while it is read has it read once more after.
+		self._readingChats = False
+		self._readChatsAgain = False
 
 	# Building -------------------------------------------------------------------------------------------
 
@@ -1315,7 +1320,25 @@ class ChatWindow(wx.Dialog):
 			self.SetTitle(title)
 
 	def refreshChats(self, focus: bool = False) -> None:
-		self._run(lambda: self.session.chats(False), lambda chats: self._gotChats(chats, focus))
+		if self._readingChats and not focus:
+			# On a slow computer many changes at once, as after being offline, would otherwise pile up.
+			self._readChatsAgain = True
+			return
+		self._readingChats = True
+
+		def finished() -> None:
+			self._readingChats = False
+			if self._readChatsAgain:
+				self._readChatsAgain = False
+				self.refreshChats()
+
+		def got(chats: list[dict]) -> None:
+			try:
+				self._gotChats(chats, focus)
+			finally:
+				finished()
+
+		self._run(lambda: self.session.chats(False), got, lambda e: finished())
 		if self.tabs.GetSelection() == self.TAB_ARCHIVED:
 			self._run(lambda: self.session.chats(True), self._gotArchived)
 
@@ -1832,6 +1855,7 @@ class ChatWindow(wx.Dialog):
 		if self.chat is not None:
 			sounds.play(sounds.CHAT_CLOSE)
 			self._run(lambda: self.session.watchPresence(""))
+			self._closeInWhatsAppSoon(self.chat["id"])
 		self.chat = None
 		self._messages = []
 		self.conversationPanel.Hide()
@@ -1839,6 +1863,16 @@ class ChatWindow(wx.Dialog):
 		self.Layout()
 		self._focusTab(self.tabs.GetSelection())
 		self.refreshChats()
+
+	def _closeInWhatsAppSoon(self, chatId: str) -> None:
+		"""Close the chat in WhatsApp's hidden view as well, which gives back the memory it takes there. Only
+		when no chat is opened soon after: opening one replaces it anyway, and closing could come after that."""
+
+		def close() -> None:
+			if self and self.chat is None:
+				self._run(lambda: self.session.closeInWhatsApp(chatId), onError=ignoreError)
+
+		wx.CallLater(CLOSE_IN_WHATSAPP_DELAY_MS, close)
 
 	# A conversation -------------------------------------------------------------------------------------
 
@@ -1887,28 +1921,25 @@ class ChatWindow(wx.Dialog):
 		# Load enough to reach the first unread message, as WhatsApp opens a chat there.
 		count = min(MAX_MESSAGES_TO_REACH_UNREAD, max(MESSAGES_TO_LOAD, self._unreadAtOpen + 10))
 
-		def load() -> list[dict]:
+		def openInWhatsApp() -> None:
 			try:
 				self.session.openInWhatsApp(chatId)
 			except WhatsAppError as e:
 				log.debugWarning(f"WhatsApp Access: could not open the chat in WhatsApp's view: {e}")
-			messages = self.session.messages(chatId, count)
-			try:
-				self.session.markSeen(chatId)
-			except WhatsAppError as e:
-				log.debugWarning(f"WhatsApp Access: could not mark the chat as read: {e}")
-			try:
-				pins = self.session.pinnedMessages(chatId)
-			except WhatsAppError as e:
-				log.debugWarning(f"WhatsApp Access: could not read the pinned messages: {e}")
-				pins = []
-			return messages, pins
 
-		def loaded(result: tuple[list[dict], list[dict]]) -> None:
-			messages, pins = result
-			if self.chat and self.chat["id"] == chatId:
-				self._showPins(pins)
+		def load() -> tuple[list[dict], bool]:
+			# The messages first, from what WhatsApp keeps on this computer: everything else may wait for the
+			# network or for WhatsApp to draw the chat, which on a slow connection or computer takes seconds.
+			messages = self.session.messages(chatId, count)
+			if messages:
+				return messages, False
+			openInWhatsApp()
+			return self.session.messages(chatId, count), True
+
+		def loaded(result: tuple[list[dict], bool]) -> None:
+			messages, isOpenInWhatsApp = result
 			self._gotMessages(chatId, messages, opening=True)
+			self._afterOpening(chatId, count, None if isOpenInWhatsApp else openInWhatsApp)
 
 		def loadFailed(error: Exception) -> None:
 			# Only if that chat is still open: the user may have moved on to another one meanwhile.
@@ -1923,11 +1954,54 @@ class ChatWindow(wx.Dialog):
 		self._run(
 			lambda: self.session.watchPresence(chatId), lambda presence: self.onPresence(chatId, presence)
 		)
-		if chat.get("isGroup"):
+
+	def _afterOpening(self, chatId: str, count: int, openInWhatsApp: Callable[[], None] | None) -> None:
+		"""What an opened chat needs besides its messages, each on its own so none waits for another: marked
+		read, its pinned messages, a group's members, and what WhatsApp loads only for a chat open in its view,
+		such as votes and reactions.
+
+		:param openInWhatsApp: Opens the chat in WhatsApp's view, or None when that was done already.
+		"""
+		self._run(lambda: self.session.markSeen(chatId), onError=ignoreError)
+		if not self.chat or self.chat["id"] != chatId:
+			# The user went on to another chat meanwhile, which WhatsApp's view is to show.
+			return
+		self._refreshPins()
+		if self.chat.get("isGroup") and not self.chat.get("isChannel"):
 			self._run(
 				lambda: self.session.participants(chatId),
 				lambda people: self._gotParticipants(chatId, people),
 			)
+		if openInWhatsApp is not None:
+
+			def openAndRead() -> list[dict]:
+				if not self.chat or self.chat["id"] != chatId:
+					return []
+				openInWhatsApp()
+				return self.session.messages(chatId, count)
+
+			self._run(openAndRead, lambda messages: self._updateMessages(chatId, messages), ignoreError)
+
+	def _updateMessages(self, chatId: str, latest: list[dict]) -> None:
+		"""Bring the open chat's lines up to date, touching only those that changed, so NVDA does not read the
+		list again and the selection stays on its message."""
+		if not self.chat or self.chat["id"] != chatId:
+			return
+		merged = messageText.mergeMessages(self._messages, latest)
+		shownIds = {m.get("id") for m in self._messages}
+		selected = self.messageList.GetSelection()
+		selectedId = self._messages[selected].get("id") if 0 <= selected < len(self._messages) else None
+		isGroup = self.chat.get("isGroup", False)
+		self._messages = merged
+		for index, message in enumerate(merged):
+			line = messageText.messageLine(message, isGroup)
+			if message.get("id") not in shownIds:
+				self.messageList.InsertItems([line], index)
+			elif self.messageList.GetString(index) != line:
+				self.messageList.SetString(index, line)
+		index = next((i for i, m in enumerate(merged) if m.get("id") == selectedId), wx.NOT_FOUND)
+		if index != wx.NOT_FOUND and self.messageList.GetSelection() != index:
+			self.messageList.SetSelection(index)
 
 	def _gotMessages(self, chatId: str, messages: list[dict], opening: bool = False) -> None:
 		if not self.chat or self.chat["id"] != chatId:
@@ -6003,6 +6077,9 @@ class ChatWindow(wx.Dialog):
 		if self._online:
 			self._online = False
 			self._run(lambda: self.session.setOnline(False))
+		if self.chat is not None:
+			chatId = self.chat["id"]
+			self._run(lambda: self.session.closeInWhatsApp(chatId), onError=ignoreError)
 		self._onClosed()
 		self.Destroy()
 

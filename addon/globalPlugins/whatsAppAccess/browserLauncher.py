@@ -218,6 +218,18 @@ def chromeUserAgentMetadata(version: tuple[int, ...]) -> dict:
 	}
 
 
+# Parts of the browser nobody uses in a hidden one, turned off to save memory; one a browser does not know is
+# ignored. The second line saves whole processes, some 100 MB together: a renderer kept in reserve for the next
+# site, and the web pages Chrome draws its address bar's suggestions with, loaded ahead of time. The third is
+# Edge looking for names and places in pages. None of them has to do with keeping sites apart, which stays on.
+DISABLED_FEATURES = (
+	*("Translate", "OptimizationHints", "MediaRouter", "BackForwardCache", "AutofillServerCommunication"),
+	*("CalculateNativeWinOcclusion", "SpareRendererForSitePerProcess", "PreloadTopChromeWebUI"),
+	*("WebUIOmniboxPopup", "WebUIOmniboxAimPopup", "WebUIOmniboxFullPopup"),
+	*("msEntityExtraction", "msEntityExtractionProactive"),
+)
+
+
 def launchArguments(
 	browser: InstalledBrowser, profileDir: str, pipeHandles: tuple[int, int] | str
 ) -> list[str]:
@@ -250,10 +262,7 @@ def launchArguments(
 		# Less memory: drawing needs no GPU process, and browser services nobody uses here are left off.
 		# Site isolation stays on: WhatsApp shows media and link previews from anyone, and a separate,
 		# sandboxed renderer per site keeps a flaw in one from reaching the WhatsApp page.
-		(
-			"--disable-features=Translate,OptimizationHints,MediaRouter,"
-			"BackForwardCache,AutofillServerCommunication,CalculateNativeWinOcclusion"
-		),
+		"--disable-features=" + ",".join(DISABLED_FEATURES),
 		"--in-process-gpu",
 		"--disable-background-networking",
 		"--disable-component-update",

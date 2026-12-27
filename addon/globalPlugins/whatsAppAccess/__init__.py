@@ -842,6 +842,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		if self.window is None:
 			self.window = ChatWindow(gui.mainFrame, self.session, self._windowClosed)
 			self.window.calls = self.calls
+			self.session.setWindowOpen(True)
 			self.calls.onChange = self._callChanged
 			self.window.onCallChanged()
 			gui.mainFrame.prePopup()
@@ -857,6 +858,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 	def _windowClosed(self) -> None:
 		self.window = None
+		self.session.setWindowOpen(False)
 
 	# Events from WhatsApp, on the connection's thread -------------------------------------------------
 

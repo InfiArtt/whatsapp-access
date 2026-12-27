@@ -3,6 +3,23 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
+## [Unreleased]
+
+Lighter on slow computers and slow connections:
+
+- A chat opens as soon as its messages are read from this computer. It used to wait for WhatsApp to draw the
+  chat and for its server to confirm the messages were read, which on a slow connection took many seconds.
+  Pinned messages, group members, votes and reactions now follow a moment later, without moving you.
+- Less to download: the hidden browser no longer fetches profile photos, nor the photos and voice messages of
+  a chat you only read. The add-on still downloads what you open, play or save. Your own setting for
+  automatic downloads in WhatsApp is not changed.
+- Less memory: parts of Chrome and Edge a hidden browser never uses are off, about 100 MB on the computer it
+  was measured on. A chat you close is closed in the hidden WhatsApp too, and while the window is closed,
+  memory is given back sooner.
+- The first start on a slow connection waits as long as parts of WhatsApp keep arriving, up to 200 seconds,
+  instead of giving up after one minute and starting again.
+- The chat list is read once at a time, so many changes at once no longer pile up.
+
 ## [0.14.2]
 
 - The add-on loads again in NVDA 2025: there it did not start at all, and NVDA's log said

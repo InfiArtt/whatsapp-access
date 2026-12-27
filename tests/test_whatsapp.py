@@ -757,3 +757,83 @@ def test_a_video_takes_the_place_of_the_one_before_and_is_not_closed_by_it():
     assert session.closePreview(second["generation"]) is True
     assert closed == ["V1", "V2"]
     session.close()
+
+
+def hidden_session(browser, **kwargs):
+    target = cdp.DebuggableBrowser(
+        cdp.Browser("Brave", None, "brave.exe", ""), browser.port, "/devtools/browser/x"
+    )
+    session = whatsApp.WhatsAppSession(findBrowsers=lambda: [target], **kwargs)
+    hidden = whatsApp.HiddenOptions("Mozilla/5.0", {"brands": []}, "https://web.whatsapp.com/")
+    assert session.connect(target, hidden) == "ready"
+    return session
+
+
+def expressions_of(browser):
+    return [m["params"]["expression"] for m in browser.received if m["method"] == "Runtime.evaluate"]
+
+
+def test_the_hidden_browser_gets_blank_pictures_instead_of_downloading_them():
+    answered = threading.Event()
+    browser = page({"window.__waAccess.install()": True, **LINKED})
+    original = browser.handler
+
+    def handler(message):
+        if message["method"] == "Fetch.fulfillRequest":
+            answered.set()
+        return original(message)
+
+    browser.handler = handler
+    session = hidden_session(browser)
+    methods = [m["method"] for m in browser.received]
+    # Before WhatsApp opens, and only pictures: messages' media is fetched by the add-on's own code.
+    assert methods.index("Fetch.enable") < methods.index("Page.navigate")
+    enabled = browser.received[methods.index("Fetch.enable")]["params"]
+    assert enabled == {"patterns": [{"urlPattern": "https://*", "resourceType": "Image"}]}
+    browser.send({"method": "Fetch.requestPaused", "params": {"requestId": "R1"}, "sessionId": "S1"})
+    assert answered.wait(5)
+    answer = next(m for m in browser.received if m["method"] == "Fetch.fulfillRequest")
+    assert answer["sessionId"] == "S1"
+    assert answer["params"]["requestId"] == "R1"
+    assert answer["params"]["responseCode"] == 200
+    assert base64.b64decode(answer["params"]["body"]).startswith(b"GIF89a")
+    assert "window.__waAccess.setLowData(true)" in expressions_of(browser)
+    session.close()
+
+
+def test_the_users_own_browser_keeps_its_pictures_and_downloads():
+    browser = page({"window.__waAccess.install()": True, **LINKED})
+    session = session_for(browser)
+    assert "Fetch.enable" not in [m["method"] for m in browser.received]
+    assert not [e for e in expressions_of(browser) if "setLowData" in e]
+    session.close()
+
+
+@pytest.mark.parametrize(("reopened", "trimmed"), [(False, True), (True, False)])
+def test_memory_is_given_back_after_the_window_closes_unless_it_opens_again(monkeypatch, reopened, trimmed):
+    monkeypatch.setattr(whatsApp, "IDLE_TRIM_DELAY_SECONDS", 0.3)
+    collected = threading.Event()
+    browser = page({"window.__waAccess.install()": True, **LINKED})
+    original = browser.handler
+
+    def handler(message):
+        if message["method"] == "HeapProfiler.collectGarbage":
+            collected.set()
+        return original(message)
+
+    browser.handler = handler
+    session = session_for(browser)
+    session.setWindowOpen(True)
+    session.setWindowOpen(False)
+    if reopened:
+        session.setWindowOpen(True)
+    assert collected.wait(1.5) is trimmed
+    assert ("window.__waAccess.releaseCaches()" in expressions_of(browser)) is trimmed
+    session.close()
+
+
+def test_a_slow_page_is_waited_for_while_parts_of_it_arrive():
+    assert whatsApp.stillLoadingPage(waited=61, sinceProgress=5)
+    # Nothing arrives any more, or it takes too long altogether.
+    assert not whatsApp.stillLoadingPage(waited=130, sinceProgress=whatsApp.PAGE_STALLED_SECONDS)
+    assert not whatsApp.stillLoadingPage(whatsApp.LOADING_CHATS_TIMEOUT_SECONDS, sinceProgress=1)

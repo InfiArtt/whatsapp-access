@@ -689,3 +689,21 @@ def test_how_long_a_call_taken_up_again_has_lasted():
     for since in (None, 0, "x", now + 50):
         assert messageText.callElapsed(since, now) == 0
     assert messageText.callElapsed(1, now) == messageText.MAX_CALL_SECONDS
+
+
+def test_messages_read_again_are_updated_in_place_and_keep_their_order():
+    edited = {"id": "2", "t": 20, "text": "old", "aiWriting": True}
+    shown = [{"id": "1", "t": 10}, edited, {"id": "4", "t": 40, "text": "came meanwhile"}]
+    latest = [{"id": "2", "t": 20, "text": "new"}, {"id": "3", "t": 30}]
+    merged = messageText.mergeMessages(shown, latest)
+    assert [m["id"] for m in merged] == ["1", "2", "3", "4"]
+    # The same object, which may be being edited, without what no longer holds.
+    assert merged[1] is edited
+    assert edited == {"id": "2", "t": 20, "text": "new"}
+
+
+def test_messages_read_again_with_nothing_new_stay_as_they_are():
+    # Same second: the order they were shown in stays.
+    shown = [{"id": "b", "t": 5}, {"id": "a", "t": 5}]
+    assert [m["id"] for m in messageText.mergeMessages(shown, [{"id": "a", "t": 5}])] == ["b", "a"]
+    assert messageText.mergeMessages(shown, []) == shown

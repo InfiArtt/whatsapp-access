@@ -479,5 +479,16 @@ class CdpConnection:
 			raise CdpError(f"{method}: {answer['error'].get('message', answer['error'])}")
 		return answer.get("result", {})
 
+	def notify(self, method: str, params: dict | None = None, sessionId: str | None = None) -> None:
+		"""Send a command without waiting for its answer, which is dropped. Unlike call(), it may be used on
+		the reader thread, such as to answer an event. Does nothing once the connection is gone."""
+		message: dict[str, Any] = {"id": next(self._ids), "method": method, "params": params or {}}
+		if sessionId:
+			message["sessionId"] = sessionId
+		try:
+			self._ws.send(json.dumps(message))
+		except WebSocketError:
+			pass
+
 	def close(self) -> None:
 		self._ws.close()
