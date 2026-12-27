@@ -837,3 +837,13 @@ def test_a_slow_page_is_waited_for_while_parts_of_it_arrive():
     # Nothing arrives any more, or it takes too long altogether.
     assert not whatsApp.stillLoadingPage(waited=130, sinceProgress=whatsApp.PAGE_STALLED_SECONDS)
     assert not whatsApp.stillLoadingPage(whatsApp.LOADING_CHATS_TIMEOUT_SECONDS, sinceProgress=1)
+
+
+def test_memory_is_given_back_by_growth_while_idle_and_by_size_while_in_use():
+    megabyte = 1024 * 1024
+    assert whatsApp.needsTrim(200 * megabyte, trimmedAt=150 * megabyte, idle=True)
+    # A big account at rest is left alone; it holds nothing that could be given back.
+    assert not whatsApp.needsTrim(400 * megabyte, trimmedAt=390 * megabyte, idle=True)
+    # At the window or in a call, a pause is felt: only when it is really a lot.
+    assert not whatsApp.needsTrim(250 * megabyte, trimmedAt=100 * megabyte, idle=False)
+    assert whatsApp.needsTrim(350 * megabyte, trimmedAt=340 * megabyte, idle=False)

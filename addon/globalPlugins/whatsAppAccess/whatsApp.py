@@ -61,8 +61,9 @@ HEARTBEAT_SECONDS = 20.0
 # Nothing is reloaded, so calls, recordings and uploads go on undisturbed.
 MEMORY_CHECK_SECONDS = 300.0
 MEMORY_TRIM_BYTES = 300 * 1024 * 1024
-# While the WhatsApp window is closed nobody waits for WhatsApp, so memory is given back much sooner: whenever
-# it grew this much since the last time, and once this long after the window closed.
+# While the WhatsApp window is closed nobody waits for WhatsApp, so memory is looked at more often and given back
+# much sooner: whenever it grew this much since the last time, and once this long after the window closed.
+IDLE_CHECK_SECONDS = 60.0
 IDLE_TRIM_GROWTH_BYTES = 30 * 1024 * 1024
 IDLE_TRIM_DELAY_SECONDS = 10.0
 # In the hidden browser nobody sees pictures, such as everyone's profile photo, so they are neither downloaded
@@ -224,6 +225,18 @@ def stillLoadingChats(state: dict, waited: float) -> bool:
 	socket = str(state.get("socket") or "")
 	connected = socket not in ("", "LOADING", "PAIRING") and not socket.startswith("UN")
 	return connected and waited < LOADING_CHATS_TIMEOUT_SECONDS
+
+
+def needsTrim(used: int, trimmedAt: int, idle: bool) -> bool:
+	"""Whether to give memory back, with used bytes of JavaScript now and trimmedAt after the last time.
+
+	:param idle: The window is closed and there is no call, so a short pause bothers nobody. Only growth counts
+		then: an account whose chats alone take more than the limit would otherwise pause every minute for
+		nothing.
+	"""
+	if idle:
+		return used > trimmedAt + IDLE_TRIM_GROWTH_BYTES
+	return used > MEMORY_TRIM_BYTES
 
 
 def stillLoadingPage(waited: float, sinceProgress: float) -> bool:
@@ -613,13 +626,13 @@ class WhatsAppSession:
 		while not self._closing:
 			time.sleep(5)
 			waited += 5
-			if waited < MEMORY_CHECK_SECONDS or not self.connected:
+			idle = not self._windowOpen and not self._inCall
+			if waited < (IDLE_CHECK_SECONDS if idle else MEMORY_CHECK_SECONDS) or not self.connected:
 				continue
 			waited = 0.0
 			try:
 				used = self.memoryInUse()
-				idle = not self._windowOpen and not self._inCall
-				if used > MEMORY_TRIM_BYTES or (idle and used > self._trimmedAt + IDLE_TRIM_GROWTH_BYTES):
+				if needsTrim(used, self._trimmedAt, idle):
 					self.trimMemory()
 			except WhatsAppError:
 				pass
