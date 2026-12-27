@@ -1517,3 +1517,61 @@ def test_pinning_still_works_with_the_one_limit_of_older_builds():
 
 def test_deleting_a_status_loads_the_part_of_whatsapp_that_does_it():
     assert _action("status") == [["revoke", "mine", "new"]]
+
+
+VOICE_REPLY_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const start = source.indexOf("\tasync function sendRecording(");
+const body = source.slice(start, source.indexOf("\n\t}\n", start) + 4);
+const quotedId = process.argv[2];
+const calls = [];
+const req = (name) => ({
+    WAWebMediaOpaqueData: { createFromData: async (file) => file },
+    WAWebPrepRawMedia: {
+        prepRawMedia: (data, options) => ({
+            waitForPrep: async () => ({}),
+            sendToChat: async (sent) => {
+                calls.push([options.isPtt, sent.chat, sent.options.quotedMsg || null]);
+                return { messageSendResult: "OK" };
+            },
+        }),
+    },
+})[name];
+const getMsg = (id) => {
+    if (id === "gone") {
+        throw new Error("noMessage");
+    }
+    return "message " + id;
+};
+const bridge = new Function(
+    "req", "getMsg", "chatOrStatus",
+    "let recorded = { file: { type: 'audio/ogg' }, waveform: [] };" + body +
+        "; return { sendRecording, kept: () => recorded !== null };"
+)(req, getMsg, (id) => id);
+bridge.sendRecording("chat", quotedId).catch((e) => calls.push(e.message))
+    .then(() => process.stdout.write(JSON.stringify([calls, bridge.kept()])));
+"""
+
+
+def _sendRecording(quotedId):
+    result = subprocess.run(
+        [NODE, "-e", VOICE_REPLY_HELPER, str(PACKAGE_DIR / "pageBridge.js"), quotedId],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def test_a_voice_note_replies_to_the_chosen_message():
+    assert _sendRecording("chosen") == [[[True, "chat", "message chosen"]], False]
+
+
+def test_a_voice_note_without_a_reply_quotes_nothing():
+    assert _sendRecording("") == [[[True, "chat", None]], False]
+
+
+def test_a_voice_note_is_kept_when_the_message_it_replies_to_is_gone():
+    assert _sendRecording("gone") == [["noMessage"], True]

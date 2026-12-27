@@ -3816,10 +3816,13 @@ class ChatWindow(wx.Dialog):
 			self._saySendingBusy()
 			return
 		generation = self._recordingGeneration
+		quotedId = self._replyTo["id"] if self._replyTo else ""
 		self._sendingIn.add(chatId)
 
 		def sent(result: Any) -> None:
 			self._sendingDone(chatId)
+			if quotedId and self._replyTo is not None and self._replyTo.get("id") == quotedId:
+				self._cancelReply(announce=False)
 			if generation != self._recordingGeneration:
 				return
 			self._hasRecording = False
@@ -3832,7 +3835,7 @@ class ChatWindow(wx.Dialog):
 			ui.message(_("Voice note sent"))
 
 		self._run(
-			lambda: (self.session.stopAudio(), self.session.sendRecording(chatId)),
+			lambda: (self.session.stopAudio(), self.session.sendRecording(chatId, quotedId)),
 			sent,
 			lambda error: self._sendingDone(chatId),
 		)

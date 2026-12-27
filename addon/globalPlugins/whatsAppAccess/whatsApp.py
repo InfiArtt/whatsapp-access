@@ -1426,8 +1426,8 @@ class WhatsAppSession:
 	def isRecording(self) -> bool:
 		return bool(self._bridge("isRecording"))
 
-	def sendRecording(self, chatId: str) -> None:
-		self._bridge("sendRecording", chatId, timeout=120)
+	def sendRecording(self, chatId: str, quotedId: str = "") -> None:
+		self._bridge("sendRecording", chatId, quotedId, timeout=120)
 
 	def playRecording(self) -> None:
 		self._bridge("playRecording")

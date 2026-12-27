@@ -2964,11 +2964,12 @@
 		return true;
 	}
 
-	async function sendRecording(chatId) {
+	async function sendRecording(chatId, quotedId) {
 		if (!recorded) {
 			throw new Error("noRecording");
 		}
 		const chat = chatOrStatus(chatId);
+		const options = quotedId ? { quotedMsg: getMsg(quotedId) } : {};
 		const note = recorded;
 		const data = await req("WAWebMediaOpaqueData").createFromData(note.file, note.file.type);
 		const prep = req("WAWebPrepRawMedia").prepRawMedia(data, { isPtt: true });
@@ -2982,7 +2983,7 @@
 		} catch (e) {
 			// WhatsApp still sends the voice note without its bars.
 		}
-		const result = await prep.sendToChat({ chat: chat, options: {} });
+		const result = await prep.sendToChat({ chat: chat, options: options });
 		const status = result && result.messageSendResult;
 		if (status && status !== "OK") {
 			throw new Error("sendFailed:" + status);

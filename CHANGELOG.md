@@ -20,6 +20,10 @@ Lighter on slow computers and slow connections:
   instead of giving up after one minute and starting again.
 - The chat list is read once at a time, so many changes at once no longer pile up.
 
+Also new:
+
+- A voice note sent while you are replying to a message is now a reply to it, as text and files already were.
+
 Fixed after a change in WhatsApp:
 
 - Pinning a message works again; WhatsApp now has a limit for each chat instead of one for all.

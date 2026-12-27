@@ -161,7 +161,8 @@ background for new messages and calls.
 - **Shift+Enter** starts a new line. **Ctrl+B**, **Ctrl+I** and **Ctrl+Shift+X** make the selected text
   bold, italic or struck through, as in WhatsApp; pressed again, they take it off. Messages are read
   without the formatting marks; Alt+C shows them as written.
-- To answer one message, select it and press **Alt+R**; Escape cancels the reply.
+- To answer one message, select it and press **Alt+R**, then write or record a voice note; Escape cancels
+  the reply.
 - **Attach** (Alt+A) opens WhatsApp's attach menu: **Document**, **Photos and videos**, **Audio**,
   **Contact**, **Poll**, in a group **Event**, and **Sticker**. Files chosen with Document go as
   documents, even photos; with the others they go as photos, videos or audio. You can also copy files
