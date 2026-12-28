@@ -3415,3 +3415,27 @@ msgstr "Di daftar file, hapus filenya dari kiriman"
 
 msgid "Discard the files"
 msgstr "Buang semua file"
+
+msgid "all, or {count} people"
+msgstr "semua, atau {count} orang"
+
+msgid "@all in a file's caption notifies nobody. Send it as a message of its own"
+msgstr "@all di keterangan file tidak memberi tahu siapa pun. Kirim sebagai pesan tersendiri"
+
+msgid "everyone"
+msgstr "semua"
+
+msgid "all, everyone in the group"
+msgstr "all, semua orang di grup"
+
+msgid "Change group p&hoto…"
+msgstr "Ganti &foto grup…"
+
+msgid "Remo&ve group photo"
+msgstr "&Hapus foto grup"
+
+msgid "Choose a group photo"
+msgstr "Pilih foto grup"
+
+msgid "Remove the group's photo?"
+msgstr "Hapus foto grup?"

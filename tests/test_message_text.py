@@ -21,6 +21,37 @@ def test_group_member_about_stays_in_the_same_row():
     assert messageText.memberAboutLine("İlk satır\nİkinci satır") == "About: İlk satır İkinci satır"
 
 
+PEOPLE = [{"id": "1", "name": "Alfian"}, {"id": "2", "name": "Budi", "pushname": "Sam"}]
+
+
+@pytest.mark.parametrize(
+    ("typed", "offered"),
+    [
+        ("", ["@all", "1", "2"]),
+        ("all", ["@all"]),
+        ("everyone", ["@all"]),
+        # Half typed, it may well be someone's name: people come first, so nobody mentions all by habit.
+        ("al", ["1", "@all"]),
+        ("sam", ["2"]),
+        ("zz", []),
+    ],
+)
+def test_all_is_offered_among_the_people_to_mention(typed, offered):
+    assert [p["id"] for p in messageText.mentionMatches(PEOPLE, typed, True, 20)] == offered
+    withoutAll = [personId for personId in offered if personId != "@all"]
+    assert [p["id"] for p in messageText.mentionMatches(PEOPLE, typed, False, 20)] == withoutAll
+
+
+def test_all_keeps_its_place_when_many_people_match():
+    many = [{"id": str(n), "name": f"Al {n}"} for n in range(30)]
+    for typed, place in (("", 0), ("al", 19)):
+        offered = messageText.mentionMatches(many, typed, True, 20)
+        assert len(offered) == 20
+        assert offered[place]["id"] == messageText.EVERYONE_ID
+    # What it writes is what WhatsApp looks for in the text, in every language.
+    assert messageText.mentionText(offered[place]) == "all"
+
+
 def test_the_profile_about_is_one_line():
     assert messageText.oneLineAbout("Busy\r\nat work ") == "Busy at work"
     assert messageText.oneLineAbout(None) == ""

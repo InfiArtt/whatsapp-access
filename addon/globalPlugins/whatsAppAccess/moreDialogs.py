@@ -4,6 +4,7 @@
 
 """Dialogs for polls, events, your status, profile, privacy and managing a group."""
 
+import os
 import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
@@ -243,6 +244,21 @@ class TextStatusDialog(wx.Dialog):
 		)
 
 
+def choosePicture(parent: wx.Window, title: str) -> str | None:
+	"""Ask for a picture file; None when the user cancels."""
+	dialog = wx.FileDialog(
+		parent,
+		title,
+		# Translators: The file type in the dialog for choosing a profile photo.
+		wildcard=_("Pictures") + "|*.jpg;*.jpeg;*.png;*.webp;*.bmp",
+		style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST,
+	)
+	try:
+		return dialog.GetPath() if dialog.ShowModal() == wx.ID_OK else None
+	finally:
+		dialog.Destroy()
+
+
 class ProfileDialog(wx.Dialog):
 	"""The user's name, About text and photo, as in WhatsApp's profile."""
 
@@ -289,22 +305,13 @@ class ProfileDialog(wx.Dialog):
 		self.name.SetFocus()
 
 	def _choosePhoto(self, evt: wx.CommandEvent) -> None:
-		dialog = wx.FileDialog(
-			self,
-			# Translators: The title of the dialog for choosing a profile photo.
-			_("Choose a profile photo"),
-			# Translators: The file type in the dialog for choosing a profile photo.
-			wildcard=_("Pictures") + "|*.jpg;*.jpeg;*.png;*.webp;*.bmp",
-			style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST,
-		)
-		try:
-			if dialog.ShowModal() == wx.ID_OK:
-				self.photo = dialog.GetPath()
-				# Translators: Shown and read out after choosing a new profile photo, with its file name.
-				self.photoText.SetLabel(_("New photo: {name}").format(name=dialog.GetFilename()))
-				ui.message(self.photoText.GetLabel())
-		finally:
-			dialog.Destroy()
+		# Translators: The title of the dialog for choosing a profile photo.
+		path = choosePicture(self, _("Choose a profile photo"))
+		if path:
+			self.photo = path
+			# Translators: Shown and read out after choosing a new profile photo, with its file name.
+			self.photoText.SetLabel(_("New photo: {name}").format(name=os.path.basename(path)))
+			ui.message(self.photoText.GetLabel())
 
 	def _removePhoto(self, evt: wx.CommandEvent) -> None:
 		self.photo = ""
@@ -390,8 +397,19 @@ class PrivacyDialog(wx.Dialog):
 		return result
 
 
+# The longest name and description WhatsApp takes for a group.
+GROUP_NAME_LENGTH = 100
+GROUP_DESCRIPTION_LENGTH = 2048
+
+
+def canManageGroup(abilities: dict) -> bool:
+	"""Whether Manage group has anything for the user: its admins, and in most groups every member, who may
+	change its name, description and photo unless the admins keep that to themselves."""
+	return any(abilities.get(key) for key in ("admin", "canSetSubject", "canSetDescription", "canSetPhoto"))
+
+
 class ManageGroupDialog(wx.Dialog):
-	"""A group's name, description, settings, invite link and members, for its admins."""
+	"""A group's name, description, photo, settings, invite link and members: what the user may change in it."""
 
 	SETTINGS = (
 		# Translators: A group setting, like WhatsApp's.
@@ -404,75 +422,111 @@ class ManageGroupDialog(wx.Dialog):
 		("member_add_mode", "memberAdd", lambda: _("All members can add &others")),
 	)
 
-	def __init__(self, parent: "ChatWindow", chat: dict, abilities: dict) -> None:
+	def __init__(
+		self,
+		window: "ChatWindow",
+		chat: dict,
+		abilities: dict,
+		*,
+		parent: wx.Dialog | None = None,
+		onChanged: Callable[[], None] | None = None,
+	) -> None:
+		"""
+		:param abilities: What the user may do in the group, with its description, from chatAbilities.
+		:param onChanged: Called after each change WhatsApp accepted, also once this dialog is closed.
+		"""
 		# Translators: The title of the dialog that manages a group, with its name.
-		super().__init__(parent, title=_("Manage {name}").format(name=chat.get("title", "")))
+		title = _("Manage {name}").format(name=chat.get("title", ""))
+		super().__init__(parent or window, title=title)
 		self.privateMemberId: str | None = None
-		self.window = parent
+		self.window = window
 		self.chat = chat
-		chatId = chat["id"]
-		session = parent.session
+		self._onChanged = onChanged
 		sizer = wx.BoxSizer(wx.VERTICAL)
+		if abilities.get("canSetSubject"):
+			self._addName(sizer)
+		if abilities.get("canSetDescription"):
+			self._addDescription(sizer, abilities.get("description") or "")
+		if abilities.get("canSetPhoto"):
+			self._addButtons(
+				sizer,
+				# Translators: A button that chooses a picture for a group's photo.
+				(_("Change group p&hoto…"), self._choosePhoto),
+				# Translators: A button that removes a group's photo.
+				(_("Remo&ve group photo"), self._removePhoto),
+			)
+		if abilities.get("canSetSettings"):
+			self._addSettings(sizer, abilities)
+		buttons: list[tuple[str, Callable[[], None]]] = []
+		if abilities.get("admin"):
+			buttons += [
+				# Translators: A button that copies a group's invite link.
+				(_("&Copy invite link"), lambda: self._link(False)),
+				# Translators: A button that makes a new invite link, so the old one stops working.
+				(_("Rese&t invite link"), lambda: self._link(True)),
+			]
+		if abilities.get("canAdd"):
+			# Translators: A button that adds people to a group.
+			buttons.append((_("Add mem&bers…"), lambda: window._addMembers(chat, self._changed)))
+		if abilities.get("admin"):
+			# Translators: A button that lists a group's members, to remove them or make them admins.
+			buttons.append((_("Membe&rs…"), self._members))
+		if buttons:
+			self._addButtons(sizer, *buttons)
+		# Translators: The button that closes Manage group.
+		sizer.Add(wx.Button(self, wx.ID_CANCEL, label=_("Close")), 0, wx.ALIGN_RIGHT | wx.ALL, 8)
+		self.SetSizerAndFit(sizer)
+		self.CentreOnParent()
+		first = next((child for child in self.GetChildren() if child.AcceptsFocus()), None)
+		if first:
+			first.SetFocus()
+
+	def _addName(self, sizer: wx.Sizer) -> None:
 		self.name = _labeled(
 			self,
 			sizer,
 			# Translators: The label of a group's name in Manage group.
 			_("Group &name:"),
-			lambda: wx.TextCtrl(self, value=chat.get("title", ""), size=(420, -1)),
+			lambda: wx.TextCtrl(self, value=self.chat.get("title", ""), size=(420, -1)),
 		)
+		self.name.SetMaxLength(GROUP_NAME_LENGTH)
 		# Translators: A button that saves a group's new name.
 		self._button(sizer, _("Save na&me"), lambda: self._save("subject", self.name.GetValue().strip()))
+
+	def _addDescription(self, sizer: wx.Sizer, description: str) -> None:
 		self.description = _labeled(
 			self,
 			sizer,
 			# Translators: The label of a group's description.
 			_("&Description:"),
-			lambda: wx.TextCtrl(self, style=wx.TE_MULTILINE, size=(420, 80)),
+			lambda: wx.TextCtrl(self, value=description, style=wx.TE_MULTILINE, size=(420, 80)),
 		)
-		# Translators: A button that saves a group's description.
-		self.saveDescription = self._button(
+		self.description.SetMaxLength(GROUP_DESCRIPTION_LENGTH)
+		self._button(
 			sizer,
 			# Translators: A button that saves a group's description.
 			_("Save descr&iption"),
 			lambda: self._save("description", self.description.GetValue().strip()),
 		)
-		# Until WhatsApp has given the description, an empty box would save an empty description over it.
-		self.description.Disable()
-		self.saveDescription.Disable()
+
+	def _addSettings(self, sizer: wx.Sizer, abilities: dict) -> None:
 		for setting, key, label in self.SETTINGS:
 			box = wx.CheckBox(self, label=label())
 			box.SetValue(bool(abilities.get(key)))
 			box.Bind(wx.EVT_CHECKBOX, lambda evt, setting=setting, box=box: self._setting(setting, box))
 			sizer.Add(box, 0, wx.LEFT | wx.RIGHT | wx.TOP, 8)
+
+	def _addButtons(self, sizer: wx.Sizer, *buttons: tuple[str, Callable[[], None]]) -> None:
 		row = wx.BoxSizer(wx.HORIZONTAL)
-		for label, action in (
-			# Translators: A button that copies a group's invite link.
-			(_("&Copy invite link"), lambda: self._link(False)),
-			# Translators: A button that makes a new invite link, so the old one stops working.
-			(_("Rese&t invite link"), lambda: self._link(True)),
-			# Translators: A button that adds people to a group.
-			(_("Add mem&bers…"), lambda: parent._addMembers(chat)),
-			# Translators: A button that lists a group's members, to remove them or make them admins.
-			(_("Membe&rs…"), self._members),
-		):
+		for label, action in buttons:
 			button = wx.Button(self, label=label)
 			button.Bind(wx.EVT_BUTTON, lambda evt, action=action: action())
 			row.Add(button, 0, wx.RIGHT, 6)
 		sizer.Add(row, 0, wx.ALL, 8)
-		# Translators: The button that closes Manage group.
-		sizer.Add(wx.Button(self, wx.ID_CANCEL, label=_("Close")), 0, wx.ALIGN_RIGHT | wx.ALL, 8)
-		self.SetSizerAndFit(sizer)
-		self.CentreOnParent()
-		self.name.SetFocus()
-		parent._run(lambda: session.contactInfo(chatId), self._gotDescription)
 
-	def _gotDescription(self, info: dict) -> None:
-		if not self:
-			# Closed before WhatsApp answered.
-			return
-		self.description.ChangeValue(info.get("description", "") or "")
-		self.description.Enable()
-		self.saveDescription.Enable()
+	def _changed(self) -> None:
+		if self._onChanged is not None:
+			self._onChanged()
 
 	def _button(self, sizer: wx.Sizer, label: str, action: Callable[[], None]) -> wx.Button:
 		button = wx.Button(self, label=label)
@@ -483,25 +537,49 @@ class ManageGroupDialog(wx.Dialog):
 	def _save(self, field: str, value: str) -> None:
 		if field == "subject" and not value:
 			return
-		# Translators: Reported after a group's name or description was saved.
-		self.window._run(
-			lambda: self.window.session.setGroupInfo(self.chat["id"], field, value),
-			# Translators: Reported after a group's name or description was saved.
-			lambda r: ui.message(_("Saved")),
-		)
+		window, chatId = self.window, self.chat["id"]
+
+		def saved(result: Any) -> None:
+			if field == "subject":
+				window._groupRenamed(chatId, value)
+			self._saved()
+
+		window._run(lambda: window.session.setGroupInfo(chatId, field, value), saved)
+
+	def _saved(self) -> None:
+		# Translators: Reported after a group's name, description or photo was saved.
+		ui.message(_("Saved"))
+		self._changed()
+
+	def _choosePhoto(self) -> None:
+		# Translators: The title of the dialog for choosing a group's photo.
+		path = choosePicture(self, _("Choose a group photo"))
+		if path:
+			self._setPhoto(path)
+
+	def _removePhoto(self) -> None:
+		# Translators: Asked before removing a group's photo; the title is of a question in Manage group.
+		if askYesNo(self, _("Remove the group's photo?"), _("Manage group")):
+			self._setPhoto(None)
+
+	def _setPhoto(self, path: str | None) -> None:
+		window, chatId = self.window, self.chat["id"]
+		window._run(lambda: window.session.setGroupPhoto(chatId, path), lambda r: self._saved())
 
 	def _setting(self, setting: str, box: wx.CheckBox) -> None:
 		on = box.GetValue()
+
+		def done(result: Any) -> None:
+			# Translators: Reported after a group setting was turned on or off.
+			ui.message(_("On") if on else _("Off"))
+			self._changed()
 
 		def failed(error: Exception) -> None:
 			if box:
 				box.SetValue(not on)
 
 		self.window._run(
-			lambda: self.window.session.setGroupSetting(self.chat["id"], setting, on),
-			# Translators: Reported after a group setting was turned on or off.
-			lambda r: ui.message(_("On") if on else _("Off")),
-			failed,
+			lambda: self.window.session.setGroupSetting(self.chat["id"], setting, on), done, failed
 		)
 
 	def _link(self, reset: bool) -> None:
@@ -595,8 +673,12 @@ class ManageGroupDialog(wx.Dialog):
 			_("Manage group"),
 		):
 			return
-		self.window._run(
-			lambda: self.window.session.changeParticipants(self.chat["id"], action, [person["id"]]),
+
+		def done(result: Any) -> None:
 			# Translators: Reported after changing a group member, such as "Done: Make group admin".
-			lambda r: ui.message(_("Done: {action}").format(action=label)),
+			ui.message(_("Done: {action}").format(action=label))
+			self._changed()
+
+		self.window._run(
+			lambda: self.window.session.changeParticipants(self.chat["id"], action, [person["id"]]), done
 		)

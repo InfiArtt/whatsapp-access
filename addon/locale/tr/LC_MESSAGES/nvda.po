@@ -3172,3 +3172,27 @@ msgstr "Dosya listesinde dosyayı kaldırır"
 
 msgid "Discard the files"
 msgstr "Dosyalardan vazgeçer"
+
+msgid "all, or {count} people"
+msgstr "herkes veya {count} kişi"
+
+msgid "@all in a file's caption notifies nobody. Send it as a message of its own"
+msgstr "Dosya açıklamasındaki @all kimseye bildirim göndermez. Onu ayrı bir mesaj olarak gönderin"
+
+msgid "everyone"
+msgstr "herkes"
+
+msgid "all, everyone in the group"
+msgstr "all, gruptaki herkes"
+
+msgid "Change group p&hoto…"
+msgstr "Grup &fotoğrafını değiştir…"
+
+msgid "Remo&ve group photo"
+msgstr "Grup fotoğrafını ka&ldır"
+
+msgid "Choose a group photo"
+msgstr "Grup fotoğrafı seçin"
+
+msgid "Remove the group's photo?"
+msgstr "Grup fotoğrafı kaldırılsın mı?"

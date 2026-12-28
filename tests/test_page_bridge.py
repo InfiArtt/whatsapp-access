@@ -1851,3 +1851,115 @@ def test_closing_the_statuses_forgets_them():
     """
     )
     assert log == ["download a", "play a"]
+
+
+GROUP_HELPER = r"""
+const fs = require("fs");
+const [action, options] = JSON.parse(process.argv[2]);
+const wid = (value) => {
+    const [user, server] = value.split("@");
+    return { user, server, toString: () => value };
+};
+const people = Array.from({ length: options.size || 3 }, (_, n) => ({ id: wid(100 + n + "@lid") }));
+const calls = [];
+const group = {
+    id: wid("group@g.us"),
+    groupMetadata: {
+        desc: "Rules",
+        restrict: !!options.restrict,
+        canSetSubject: () => !options.restrict || !!options.admin,
+        canSetDescription: () => !options.restrict || !!options.admin,
+        canSetGroupProperty: () => !!options.admin,
+        participants: {
+            length: people.length,
+            getModelsArray: () => people,
+            iAmMember: () => true,
+            iAmAdmin: () => !!options.admin,
+            iAmRestrictedMember: () => !!options.restrict && !options.admin,
+            canAdd: () => !!options.admin,
+        },
+    },
+};
+const modules = {
+    WAWebCollections: { Chat: { get: () => group }, Contact: { get: (id) => ({ id, name: "P" + id.user }) } },
+    WAWebUserPrefsMeUser: {},
+    WAWebWidFactory: { createWid: wid },
+    WAWebABProps: { getABPropConfigValue: (name) => (name === "admin_only_mention_everyone_group_size" ? 33 : 0) },
+    WAWebSendTextMsgChatAction: {
+        sendTextMsgToChat: async (chat, text, sent) => {
+            calls.push([text, !!sent.maybeNonJidMentioned, (sent.mentionedJidList || []).map(String)]);
+            return { messageSendResult: "OK" };
+        },
+    },
+    WAWebProfilePicThumbCollection: { ProfilePicThumbCollection: { gadd: (id) => "photo of " + id } },
+    WAWebProfilePicThumbAction: { deleteProfilePic: async (thumb) => calls.push(thumb) },
+};
+if (!options.older) {
+    modules.WAWebNonJidMentionUtils = { hasMentionAll: () => true };
+}
+globalThis.window = {
+    require(name) {
+        if (!(name in modules)) throw new Error("Unavailable module: " + name);
+        return modules[name];
+    },
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const bridge = window.__waAccess;
+(async () => {
+    let result = null;
+    if (action === "choices") {
+        const choices = bridge.mentionChoices("group@g.us");
+        result = [choices.people.length, choices.everyone];
+    } else if (action === "send") {
+        await bridge.sendText("group@g.us", options.text, "", options.mentions);
+        result = calls;
+    } else if (action === "info") {
+        const { abilities } = await bridge.contactInfo("group@g.us");
+        const keys = ["canSetSubject", "canSetDescription", "canSetPhoto", "canSetSettings"];
+        result = [abilities.description, ...keys.map((key) => abilities[key])];
+    } else {
+        await bridge.setProfilePhoto(null, "group@g.us");
+        result = calls;
+    }
+    process.stdout.write(JSON.stringify(result));
+})();
+"""
+
+
+def _group(action, **options):
+    result = subprocess.run(
+        [NODE, "-e", GROUP_HELPER, str(PACKAGE_DIR / "pageBridge.js"), json.dumps([action, options])],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def test_all_is_offered_as_whatsapp_allows_it():
+    assert _group("choices", size=32) == [32, True]
+    # From the size WhatsApp sets, only for admins.
+    assert _group("choices", size=33) == [33, False]
+    assert _group("choices", size=33, admin=True) == [33, True]
+    assert _group("choices", size=3, older=True) == [3, False]
+
+
+def test_all_is_sent_as_one_mention_of_everyone():
+    everyone = {"id": "@all", "name": "all"}
+    person = {"id": "101@lid", "name": "P101"}
+    assert _group("send", text="@all and @P101", mentions=[everyone, person]) == [
+        ["@all and @101", True, ["101@lid"]]
+    ]
+    # Typed without choosing it, or nobody mentioned: a plain message.
+    assert _group("send", text="@all hello", mentions=[]) == [["@all hello", False, []]]
+
+
+def test_the_group_info_says_what_the_user_may_change():
+    assert _group("info") == ["Rules", True, True, True, False]
+    assert _group("info", restrict=True) == ["Rules", False, False, False, False]
+    assert _group("info", restrict=True, admin=True) == ["Rules", True, True, True, True]
+
+
+def test_a_groups_photo_is_removed_from_the_group_not_the_user():
+    assert _group("photo") == ["photo of group@g.us"]

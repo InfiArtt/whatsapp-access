@@ -835,6 +835,32 @@
 			.sort((a, b) => unsaved(a.name) - unsaved(b.name) || a.name.localeCompare(b.name));
 	}
 
+	// The id the add-on gives "@all", which is nobody's own.
+	const EVERYONE_ID = "@all";
+
+	// Whether the user may mention everyone in the group with "@all": in larger groups only its admins, from
+	// the size WhatsApp sets.
+	function canMentionAll(chat) {
+		try {
+			const people = chat.groupMetadata.participants;
+			if (typeof req("WAWebNonJidMentionUtils").hasMentionAll !== "function") {
+				return false;
+			}
+			const adminsOnlyFrom =
+				Number(req("WAWebABProps").getABPropConfigValue("admin_only_mention_everyone_group_size")) || 33;
+			return !!people.iAmAdmin() || people.length < adminsOnlyFrom;
+		} catch (e) {
+			// A WhatsApp without it.
+			return false;
+		}
+	}
+
+	// Who the message box offers after "@": the group's people, and whether "@all" is offered too.
+	function mentionChoices(chatId) {
+		const people = participants(chatId);
+		return { people: people, everyone: people.length > 0 && canMentionAll(getChat(chatId)) };
+	}
+
 	// Emoji by name, for ":grin" in the message box: WhatsApp's own emoji search, which puts the user's
 	// recent emoji first. Its names are English; WhatsApp has none in Indonesian.
 	const EMOJI_DICTIONARY = "WAWebLocalesCldrEmojiSuggestionEn";
@@ -903,6 +929,10 @@
 		const chat = getChat(chatId);
 		const options = quotedId ? { quotedMsg: getMsg(quotedId) } : {};
 		text = mentionInto(options, chat, text, mentions);
+		if ((mentions || []).some((mention) => mention.id === EVERYONE_ID)) {
+			// WhatsApp then looks for "@all" in the text itself. One message tells everyone; nobody is listed.
+			options.maybeNonJidMentioned = true;
+		}
 		const result = await req("WAWebSendTextMsgChatAction").sendTextMsgToChat(chat, text, options);
 		const status = result && result.messageSendResult;
 		if (status && status !== "OK") {
@@ -1887,6 +1917,8 @@
 				canSetSubject: ask(() => gm.canSetSubject()),
 				canSetDescription: ask(() => gm.canSetDescription()),
 				canSetSettings: ask(() => gm.canSetGroupProperty()),
+				canSetPhoto: ask(() => people.iAmMember() && !people.iAmRestrictedMember()),
+				description: gm.desc || "",
 				announce: !!gm.announce,
 				restrict: !!gm.restrict,
 				approval: !!gm.membershipApprovalMode,
@@ -2520,8 +2552,10 @@
 	}
 
 	// A square 640-pixel JPEG made from the uploaded picture, as WhatsApp's own cropper makes.
-	async function setProfilePhoto(uploadId) {
-		const thumb = req("WAWebProfilePicThumbCollection").ProfilePicThumbCollection.gadd(meWid());
+	// The user's own photo, or a group's when chatId is given.
+	async function setProfilePhoto(uploadId, chatId) {
+		const wid = chatId ? getChat(chatId).id : meWid();
+		const thumb = req("WAWebProfilePicThumbCollection").ProfilePicThumbCollection.gadd(wid);
 		const action = req("WAWebProfilePicThumbAction");
 		if (!uploadId) {
 			await action.deleteProfilePic(thumb);
@@ -3929,6 +3963,7 @@
 				description: gm.desc || "",
 				created: gm.creation || 0,
 				creator: owner,
+				abilities: chatAbilities(chatId),
 				participants: people
 					.map((p) => {
 						const id = String(p.id);
@@ -5171,6 +5206,7 @@
 		cancelRecording: cancelRecording,
 		pauseRecording: pauseRecording,
 		participants: participants,
+		mentionChoices: mentionChoices,
 		quietNotifications: quietNotifications,
 		setShowNumbers: setShowNumbers,
 		heartbeat: heartbeat,

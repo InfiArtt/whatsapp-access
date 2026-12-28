@@ -148,15 +148,17 @@ background for new messages and calls.
 - in a group, start a group voice call or join the one going on;
 - notifications for this chat, archive, mute, pin, mark as read or unread, favorites (when your
   account has them), and disappearing messages (off, 24 hours, 7 days, 90 days);
-- for a group's admins, **Manage group**: name, description, who may send or edit, approving new
-  members, the invite link (copy or reset), adding members, and each member's menu to make them an
+- in a group, **Manage group**, also a button in the group's info: its name, description and photo, for
+  every member unless the admins keep that to themselves; and for admins who may send or edit, approving
+  new members, the invite link (copy or reset), adding members, and each member's menu to make them an
   admin or remove them;
 - block or unblock, report, clear chat, exit group or delete chat, each asked before it is done.
 
 ### Writing and sending
 
 - Write in **Type a message** (Alt+E) and press **Enter** to send. Type @ in a group to mention
-  someone: Up and Down Arrow choose, Enter picks. Type : and part of an emoji's English name, such as
+  someone: Up and Down Arrow choose, Enter picks. **@all**, first in that list, mentions everyone in the
+  group at once; in larger groups WhatsApp keeps it for the admins. Type : and part of an emoji's English name, such as
   :grin or :fire, for emoji: Left and Right Arrow choose, Enter picks.
 - **Shift+Enter** starts a new line. **Ctrl+B**, **Ctrl+I** and **Ctrl+Shift+X** make the selected text
   bold, italic or struck through, as in WhatsApp; pressed again, they take it off. Messages are read

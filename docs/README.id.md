@@ -149,7 +149,8 @@ pesan baru dan panggilan.
 - di grup, memulai panggilan suara grup atau bergabung ke panggilan yang sedang berlangsung;
 - notifikasi untuk chat ini, arsipkan, bisukan, sematkan, tandai sudah atau belum dibaca, favorit
   (kalau akun Anda punya), dan pesan sementara (mati, 24 jam, 7 hari, 90 hari);
-- untuk admin grup, **Kelola grup**: nama, deskripsi, siapa yang boleh mengirim atau mengubah info,
+- di grup, **Kelola grup**, juga tombol di info grup: nama, deskripsi, dan foto grup, untuk semua anggota
+  kecuali admin membatasinya; dan untuk admin, siapa yang boleh mengirim atau mengubah info,
   persetujuan anggota baru, tautan undangan (salin atau atur ulang), menambah anggota, dan menu tiap
   anggota untuk menjadikannya admin atau mengeluarkannya;
 - blokir atau buka blokir, laporkan, bersihkan chat, keluar dari grup atau hapus chat, masing-masing
@@ -158,7 +159,8 @@ pesan baru dan panggilan.
 ### Menulis dan mengirim
 
 - Tulis di **Ketik pesan** (Alt+E) lalu tekan **Enter** untuk mengirim. Ketik @ di grup untuk
-  menyebut seseorang: panah atas dan bawah memilih, Enter mengambilnya. Ketik : dan awal nama emoji
+  menyebut seseorang: panah atas dan bawah memilih, Enter mengambilnya. **@all**, yang pertama di daftar
+  itu, menyebut semua orang di grup sekaligus; di grup besar WhatsApp hanya mengizinkannya untuk admin. Ketik : dan awal nama emoji
   dalam bahasa Inggris, seperti :grin atau :fire, untuk emoji: panah kiri dan kanan memilih, Enter
   mengambilnya.
 - **Shift+Enter** membuat baris baru. **Ctrl+B**, **Ctrl+I**, dan **Ctrl+Shift+X** membuat teks yang

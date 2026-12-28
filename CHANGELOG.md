@@ -29,6 +29,12 @@ Also new:
 - Enter on a text message shows all of it in a read-only box, to read by character, word or line, with buttons to
   reply and to copy it. Alt+C still does this for any message with text.
 - In a group message's menu, **People mentioned** opens the private chat or profile of each person mentioned.
+- **@all** mentions everyone in a group: type @ and choose it, first in the list. In larger groups WhatsApp keeps
+  it for the admins, and then it is not offered to others. It works in messages, not in the captions of files.
+- **Manage group** is also a button in the group's info, and no longer only for admins: every member can change the
+  name and description where the group lets them, as in WhatsApp. The info shows what was changed at once.
+- A group's photo can be changed or removed in Manage group.
+- Manage group opens with the description already in it, without asking WhatsApp for the whole group again.
 
 Fixed in mentions:
 

@@ -856,6 +856,10 @@ class WhatsAppSession:
 		"""Send text, as a reply to quotedId if given. mentions are {id, name} of people written as "@name"."""
 		self._bridge("sendText", chatId, text, quotedId, mentions or [], timeout=60)
 
+	def mentionChoices(self, chatId: str) -> dict:
+		"""people: a group's people, for @mentions; everyone: whether the user may write @all."""
+		return self._bridge("mentionChoices", chatId)
+
 	def participants(self, chatId: str, includeAbout: bool = False) -> list[dict]:
 		"""The people in a group other than the user: id, name (as saved in contacts) and pushname."""
 		return self._bridge("participants", chatId, includeAbout)
@@ -1036,6 +1040,11 @@ class WhatsAppSession:
 	def setGroupSetting(self, chatId: str, setting: str, on: bool) -> None:
 		"""announcement, restrict, membership_approval_mode or member_add_mode."""
 		self._bridge("setGroupSetting", chatId, setting, on, timeout=60)
+
+	def setGroupPhoto(self, chatId: str, path: str | None) -> None:
+		"""A picture file, cropped square as WhatsApp does; None removes the photo."""
+		uploadId = self._upload(path) if path else None
+		self._bridge("setProfilePhoto", uploadId, chatId, timeout=120)
 
 	def inviteLink(self, chatId: str, reset: bool = False) -> str:
 		return self._bridge("inviteLink", chatId, reset, timeout=60)

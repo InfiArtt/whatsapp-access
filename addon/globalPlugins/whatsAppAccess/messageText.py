@@ -21,6 +21,45 @@ def nameSearchKey(text: str) -> str:
 	return unicodedata.normalize("NFC", text).casefold().replace("i\u0307", "i").replace("ı", "i")
 
 
+# "@all" among the people to mention, as pageBridge.js knows it. WhatsApp reads "@all" in every language.
+EVERYONE_ID = "@all"
+
+
+def mentionText(person: dict) -> str:
+	"""The name an @mention of this person writes in the message box."""
+	return person.get("mention") or person.get("name", "")
+
+
+def _mentionMatches(person: dict, typed: str) -> bool:
+	"""Whether any word of the person's contact name or WhatsApp name starts with what was typed."""
+	if not typed:
+		return True
+	# The name as a mention writes it, without the words saying someone is not a contact.
+	name = mentionText(person)
+	words = nameSearchKey(f"{name} {person.get('pushname', '')}").split()
+	return any(word.startswith(typed) for word in words) or nameSearchKey(name).startswith(typed)
+
+
+def mentionMatches(people: list[dict], typed: str, withEveryone: bool, limit: int) -> list[dict]:
+	"""Who to offer for "@" and what was typed after it, already as nameSearchKey gives it.
+
+	"@all" comes first, but after the people while only part of it is typed: "@al" may well be for Alice.
+	"""
+	matches = [person for person in people if _mentionMatches(person, typed)][:limit]
+	if not withEveryone:
+		return matches
+	# Translators: What a user may type after "@" to find "@all", besides "all" itself. One word.
+	word = _("everyone")
+	# Translators: "@all" among the people to mention in a group.
+	name = _("all, everyone in the group")
+	everyone = {"id": EVERYONE_ID, "name": name, "mention": "all", "pushname": word}
+	if typed in ("", "all", nameSearchKey(word)):
+		return [everyone, *matches][:limit]
+	if _mentionMatches(everyone, typed):
+		return [*matches[: limit - 1], everyone]
+	return matches
+
+
 def aboutLine(text: str) -> str:
 	# Translators: The About text in a WhatsApp contact's profile.
 	return _("About: {text}").format(text=text or "-")

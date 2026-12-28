@@ -36,6 +36,7 @@ from .moreDialogs import (
 	ProfileDialog,
 	TextStatusDialog,
 	addMemberActions,
+	canManageGroup,
 	selectMemberForMenu,
 )
 from .questions import askThreeWay, askYesNo
@@ -1166,6 +1167,7 @@ class ChatWindow(wx.Dialog):
 		self.composeBox.Bind(wx.EVT_TEXT_ENTER, lambda evt: self._sendText())
 		self.composeBox.Bind(wx.EVT_TEXT, self._onComposeText)
 		self._participants: list[dict] = []
+		self._canMentionAll = False
 		self._mentionMatches: list[dict] = []
 		self._emojiMatches: list[str] = []
 		self._emojiIndex = -1
@@ -1911,6 +1913,7 @@ class ChatWindow(wx.Dialog):
 		self._presence = None
 		self._presenceText = ""
 		self._participants = []
+		self._canMentionAll = False
 		self._mentions = {}
 		self._attachments = []
 		draft = self._drafts.get(chat["id"], "")
@@ -1976,8 +1979,8 @@ class ChatWindow(wx.Dialog):
 		self._refreshPins()
 		if self.chat.get("isGroup") and not self.chat.get("isChannel"):
 			self._run(
-				lambda: self.session.participants(chatId),
-				lambda people: self._gotParticipants(chatId, people),
+				lambda: self.session.mentionChoices(chatId),
+				lambda choices: self._gotMentionChoices(chatId, choices),
 			)
 		if openInWhatsApp is not None:
 
@@ -3258,6 +3261,10 @@ class ChatWindow(wx.Dialog):
 		for item in items:
 			known = [{"id": pid, "name": name} for name, pid in self._mentions.items()]
 			item.mentions = [m for m in known if f"@{m['name']}" in item.caption] or item.mentions
+		if any(m["id"] == messageText.EVERYONE_ID for item in items for m in item.mentions):
+			# Translators: Said when files are sent with "@all" in a caption: WhatsApp Web marks it as a mention of
+			# everyone only in text messages.
+			ui.message(_("@all in a file's caption notifies nobody. Send it as a message of its own"))
 		self._attachments = items
 		if typed:
 			# It goes out with the files now; if that fails, it is still their caption.
@@ -3341,9 +3348,10 @@ class ChatWindow(wx.Dialog):
 
 	# Mentioning people in a group -----------------------------------------------------------------------
 
-	def _gotParticipants(self, chatId: str, people: list[dict]) -> None:
+	def _gotMentionChoices(self, chatId: str, choices: dict) -> None:
 		if self.chat and self.chat["id"] == chatId:
-			self._participants = people
+			self._participants = choices.get("people") or []
+			self._canMentionAll = bool(choices.get("everyone"))
 
 	def _onComposeText(self, evt: wx.CommandEvent) -> None:
 		self._updateButtons()
@@ -3385,15 +3393,26 @@ class ChatWindow(wx.Dialog):
 			self._closeMentions()
 			return
 		typed = messageText.nameSearchKey(match.group(1))
-		matches = [p for p in self._participants if _nameMatches(p, typed)][:MENTION_SUGGESTIONS]
+		matches = messageText.mentionMatches(
+			self._participants, typed, self._canMentionAll, MENTION_SUGGESTIONS
+		)
 		hadMatches = bool(self._mentionMatches)
 		self._mentionMatches = matches
 		self._mentionIndex = -1
 		if matches and not hadMatches:
+			count = sum(p["id"] != messageText.EVERYONE_ID for p in matches)
+			if count == len(matches):
+				# Translators: Read out when the user types "@" in a group: how many people can be chosen.
+				offered = _("{count} people").format(count=count)
+			elif count:
+				# Translators: Read out when the user types "@" in a group: everyone at once (@all), or one of
+				# this many people, can be chosen.
+				offered = _("all, or {count} people").format(count=count)
+			else:
+				offered = matches[0]["name"]
 			ui.message(
 				withHint(
-					# Translators: Read out when the user types "@" in a group: how many people can be chosen.
-					_("{count} people").format(count=len(matches)),
+					offered,
 					# Translators: A hint after the number of people who can be mentioned.
 					_("Up and Down Arrow to choose, Enter to add"),
 				)
@@ -3497,8 +3516,8 @@ class ChatWindow(wx.Dialog):
 		before, after = text[:position], text[position:]
 		match = _MENTION_PATTERN.search(before)
 		start = match.end() - len(match.group(1)) - 1 if match else position
-		inserted = f"@{_mentionText(person)} "
-		self._mentions[_mentionText(person)] = person["id"]
+		inserted = f"@{messageText.mentionText(person)} "
+		self._mentions[messageText.mentionText(person)] = person["id"]
 		self._closeMentions()
 		self.composeBox.ChangeValue(before[:start] + inserted + after)
 		self.composeBox.SetInsertionPoint(start + len(inserted))
@@ -4468,10 +4487,11 @@ class ChatWindow(wx.Dialog):
 				)
 			# Translators: An item in a chat's More options menu, like WhatsApp's.
 			menu.AppendSubMenu(ephemeralMenu, _("&Disappearing messages"))
-		if isGroup and abilities.get("admin"):
-			# Translators: An item in a group's More options menu, for its admins: name, settings, members, link.
+		if isGroup and canManageGroup(abilities):
+			# Translators: An item in a group's More options menu: name, description, photo, and for its admins
+			# settings, members and link.
 			add(menu, _("Manage &group\u2026"), lambda: self._manageGroup(chat, abilities))
-		elif isGroup and abilities.get("canAdd"):
+		if isGroup and abilities.get("canAdd") and not abilities.get("admin"):
 			# Translators: An item in a group's More options menu: adds people to it.
 			add(menu, _("Add mem&bers\u2026"), lambda: self._addMembers(chat))
 		menu.AppendSeparator()
@@ -4921,7 +4941,7 @@ class ChatWindow(wx.Dialog):
 
 		self._run(lambda: self.session.exitGroup(chat["id"], answer == wx.ID_YES), done)
 
-	def _addMembers(self, chat: dict) -> None:
+	def _addMembers(self, chat: dict, onAdded: Callable[[], None] | None = None) -> None:
 		def pick(contacts: list[dict]) -> None:
 			# Translators: The title and button of the list of people to add to a group.
 			dialog = ChatPickerDialog(self, contacts, title=_("Add members"), okLabel=_("&Add"))
@@ -4945,10 +4965,20 @@ class ChatWindow(wx.Dialog):
 				else:
 					# Translators: Reported after people were added to a group.
 					ui.message(_("Added"))
+				if onAdded is not None:
+					onAdded()
 
 			self._run(lambda: self.session.changeParticipants(chat["id"], "add", chosen), done)
 
 		self._run(self.session.contactChoices, pick)
+
+	def _groupRenamed(self, chatId: str, title: str) -> None:
+		"""Show a group's new name at once, in the open chat and the chat list."""
+		if self.chat and self.chat["id"] == chatId:
+			self.chat["title"] = title
+			self.chatButton.SetLabel(self._headerLabel(self.chat, self._presenceText))
+			self._updateTitle()
+		self.refreshChats()
 
 	def _manageGroup(self, chat: dict, abilities: dict) -> None:
 		dialog = ManageGroupDialog(self, chat, abilities)
@@ -6188,21 +6218,6 @@ class ChatWindow(wx.Dialog):
 		self.Destroy()
 
 
-def _nameMatches(person: dict, typed: str) -> bool:
-	"""Whether any word of the person's contact name or WhatsApp name starts with what was typed."""
-	if not typed:
-		return True
-	# The name as a mention writes it, without the words saying someone is not a contact.
-	name = _mentionText(person)
-	words = messageText.nameSearchKey(f"{name} {person.get('pushname', '')}").split()
-	return any(word.startswith(typed) for word in words) or messageText.nameSearchKey(name).startswith(typed)
-
-
-def _mentionText(person: dict) -> str:
-	"""The name an @mention of this person writes in the message box."""
-	return person.get("mention") or person.get("name", "")
-
-
 class ContactInfoDialog(wx.Dialog):
 	"""Contact or group info, as WhatsApp shows it: details to read line by line, then a list of groups
 	in common or of the group's people."""
@@ -6238,19 +6253,19 @@ class ContactInfoDialog(wx.Dialog):
 			size=(500, 200),
 		)
 		sizer.Add(details, 1, wx.EXPAND | wx.BOTTOM, 6)
+		self._details = details
 		if isGroup:
-			self._people = info.get("participants") or []
-			self._shownMembers = self._people
+			self._info = info
+			if groupId and canManageGroup(info.get("abilities") or {}):
+				# Translators: A button in the group info: name, description, photo, and for admins settings and
+				# members.
+				manage = wx.Button(self, label=_("Manage &group\u2026"))
+				manage.Bind(wx.EVT_BUTTON, lambda evt: self._manage())
+				sizer.Add(manage, 0, wx.BOTTOM, 6)
 			self._memberLabels: dict[str, str] = {}
 			self._aboutCache: dict[str, str] = {}
-			for person in self._people:
-				name = messageText.sender({"fromMe": True}) if person.get("isMe") else person["name"]
-				if person.get("admin"):
-					# Translators: A group member who is an admin, in the group info's list.
-					name = _("{name}, admin").format(name=name)
-				self._memberLabels[person["id"]] = name
-				if about := person.get("about"):
-					self._aboutCache[person["id"]] = about
+			self._setPeople(info)
+			self._shownMembers = self._people
 			items = [self._memberLine(person["id"]) for person in self._people]
 			label = self._participantsLabel()
 			if self._people:
@@ -6300,6 +6315,48 @@ class ContactInfoDialog(wx.Dialog):
 		self.CentreOnParent()
 		details.SetFocus()
 
+	def _setPeople(self, info: dict) -> None:
+		self._people = info.get("participants") or []
+		for person in self._people:
+			name = messageText.sender({"fromMe": True}) if person.get("isMe") else person["name"]
+			if person.get("admin"):
+				# Translators: A group member who is an admin, in the group info's list.
+				name = _("{name}, admin").format(name=name)
+			self._memberLabels[person["id"]] = name
+			if about := person.get("about"):
+				self._aboutCache[person["id"]] = about
+
+	def _manage(self) -> None:
+		chat = {"id": self._groupId, "title": self._info.get("title", "")}
+		dialog = ManageGroupDialog(
+			self._window, chat, self._info["abilities"], parent=self, onChanged=self._readAgain
+		)
+		try:
+			dialog.ShowModal()
+			memberId = dialog.privateMemberId
+		finally:
+			dialog.Destroy()
+		if memberId:
+			self._choosePrivateMember(memberId)
+
+	def _readAgain(self) -> None:
+		"""Show what was changed in Manage group."""
+		if not self:
+			# Closed before WhatsApp had saved the change.
+			return
+
+		def show(info: dict) -> None:
+			if not self:
+				return
+			self._info = info
+			self._details.ChangeValue("\n".join(infoLines(info, "")))
+			hadPeople = bool(self._people)
+			self._setPeople(info)
+			if hadPeople:
+				self._showMembers()
+
+		self._window._run(lambda: self._window.session.contactInfo(self._groupId), show)
+
 	def _selectedMemberId(self) -> str | None:
 		return _selectedId(self._peopleList, self._shownMembers)
 
@@ -6311,6 +6368,9 @@ class ContactInfoDialog(wx.Dialog):
 		return messageText.groupMemberLine(self._memberLabels[personId], self._aboutCache.get(personId, ""))
 
 	def _filterMembers(self, evt: wx.CommandEvent) -> None:
+		self._showMembers()
+
+	def _showMembers(self) -> None:
 		query = messageText.nameSearchKey(self._memberSearch.GetValue().strip())
 		adminOnly = self._memberFilter.GetSelection() == 1
 		shown = [
