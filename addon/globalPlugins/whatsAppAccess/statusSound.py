@@ -26,6 +26,8 @@ class StatusSound:
 		self._request: object | None = None
 		"""The last request to play; None once stopped. Work for any other request is left undone."""
 		self._loading: object | None = None
+		self._next: str | None = None
+		"""The status to have ready once the one shown plays."""
 		# Stopping and playing go to the browser one after another, in the order asked: from two threads,
 		# the stop for the status left could arrive after the play for the next one, and cut it off. Nothing
 		# here may wait for a download: that would hold up the statuses after it.
@@ -40,13 +42,20 @@ class StatusSound:
 		self._orders.submit(self._start, request, itemId, volume, again)
 		return request
 
+	def expect(self, itemId: str | None) -> None:
+		"""The status that comes next, if it has sound: downloaded once the one shown has arrived."""
+		self._next = itemId
+		if self._loading is None:
+			self._prepareNext()
+
 	def stop(self) -> None:
 		self._itemId = self._request = self._loading = None
 		self._orders.submit(self._stop)
 
 	def close(self) -> None:
-		"""Nothing asked for before plays or is told any more."""
-		self._itemId = self._request = self._loading = None
+		"""Nothing asked for before plays or is told any more, and what was downloaded is let go."""
+		self._itemId = self._request = self._loading = self._next = None
+		self._orders.submit(self._forget)
 		self._orders.shutdown(wait=False)
 
 	def isLoading(self, request: object) -> bool:
@@ -56,6 +65,24 @@ class StatusSound:
 		# Without a connection nothing plays either.
 		with contextlib.suppress(WhatsAppError):
 			self._session.stopAudio()
+
+	def _forget(self) -> None:
+		with contextlib.suppress(WhatsAppError):
+			self._session.forgetStatuses()
+
+	def _prepareNext(self) -> None:
+		itemId = self._next
+		if itemId is not None:
+			# Closed meanwhile, from the user's thread: nothing comes next any more.
+			with contextlib.suppress(RuntimeError):
+				self._orders.submit(self._prepare, itemId)
+
+	def _prepare(self, itemId: str) -> None:
+		if self._next != itemId:
+			return
+		# When it cannot be had now, it is downloaded when it is shown, and a failure is told then.
+		with contextlib.suppress(WhatsAppError):
+			self._session.prepareStatus(itemId)
 
 	def _start(self, request: object, itemId: str, volume: int, again: bool) -> None:
 		if self._request is not request:
@@ -68,7 +95,7 @@ class StatusSound:
 			# which the player keeps from the last one. Voice messages set theirs again before playing.
 			self._session.setPlaybackRate(1)
 			self._session.setPlaybackVolume(volume)
-			self._session.startMessage(itemId)
+			self._session.startStatus(itemId)
 		except WhatsAppError as e:
 			self._failed(request, e)
 			return
@@ -78,7 +105,7 @@ class StatusSound:
 
 	def _wait(self, request: object, itemId: str) -> None:
 		try:
-			self._session.messageStarted(itemId)
+			self._session.statusStarted(itemId)
 		except WhatsAppError as e:
 			self._failed(request, e)
 			return
@@ -87,6 +114,7 @@ class StatusSound:
 	def _started(self, request: object) -> None:
 		if self._loading is request:
 			self._loading = None
+			self._prepareNext()
 
 	def _failed(self, request: object, error: Exception) -> None:
 		self._started(request)

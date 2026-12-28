@@ -29,6 +29,10 @@ Fixed in statuses:
 - Going quickly through statuses no longer leaves a video silent. Each video passed was still downloaded to its
   end before the next one could play; now leaving a status stops its download, so the one you are on plays as
   soon as its own video has arrived.
+- Statuses play at once as you go through them, like videos in TikTok: while one plays, the next one with sound
+  is downloaded. Only one ahead, up to 16 MB, and only after the one you are on has arrived. It is not marked
+  as seen until you get to it. Going back to the last one, or playing it again, does not download it twice.
+  All of it is let go when you close the statuses.
 - When a status's sound takes long to arrive, "Loading…" is said, and when it cannot be played, that is said
   too. It used to stay silent.
 - In chats too, a voice message you left while it was loading no longer starts playing later.

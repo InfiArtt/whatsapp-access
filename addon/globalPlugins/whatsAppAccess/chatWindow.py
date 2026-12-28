@@ -112,6 +112,8 @@ SEARCH_LOOKUPS = {
 PLAYED_TYPES = ("ptt", "audio", "video", "ptv")
 # How long a status's sound may take to start before the user hears that it is loading.
 STATUS_LOADING_MS = 2000
+# How many statuses after the one shown are looked through for the next one with sound, to download it.
+STATUS_LOOK_AHEAD = 3
 # Voice messages and audio have the position slider.
 SEEKABLE_TYPES = ("ptt", "audio")
 POSITION_STEP_SECONDS = 5
@@ -7045,6 +7047,7 @@ class StatusViewer(wx.Dialog):
 		# Voice and video statuses play by themselves, as in WhatsApp.
 		if item.get("type") in PLAYED_TYPES:
 			self.play(item, toggle=False)
+		self._sound.expect(self._nextPlayed())
 		if not item.get("viewed"):
 			item["viewed"] = True
 			person["unread"] = max(0, int(person.get("unread") or 0) - 1)
@@ -7067,22 +7070,34 @@ class StatusViewer(wx.Dialog):
 			self._sound.close()
 		evt.Skip()
 
+	def _beside(self, person: int, item: int, step: int) -> tuple[int, int]:
+		"""The person and status one step on or back; the person is outside the list past either end."""
+		item += step
+		if item >= len(self.people[person].get("items") or []):
+			return person + 1, 0
+		if item < 0:
+			person -= 1
+			item = len(self.people[person].get("items") or []) - 1 if person >= 0 else 0
+		return person, item
+
+	def _nextPlayed(self) -> str | None:
+		"""The next status with sound, if it is one of the few after this one."""
+		person, item = self.person, self.item
+		for _step in range(STATUS_LOOK_AHEAD):
+			person, item = self._beside(person, item, 1)
+			if person >= len(self.people):
+				return None
+			items = self.people[person].get("items") or []
+			if item < len(items) and items[item].get("type") in PLAYED_TYPES:
+				return items[item]["id"]
+		return None
+
 	def move(self, step: int, byPerson: bool = False) -> None:
 		self._sound.stop()
-		person, item = self.person, self.item
 		if byPerson:
-			person += step
-			item = 0
+			person, item = self.person + step, 0
 		else:
-			item += step
-			count = len(self.people[person].get("items") or [])
-			if item >= count:
-				person, item = person + 1, 0
-			elif item < 0:
-				person -= 1
-				item = (
-					len(self.people[person].get("items") or []) - 1 if 0 <= person < len(self.people) else 0
-				)
+			person, item = self._beside(self.person, self.item, step)
 		if not 0 <= person < len(self.people):
 			# Translators: Reported at the first or last status update.
 			ui.message(_("No more status updates"))

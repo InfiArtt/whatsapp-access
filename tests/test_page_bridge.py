@@ -1593,7 +1593,7 @@ class Audio {
 }
 const downloadMedia = (m, limit, signal) => new Promise((resolve, reject) => {
     log.push("download " + m.id);
-    downloads[m.id] = { resolve: () => resolve(m.id), reject };
+    downloads[m.id] = { resolve: (mb) => resolve({ id: m.id, size: (mb || 1) * 1024 * 1024 }), reject };
     signal.addEventListener("abort", () => {
         log.push("abort " + m.id);
         // "late" had already arrived when it was stopped.
@@ -1602,9 +1602,9 @@ const downloadMedia = (m, limit, signal) => new Promise((resolve, reject) => {
 });
 const bridge = new Function(
     "Audio", "URL", "callAudio", "deviceIdFor", "emit", "getMsg", "downloadMedia", "MAX_FILE_BYTES",
-    body + "; return { stopAudio, playMessage, startMessage, messageStarted };"
-)(Audio, { createObjectURL: (b) => b, revokeObjectURL: () => {} }, {}, null, () => {},
-    (id) => ({ id, type: "video" }), downloadMedia, 1);
+    body + "; return { stopAudio, playMessage, startStatus, statusStarted, prepareStatus, forgetStatuses };"
+)(Audio, { createObjectURL: (b) => b.id, revokeObjectURL: () => {} }, {}, null, () => {},
+    (id) => ({ id, type: "video" }), downloadMedia, 200 * 1024 * 1024);
 (async () => {
     const result = await new Function("bridge", "downloads", "log", "return (async () => {" + process.argv[2] + "})()")(
         bridge, downloads, log);
@@ -1626,11 +1626,11 @@ def _play(steps):
 
 def test_the_next_status_stops_the_download_of_the_one_before():
     result, log = _play("""
-        bridge.startMessage("a");
-        const first = bridge.messageStarted("a");
-        bridge.startMessage("b");
+        bridge.startStatus("a");
+        const first = bridge.statusStarted("a");
+        bridge.startStatus("b");
         downloads.b.resolve();
-        return [await first, await bridge.messageStarted("b")];
+        return [await first, await bridge.statusStarted("b")];
     """)
     assert result == [False, True]
     assert log == ["download a", "abort a", "download b", "play b"]
@@ -1649,12 +1649,121 @@ def test_a_sound_stopped_while_loading_does_not_play_later():
 
 def test_a_failed_download_is_told_and_another_can_play():
     result, log = _play("""
-        bridge.startMessage("a");
+        bridge.startStatus("a");
         downloads.a.reject(new Error("mediaGone:404"));
-        const error = await bridge.messageStarted("a").catch((e) => e.message);
-        bridge.startMessage("a");
+        const error = await bridge.statusStarted("a").catch((e) => e.message);
+        bridge.startStatus("a");
         downloads.a.resolve();
-        return [error, await bridge.messageStarted("a")];
+        return [error, await bridge.statusStarted("a")];
     """)
     assert result == ["mediaGone:404", True]
     assert log == ["download a", "download a", "play a"]
+
+
+def test_the_next_status_plays_at_once_when_it_was_downloaded_ahead():
+    result, log = _play("""
+        bridge.startStatus("a");
+        const early = bridge.prepareStatus("b");
+        downloads.a.resolve();
+        await bridge.statusStarted("a");
+        bridge.prepareStatus("b");
+        downloads.b.resolve();
+        await new Promise((r) => setTimeout(r));
+        bridge.stopAudio();
+        bridge.startStatus("b");
+        return [early, await bridge.statusStarted("b")];
+    """)
+    # Not while the one shown is still on its way.
+    assert result == [False, True]
+    assert log == ["download a", "play a", "download b", "pause a", "play b"]
+
+
+def test_a_status_half_downloaded_ahead_goes_on_where_it_was():
+    result, log = _play("""
+        bridge.prepareStatus("b");
+        bridge.stopAudio();
+        bridge.startStatus("b");
+        downloads.b.resolve();
+        return await bridge.statusStarted("b");
+    """)
+    assert result is True
+    assert log == ["download b", "play b"]
+
+
+def test_a_status_half_downloaded_ahead_stops_when_it_is_passed():
+    result, log = _play("""
+        bridge.prepareStatus("b");
+        bridge.startStatus("b");
+        const passed = bridge.statusStarted("b");
+        bridge.startStatus("c");
+        downloads.c.resolve();
+        return [await passed, await bridge.statusStarted("c")];
+    """)
+    assert result == [False, True]
+    assert log == ["download b", "abort b", "download c", "play c"]
+
+
+def test_another_status_takes_the_connection_from_the_one_ahead():
+    _result, log = _play("""
+        bridge.prepareStatus("b");
+        bridge.startStatus("x");
+        downloads.x.resolve();
+        await bridge.statusStarted("x");
+    """)
+    assert log == ["download b", "abort b", "download x", "play x"]
+
+
+@pytest.mark.parametrize("shownFirst", [False, True])
+def test_a_status_too_large_to_have_ahead_is_downloaded_when_shown(shownFirst):
+    fail = """
+        downloads.b.reject(new Error("mediaGone:tooLarge"));
+        await new Promise((r) => setTimeout(r));
+    """
+    show = 'bridge.startStatus("b");'
+    result, log = _play(
+        'bridge.prepareStatus("b");'
+        + (show + fail if shownFirst else fail + show)
+        + 'downloads.b.resolve(40); return await bridge.statusStarted("b");'
+    )
+    assert result is True
+    assert log == ["download b", "download b", "play b"]
+
+
+SHOW = """
+    const show = async (id, mb) => {
+        bridge.startStatus(id);
+        if (downloads[id]) downloads[id].resolve(mb);
+        await bridge.statusStarted(id);
+    };
+"""
+
+
+@pytest.mark.parametrize(
+    ("sizes", "again"),
+    [
+        # Only the last three are kept, and no more than 32 MB of them.
+        ({"a": 1, "b": 1, "c": 1, "d": 1}, ["a"]),
+        ({"a": 1, "b": 20, "c": 20}, ["a", "b"]),
+        ({"a": 1, "b": 100}, ["a", "b"]),
+    ],
+)
+def test_only_a_few_statuses_are_kept(sizes, again):
+    shown = "".join(f'await show("{name}", {mb});' for name, mb in sizes.items())
+    for name in sizes:
+        _result, log = _play(SHOW + shown + f'log.length = 0; await show("{name}", 1);')
+        assert (f"download {name}" in log) == (name in again), name
+
+
+def test_closing_the_statuses_forgets_them():
+    _result, log = _play(
+        SHOW
+        + """
+        await show("a", 1);
+        bridge.prepareStatus("b");
+        bridge.stopAudio();
+        bridge.forgetStatuses();
+        log.length = 0;
+        await show("a", 1);
+    """
+    )
+    assert log == ["download a", "play a"]

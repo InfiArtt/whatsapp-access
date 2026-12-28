@@ -3451,15 +3451,26 @@
 	// The sound asked for last is the one that plays: whatever played, or was still being downloaded, stops.
 	// Returns false when that happens to this one before it starts.
 	async function playMessage(messageId, startAt) {
+		stopAudio();
+		return playDownload(downloadSound(messageId), messageId, startAt);
+	}
+
+	// Begins downloading a message's sound: which message, what stops the download, and its file to wait for.
+	function downloadSound(messageId, maxBytes) {
 		// getMsg also finds statuses, which are not in the chats' messages.
 		const m = getMsg(messageId);
 		const limit = m.type === "ptt" || m.type === "audio" ? MAX_AUDIO_PLAY_BYTES : MAX_FILE_BYTES;
-		stopAudio();
-		const loading = new AbortController();
+		const controller = new AbortController();
+		const file = downloadMedia(m, Math.min(limit, maxBytes || limit), controller.signal);
+		return { id: messageId, controller: controller, file: file };
+	}
+
+	async function playDownload(download, messageId, startAt, arrived) {
+		const loading = download.controller;
 		loadingSound = loading;
 		let blob;
 		try {
-			blob = await downloadMedia(m, limit, loading.signal);
+			blob = await download.file;
 		} catch (e) {
 			if (loadingSound !== loading) {
 				return false;
@@ -3471,23 +3482,121 @@
 			return false;
 		}
 		loadingSound = null;
+		if (arrived) {
+			arrived(blob);
+		}
 		return play(blob, messageId, startAt);
 	}
 
-	// Playing without waiting for the download, for statuses: the add-on asks for them one after another,
-	// and the next one, or a stop, must not wait until this one has arrived. messageStarted then waits.
+	// Statuses play at once when gone through, as videos in TikTok do: while one plays, the next one is
+	// downloaded. Only one ahead, and only once the one shown has arrived, so that it never waits for
+	// another. The last few are kept, to go back to one or play it again without downloading it twice.
+	const KEPT_STATUSES = 3;
+	const KEPT_STATUS_BYTES = 32 * 1024 * 1024;
+	const AHEAD_STATUS_BYTES = 16 * 1024 * 1024;
+	const keptStatuses = new Map();
+	let aheadStatus = null;
+
+	function keepStatus(messageId, blob) {
+		keptStatuses.delete(messageId);
+		keptStatuses.set(messageId, blob);
+		let bytes = 0;
+		for (const kept of keptStatuses.values()) {
+			bytes += kept.size;
+		}
+		// The one used longest ago goes first.
+		for (const [id, kept] of keptStatuses) {
+			if (keptStatuses.size <= KEPT_STATUSES && bytes <= KEPT_STATUS_BYTES) {
+				break;
+			}
+			keptStatuses.delete(id);
+			bytes -= kept.size;
+		}
+	}
+
+	function stopAhead() {
+		if (aheadStatus) {
+			aheadStatus.controller.abort();
+			aheadStatus = null;
+		}
+	}
+
+	// Downloads the status that comes next. Marks nothing as seen: only showing a status does that.
+	function prepareStatus(messageId) {
+		if (loadingSound) {
+			return false;
+		}
+		if (keptStatuses.has(messageId) || (aheadStatus && aheadStatus.id === messageId)) {
+			return true;
+		}
+		stopAhead();
+		const ahead = downloadSound(messageId, AHEAD_STATUS_BYTES);
+		aheadStatus = ahead;
+		ahead.file.then(
+			(blob) => {
+				if (aheadStatus === ahead) {
+					aheadStatus = null;
+					keepStatus(messageId, blob);
+				}
+			},
+			() => {
+				// Too large, or no connection: it is downloaded when it is shown.
+				if (aheadStatus === ahead) {
+					aheadStatus = null;
+				}
+			},
+		);
+		return true;
+	}
+
+	function forgetStatuses() {
+		stopAhead();
+		keptStatuses.clear();
+		return true;
+	}
+
+	async function playStatus(messageId) {
+		stopAudio();
+		const arrived = (blob) => keepStatus(messageId, blob);
+		const kept = keptStatuses.get(messageId);
+		if (kept) {
+			arrived(kept);
+			return play(kept, messageId);
+		}
+		if (aheadStatus && aheadStatus.id === messageId) {
+			// Already on its way: what has arrived of it is not downloaded again. It had a smaller limit than
+			// a status shown has, so one too large for that is downloaded anew.
+			const ahead = aheadStatus;
+			aheadStatus = null;
+			try {
+				return await playDownload(ahead, messageId, 0, arrived);
+			} catch (e) {
+				if (e.message !== "mediaGone:tooLarge") {
+					throw e;
+				}
+			}
+			if (loadingSound || player) {
+				return false;
+			}
+		}
+		stopAhead();
+		return playDownload(downloadSound(messageId), messageId, 0, arrived);
+	}
+
+	// Playing a status without waiting for its download: the add-on asks for them one after another, and
+	// the next one, or a stop, must not wait until this one has arrived. statusStarted then waits.
 	let starting = null;
 
-	function startMessage(messageId, startAt) {
-		const started = playMessage(messageId, startAt);
-		// A failure is told by messageStarted, if it is still asked for.
+	function startStatus(messageId) {
+		const started = playStatus(messageId);
+		// A failure is told by statusStarted, if it is still asked for.
 		started.catch(() => {});
 		starting = { messageId: messageId, started: started };
 		return true;
 	}
 
-	// Whether the message startMessage was asked for plays: false when it was stopped or replaced first.
-	async function messageStarted(messageId) {
+	// Whether the status startStatus was asked for plays: false when it was stopped or replaced first.
+	async function statusStarted(messageId) {
 		return starting && starting.messageId === messageId ? starting.started : false;
 	}
 
@@ -4845,6 +4954,7 @@
 			}
 		}
 		stopAudio();
+		forgetStatuses();
 		quietNotifications(false);
 		setLowData(false);
 		unhookMicrophone();
@@ -4945,8 +5055,10 @@
 		audioDevices: audioDevices,
 		emojiSuggestions: emojiSuggestions,
 		playMessage: playMessage,
-		startMessage: startMessage,
-		messageStarted: messageStarted,
+		startStatus: startStatus,
+		statusStarted: statusStarted,
+		prepareStatus: prepareStatus,
+		forgetStatuses: forgetStatuses,
 		messageActions: messageActions,
 		setTyping: setTyping,
 		forward: forward,

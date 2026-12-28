@@ -1439,14 +1439,22 @@ class WhatsAppSession:
 		"""Play a voice message or a video's sound, from startAt seconds."""
 		self._bridge("playMessage", messageId, startAt, timeout=60)
 
-	def startMessage(self, messageId: str) -> None:
-		"""Play a message's sound as playMessage does, without waiting until it is downloaded."""
-		self._bridge("startMessage", messageId)
+	def startStatus(self, messageId: str) -> None:
+		"""Play a status's sound as playMessage does, without waiting until it is downloaded."""
+		self._bridge("startStatus", messageId)
 
-	def messageStarted(self, messageId: str) -> bool:
-		"""Wait until the message given to startMessage plays. False when it was stopped, or another was
+	def statusStarted(self, messageId: str) -> bool:
+		"""Wait until the status given to startStatus plays. False when it was stopped, or another was
 		played, before it was downloaded."""
-		return bool(self._bridge("messageStarted", messageId, timeout=SOUND_DOWNLOAD_SECONDS))
+		return bool(self._bridge("statusStarted", messageId, timeout=SOUND_DOWNLOAD_SECONDS))
+
+	def prepareStatus(self, messageId: str) -> None:
+		"""Download the status that comes next, so that it plays at once. Does not mark it as seen."""
+		self._bridge("prepareStatus", messageId)
+
+	def forgetStatuses(self) -> None:
+		"""Give back the memory of the statuses downloaded to play."""
+		self._bridge("forgetStatuses")
 
 	def audioPosition(self) -> dict:
 		"""Where the sound playing is: loaded, and then time and duration in seconds, and paused."""

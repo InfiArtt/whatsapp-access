@@ -22,17 +22,23 @@ class Session:
     def setPlaybackVolume(self, volume):
         pass
 
-    def startMessage(self, itemId):
+    def startStatus(self, itemId):
         self.stopAudio(log=False)
         self.calls.append(f"start {itemId}")
         self.current = itemId
         self.downloads[itemId] = threading.Event()
 
-    def messageStarted(self, itemId):
+    def statusStarted(self, itemId):
         assert self.downloads[itemId].wait(WAIT)
         if itemId in self.errors:
             raise self.errors[itemId]
         return self.current == itemId
+
+    def prepareStatus(self, itemId):
+        self.calls.append(f"prepare {itemId}")
+
+    def forgetStatuses(self):
+        self.calls.append("forget")
 
     def stopAudio(self, log=True):
         if log:
@@ -141,3 +147,44 @@ def test_nothing_is_told_after_closing(session, failures):
     finish()
     assert failures == []
     assert not sound.isLoading(request)
+
+
+def test_the_next_status_is_downloaded_only_once_this_one_plays(session, sound):
+    sound.play("a", 100)
+    sound.expect("b")
+    settle(sound)
+    assert session.calls == ["start a"]
+    session.downloads["a"].set()
+    finish()
+    settle(sound)
+    assert session.calls == ["start a", "prepare b"]
+
+
+def test_a_photo_does_not_hold_up_the_next_video(session, sound):
+    sound.stop()
+    sound.expect("b")
+    settle(sound)
+    assert session.calls == ["stop", "prepare b"]
+
+
+def test_nothing_is_downloaded_ahead_for_a_status_passed(session, sound):
+    sound.play("a", 100)
+    sound.expect("b")
+    settle(sound)
+    sound.stop()
+    sound.play("b", 100)
+    sound.expect("c")
+    settle(sound)
+    assert session.calls == ["start a", "stop", "start b"]
+
+
+def test_closing_lets_go_of_what_was_downloaded(session, failures):
+    sound = statusSound.StatusSound(session, failures.append)
+    sound.play("a", 100)
+    sound.expect("b")
+    settle(sound)
+    sound.stop()
+    sound.close()
+    sound._orders.shutdown(wait=True)
+    finish()
+    assert session.calls == ["start a", "stop", "forget"]
