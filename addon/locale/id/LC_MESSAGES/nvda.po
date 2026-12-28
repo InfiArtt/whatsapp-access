@@ -3439,3 +3439,24 @@ msgstr "Pilih foto grup"
 
 msgid "Remove the group's photo?"
 msgstr "Hapus foto grup?"
+
+msgid "&Message"
+msgstr "&Kirim pesan"
+
+msgid "&Voice call"
+msgstr "Panggilan &suara"
+
+msgid "&Edit contact…"
+msgstr "&Edit kontak…"
+
+msgid "&Save as contact…"
+msgstr "Simpan sebagai &kontak…"
+
+msgid "Edit contact"
+msgstr "Edit kontak"
+
+msgid "More &options…"
+msgstr "&Opsi lainnya…"
+
+msgid "This group's chat is not here"
+msgstr "Chat grup ini tidak ada di sini"

@@ -3196,3 +3196,24 @@ msgstr "Grup fotoğrafı seçin"
 
 msgid "Remove the group's photo?"
 msgstr "Grup fotoğrafı kaldırılsın mı?"
+
+msgid "&Message"
+msgstr "&Mesaj"
+
+msgid "&Voice call"
+msgstr "&Sesli arama"
+
+msgid "&Edit contact…"
+msgstr "Kişiyi &düzenle…"
+
+msgid "&Save as contact…"
+msgstr "&Kişi olarak kaydet…"
+
+msgid "Edit contact"
+msgstr "Kişiyi düzenle"
+
+msgid "More &options…"
+msgstr "Diğer s&eçenekler…"
+
+msgid "This group's chat is not here"
+msgstr "Bu grubun sohbeti burada yok"

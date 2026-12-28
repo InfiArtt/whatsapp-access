@@ -57,6 +57,12 @@ def callStatus(call: dict, connectedAt: float | None) -> str:
 	return f"{who}, {callKind(call)}, {state}"
 
 
+def relabel(control: wx.Window, label: str) -> None:
+	"""Give a control its label, only when it changes: Windows tells NVDA of each one set, even the same."""
+	if control.GetLabel() != label:
+		control.SetLabel(label)
+
+
 class CallWindow(wx.Dialog):
 	"""Answer or decline a call, then mute and hang up. Escape only hides it; the call goes on."""
 
@@ -200,20 +206,29 @@ class CallWindow(wx.Dialog):
 	def update(self, call: dict, connectedAt: float | None) -> None:
 		self.call = call
 		self.connectedAt = connectedAt
+		if self.IsShown():
+			self.draw()
+
+	def draw(self) -> None:
+		"""Show the call as it is now. While the window is hidden nothing is drawn, until it is shown again."""
 		self._refresh()
 		self._updateButtons()
 
 	def _tick(self) -> None:
 		if not self:
 			return
-		self._refresh()
+		if self.IsShown():
+			self._refresh()
 		self.timer = wx.CallLater(1000, self._tick)
 
 	def _refresh(self) -> None:
 		if self.call:
 			text = callStatus(self.call, self.connectedAt)
 			if self.statusBox.GetValue() != text:
-				self.statusBox.SetValue(text)
+				# The time changes each second: whoever reads the box keeps their place in it.
+				position = self.statusBox.GetInsertionPoint()
+				self.statusBox.ChangeValue(text)
+				self.statusBox.SetInsertionPoint(min(position, len(text)))
 
 	def _updateButtons(self) -> None:
 		focused = wx.Window.FindFocus()
@@ -222,20 +237,23 @@ class CallWindow(wx.Dialog):
 		call = self.call or {}
 		ringingIn = bool(call.get("incoming") and call.get("ringing") and not call.get("connected"))
 		active = not call.get("ended") and not ringingIn
-		self.muteButton.SetLabel(
+		size = self._buttonSizes()
+		relabel(
+			self.muteButton,
 			# Translators: A button that turns the microphone back on during a call.
 			_("Unmute (Ctrl+M)")
 			if self.announcer.muted
 			# Translators: A button that turns the microphone off during a call.
-			else _("Mute (Ctrl+M)")
+			else _("Mute (Ctrl+M)"),
 		)
 		inGroup = active and bool(call.get("connected")) and bool(call.get("group"))
-		self.handButton.SetLabel(
+		relabel(
+			self.handButton,
 			# Translators: A button in a group call: lowers the user's raised hand.
 			_("Lower hand (Ctrl+H)")
 			if call.get("myHand")
 			# Translators: A button in a group call: raises the user's hand, as WhatsApp's button does.
-			else _("Raise hand (Ctrl+H)")
+			else _("Raise hand (Ctrl+H)"),
 		)
 		for button, show in (
 			(self.answerButton, ringingIn),
@@ -248,26 +266,59 @@ class CallWindow(wx.Dialog):
 			(self.peopleLabel, inGroup),
 			(self.peopleList, inGroup),
 		):
-			button.Show(show)
+			if button.IsShown() != show:
+				button.Show(show)
 		if inGroup:
 			self._fillPeople(call.get("participants") or [])
-		self.Layout()
-		self.Fit()
+		if self._buttonSizes() != size:
+			self.Layout()
+			self.Fit()
 		if focused is not None and not focused.IsShown():
 			# The button that had focus went away, as Answer once the call connects: focus moves on to
 			# what is there now, instead of to nowhere.
 			self.focusAction()
 
+	def _buttonSizes(self) -> list[tuple[bool, str]]:
+		"""What the window's layout depends on: which controls are there, and what they say."""
+		return [
+			(child.IsShown(), child.GetLabel()) for child in self.GetChildren() if child is not self.statusBox
+		]
+
 	def _fillPeople(self, people: list[dict]) -> None:
+		"""Show who is in the call. Only the lines that changed are touched, and the selection stays on the same
+		person: in a big call someone mutes or joins all the time, and NVDA hears of every line set."""
 		# Those in the call first, then those invited who have not joined.
 		people = sorted(people, key=lambda p: (not p.get("connected"), not p.get("hand"), p.get("name", "")))
+		box = self.peopleList
+		selection = box.GetSelection()
+		selectedId = self._people[selection]["id"] if 0 <= selection < len(self._people) else None
+		shown = [p["id"] for p in self._people]
+		wanted = [p["id"] for p in people]
+		staying = set(wanted)
+		for index in range(len(shown) - 1, -1, -1):
+			if shown[index] not in staying:
+				box.Delete(index)
+				del shown[index]
+		for index, person in enumerate(people):
+			line = messageText.participantLine(person)
+			if index < len(shown) and shown[index] == person["id"]:
+				if box.GetString(index) != line:
+					box.SetString(index, line)
+				continue
+			if person["id"] in shown:
+				# They moved up, as when they raise their hand.
+				old = shown.index(person["id"])
+				box.Delete(old)
+				del shown[old]
+			box.Insert(line, index)
+			shown.insert(index, person["id"])
 		self._people = people
-		lines = [messageText.participantLine(p) for p in people]
-		if self.peopleList.GetItems() != lines:
-			selection = self.peopleList.GetSelection()
-			self.peopleList.Set(lines)
-			if lines:
-				self.peopleList.SetSelection(min(max(selection, 0), len(lines) - 1))
+		if people:
+			index = (
+				wanted.index(selectedId) if selectedId in staying else min(max(selection, 0), len(people) - 1)
+			)
+			if box.GetSelection() != index:
+				box.SetSelection(index)
 
 	def _personMenu(self) -> None:
 		index = self.peopleList.GetSelection()
@@ -356,6 +407,8 @@ class CallAnnouncer:
 		self.muted = False
 		# What the user asked the microphone to become, until WhatsApp confirms it.
 		self._expectedMute: bool | None = None
+		# Whether WhatsApp is being asked to mute or unmute now.
+		self._muting = False
 		# Told when the call starts, changes or ends, so the WhatsApp window can show it.
 		self.onChange: Callable[[], None] | None = None
 
@@ -417,8 +470,14 @@ class CallAnnouncer:
 		"""Ctrl+M: microphone off or on again, from the call window or the WhatsApp window."""
 		if not self.inCall:
 			return
-		target = not self.muted
-		self._expectedMute = target
+		# Pressed again before WhatsApp answered, it takes back what was asked rather than asking it twice.
+		self._expectedMute = not (self.muted if self._expectedMute is None else self._expectedMute)
+		if not self._muting:
+			self._sendMute(self._expectedMute)
+
+	def _sendMute(self, target: bool) -> None:
+		"""Turn the microphone off or on. One at a time, so the last one asked for is what stays."""
+		self._muting = True
 
 		def work() -> None:
 			try:
@@ -430,6 +489,7 @@ class CallAnnouncer:
 			wx.CallAfter(done, bool(muted))
 
 		def failed(error: WhatsAppError) -> None:
+			self._muting = False
 			# Otherwise "Someone in the call muted your microphone" would stay silent for the rest of the call.
 			self._expectedMute = None
 			ui.message(
@@ -439,8 +499,12 @@ class CallAnnouncer:
 			)
 
 		def done(muted: bool) -> None:
-			self._expectedMute = None
+			self._muting = False
 			self.muted = muted
+			if self._expectedMute is not None and self._expectedMute != target and self.inCall:
+				self._sendMute(self._expectedMute)
+				return
+			self._expectedMute = None
 			sounds.play(sounds.MIC_OFF if muted else sounds.MIC_ON)
 			if self.window:
 				self.window._updateButtons()
@@ -548,8 +612,6 @@ class CallAnnouncer:
 				# Translators: Said when someone else in the call turned the user's microphone off.
 				ui.message(_("Someone in the call muted your microphone"))
 			self.muted = muted
-			if self.window:
-				self.window._updateButtons()
 		# Joins, leaves and raised hands in a group call, with a small sound each; not the people
 		# already there when the user joined.
 		if call.get("group") and call.get("connected") and before.get("connected") and not new:
@@ -638,6 +700,8 @@ class CallAnnouncer:
 			self.window = CallWindow(gui.mainFrame, self.session, self._windowClosed, self)
 		if self.call:
 			self.window.update(self.call, self.connectedAt)
+			# Also while it is hidden: it is shown next, and must not say what was true before.
+			self.window.draw()
 		if not focus:
 			# A ringing call must not take the user away from what they are doing; the announcement and
 			# NVDA+Alt+A are enough. The window is there when they look for it.

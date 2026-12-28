@@ -69,6 +69,8 @@ IDLE_CHECK_SECONDS = 60.0
 SOUND_DOWNLOAD_SECONDS = 600.0
 IDLE_TRIM_GROWTH_BYTES = 30 * 1024 * 1024
 IDLE_TRIM_DELAY_SECONDS = 10.0
+# The same while WhatsApp is in use: giving memory back stops its page for a moment, which a call lets the user hear.
+IN_USE_TRIM_GROWTH_BYTES = 100 * 1024 * 1024
 # In the hidden browser nobody sees pictures, such as everyone's profile photo, so they are neither downloaded
 # nor kept in memory. Each is answered with a one-pixel GIF rather than refused: WhatsApp asks its server for a
 # new address when a photo fails. Only <img> pictures from the internet match; the photos, videos and voice
@@ -233,13 +235,14 @@ def stillLoadingChats(state: dict, waited: float) -> bool:
 def needsTrim(used: int, trimmedAt: int, idle: bool) -> bool:
 	"""Whether to give memory back, with used bytes of JavaScript now and trimmedAt after the last time.
 
-	:param idle: The window is closed and there is no call, so a short pause bothers nobody. Only growth counts
-		then: an account whose chats alone take more than the limit would otherwise pause every minute for
-		nothing.
+	Only growth counts: an account whose chats alone take more than the limit would otherwise pause every
+	minute, or every few minutes of a call, for nothing.
+
+	:param idle: The window is closed and there is no call, so a short pause bothers nobody.
 	"""
 	if idle:
 		return used > trimmedAt + IDLE_TRIM_GROWTH_BYTES
-	return used > MEMORY_TRIM_BYTES
+	return used > MEMORY_TRIM_BYTES and used > trimmedAt + IN_USE_TRIM_GROWTH_BYTES
 
 
 def stillLoadingPage(waited: float, sinceProgress: float) -> bool:
@@ -1357,9 +1360,13 @@ class WhatsAppSession:
 		self._bridge("openInWhatsApp", chatId, timeout=60)
 
 	def contactInfo(self, chatId: str) -> dict:
-		"""What WhatsApp's contact or group info shows: for a person, name, phone, about and groups in
-		common; for a group, its description, who created it and when, and its people."""
+		"""What WhatsApp's contact or group info shows: for a person, name, phone, about, the chat with them
+		(None when there is none yet) and commonGroups, each an id ("" without a chat to open) and a title; for a group, its description, who created it and when, and its people."""
 		return self._bridge("contactInfo", chatId, timeout=60)
+
+	def chatState(self, chatId: str) -> dict:
+		"""chat: the chat as it is now; abilities: what the user may do in it, as from chatAbilities."""
+		return self._bridge("chatState", chatId)
 
 	def contactAbout(self, personId: str) -> str | None:
 		"""Visible About text, empty when not shared, or None when WhatsApp could not be queried."""

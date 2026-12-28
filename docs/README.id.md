@@ -127,6 +127,10 @@ pesan baru dan panggilan.
 - Di bagian atas ada nama chat, dengan apa yang ditampilkan WhatsApp di bawahnya: online, terakhir
   dilihat, atau pesan sementara. Saat seseorang mulai mengetik atau merekam, NVDA mengucapkannya; di
   grup, NVDA menyebut siapa. Tekan namanya untuk info kontak atau grup.
+- **Info kontak** juga punya tombol untuk mengirim pesan, menelepon, dan menyimpan seseorang sebagai kontak
+  atau mengganti namanya. **Opsi lainnya** di sana menyalin nama, nomor, atau nama penggunanya, menampilkan
+  media, membisukan, memblokir, dan lainnya, dan Enter pada grup yang sama membukanya. Info ini juga ada di
+  menu chat di daftar chat.
 - Di sebelah nama ada **Panggilan suara** (Ctrl+Shift+C) dan **Opsi lainnya**. Dari daftar pesan,
   Shift+Tab sampai ke Opsi lainnya, lalu Panggilan suara, lalu nama.
 - Daftar **Pesan** (Alt+M) dimulai di tempat Anda berhenti membaca, di pesan pertama yang belum

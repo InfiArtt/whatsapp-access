@@ -33,6 +33,42 @@ def selectMemberForMenu(listBox: wx.ListBox, event: wx.ContextMenuEvent) -> int:
 	return index
 
 
+class ActsAfterClosing:
+	"""A dialog where some choices open a chat or another dialog, which happens once this one is gone: with it
+	still there, the focus would return to a window that is not there to use."""
+
+	afterClose: Callable[[], None] | None = None
+
+	def closeThen(self, action: Callable[[], None]) -> None:
+		self.afterClose = action
+		self.EndModal(wx.ID_OK)
+
+
+def showThenAct(
+	dialog: ActsAfterClosing,
+	parent: ActsAfterClosing | None = None,
+	closed: Callable[[], None] | None = None,
+) -> None:
+	"""Show the dialog, then do what was chosen in it.
+
+	:param parent: The dialog it was opened from, which closes too before anything is done.
+	:param closed: Called once the dialog is gone, also when nothing was chosen, such as to set the focus.
+	"""
+	try:
+		dialog.ShowModal()
+		action = dialog.afterClose
+	finally:
+		dialog.Destroy()
+	if closed is not None:
+		closed()
+	if action is None:
+		return
+	if parent is not None:
+		parent.closeThen(action)
+	else:
+		action()
+
+
 def addMemberActions(
 	menu: wx.Menu,
 	window: "ChatWindow",
@@ -51,6 +87,16 @@ def addMemberActions(
 		add(menu, _("&Open private chat"), openPrivateChat)
 	# Translators: A group member's menu item that opens their profile details without leaving the group.
 	add(menu, _("&View profile"), viewProfile)
+	addCopyMenu(menu, window, person)
+
+
+def addCopyMenu(menu: wx.Menu, window: "ChatWindow", person: dict) -> None:
+	"""A submenu that copies a person's name, and their phone number and username when they are known."""
+
+	def add(target: wx.Menu, label: str, action: Callable[[], None]) -> None:
+		item = target.Append(wx.ID_ANY, label)
+		target.Bind(wx.EVT_MENU, lambda evt: action(), item)
+
 	copyMenu = wx.Menu()
 	# Translators: An item in the Copy submenu that copies the group member's name.
 	add(copyMenu, _("&Name"), lambda: window._copy(person["name"]))
@@ -408,7 +454,7 @@ def canManageGroup(abilities: dict) -> bool:
 	return any(abilities.get(key) for key in ("admin", "canSetSubject", "canSetDescription", "canSetPhoto"))
 
 
-class ManageGroupDialog(wx.Dialog):
+class ManageGroupDialog(ActsAfterClosing, wx.Dialog):
 	"""A group's name, description, photo, settings, invite link and members: what the user may change in it."""
 
 	SETTINGS = (
@@ -438,7 +484,6 @@ class ManageGroupDialog(wx.Dialog):
 		# Translators: The title of the dialog that manages a group, with its name.
 		title = _("Manage {name}").format(name=chat.get("title", ""))
 		super().__init__(parent or window, title=title)
-		self.privateMemberId: str | None = None
 		self.window = window
 		self.chat = chat
 		self._onChanged = onChanged
@@ -541,7 +586,7 @@ class ManageGroupDialog(wx.Dialog):
 
 		def saved(result: Any) -> None:
 			if field == "subject":
-				window._groupRenamed(chatId, value)
+				window._chatRenamed(chatId, value)
 			self._saved()
 
 		window._run(lambda: window.session.setGroupInfo(chatId, field, value), saved)
@@ -661,8 +706,7 @@ class ManageGroupDialog(wx.Dialog):
 		self.window._run(lambda: session.participants(chatId, includeAbout=True), show)
 
 	def _choosePrivateMember(self, personId: str) -> None:
-		self.privateMemberId = personId
-		self.EndModal(wx.ID_OK)
+		self.closeThen(lambda: self.window._openMemberPrivateChat(self.chat["id"], personId))
 
 	def _change(self, person: dict, action: str, label: str) -> None:
 		if action == "remove" and not askYesNo(

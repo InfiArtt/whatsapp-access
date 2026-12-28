@@ -127,6 +127,9 @@ background for new messages and calls.
 - At the top is the chat's name, with what WhatsApp shows under it: online, last seen, or
   disappearing messages. When someone starts typing or recording, NVDA says so; in groups it says
   who. Press the name for the contact's or group's info.
+- **Contact info** also has buttons to message, call, and save someone as a contact or change their name.
+  **More options** there copies their name, number or username, lists media, mutes, blocks and more, and Enter on
+  a group in common opens it. It is also in the menu of a chat in the chat list.
 - Beside the name are **Voice call** (Ctrl+Shift+C) and **More options**. From the messages,
   Shift+Tab reaches More options, then Voice call, then the name.
 - The **Messages** list (Alt+M) starts where you stopped reading, at the first unread message, or at

@@ -1319,7 +1319,10 @@ def test_group_member_profile_and_menus_use_only_the_actual_username_without_ope
     assert profile["title"] == "Member"
     assert profile["pushname"] == "Display name"
     assert profile["about"] == "Visible About"
-    assert profile["commonGroups"] == ["group"]
+    assert profile["commonGroups"] == [{"id": "group@g.us", "title": "group"}]
+    assert profile["isMe"] is False
+    # There is no chat with them yet, and looking at their profile makes none.
+    assert profile["chat"] is None
     assert profile["phone"] == ""
     assert all(details.get("username") == displayed for details in data["result"].values())
 
@@ -1963,3 +1966,125 @@ def test_the_group_info_says_what_the_user_may_change():
 
 def test_a_groups_photo_is_removed_from_the_group_not_the_user():
     assert _group("photo") == ["photo of group@g.us"]
+
+
+CALL_HELPER = r"""
+const fs = require("fs");
+const [mode] = JSON.parse(process.argv[2]);
+const wid = (value) => ({ user: value.split("@")[0], server: value.split("@")[1], toString: () => value });
+class Emitter {
+    listeners = new Map();
+    on(event, f) { this.listeners.set(event, [...(this.listeners.get(event) || []), f]); }
+    off(event, f) { this.listeners.set(event, (this.listeners.get(event) || []).filter((g) => g !== f)); }
+    trigger(event) { for (const f of this.listeners.get(event) || []) f(); }
+    count() { return [...this.listeners.values()].flat().length; }
+}
+let reads = 0;
+const calls = new Emitter();
+calls.activeCall = null;
+const contact = { id: wid("1@c.us"), name: "Budi" };
+const collection = { on() {}, off() {}, get: () => null, getModelsArray: () => [] };
+const modules = {
+    WAWebCollections: { Msg: collection, Chat: collection, Contact: { get: () => contact } },
+    WAWebCallCollection: calls,
+    WAWebVoipCallStateUtils: {
+        isCallRinging: (s) => s === "ringing",
+        isCallIncoming: () => false,
+        isCallConnecting: () => false,
+        isCallConnected: (s) => s === "active",
+        isCallTerminal: (s) => s === "ended",
+    },
+    WAWebUserPrefsMeUser: {},
+};
+const checks = [];
+globalThis.setInterval = (f, ms) => (checks.push([f, ms]), checks.length);
+globalThis.clearInterval = () => {};
+globalThis.CSSStyleSheet = class { replaceSync(text) { this.text = text; } };
+globalThis.document = { adoptedStyleSheets: ["WhatsApp's own"] };
+globalThis.window = {
+    require(name) {
+        if (!modules[name]) throw new Error("Unexpected module: " + name);
+        return modules[name];
+    },
+};
+const events = [];
+window.__waAccessEvent = (text) => events.push(JSON.parse(text));
+let source = fs.readFileSync(process.argv[1], "utf8");
+// Only the calls: the rest of WhatsApp is not here.
+source = source.replace("window.__waAccess = {", "window.__calls = { hookCalls, unhook, setLowData };\n\twindow.__waAccess = {");
+eval(source);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const said = () => events.splice(0).filter((e) => e.type === "call").map((e) => e.call && [e.call.state, e.call.muted]);
+const drawn = () => document.adoptedStyleSheets.length === 1;
+(async () => {
+    const result = {};
+    if (mode === "hidden") window.__calls.setLowData(true);
+    window.__calls.hookCalls();
+    const [check, every] = checks[0];
+    result.every = every;
+    const call = new Emitter();
+    Object.assign(call, { id: "c", peerJid: contact.id, outgoing: true, selfMicMuted: false, state: "ringing" });
+    call.getState = () => (reads++, call.state);
+    check();
+    result.idle = [reads, said()];
+    // It starts, connects and is muted with WhatsApp's own events, with no check in between.
+    calls.activeCall = call;
+    calls.trigger("change:activeCall");
+    await sleep(80);
+    result.started = [said(), drawn()];
+    call.state = "active";
+    call.selfMicMuted = true;
+    call.trigger("change:state");
+    call.trigger("change:selfMicMuted");
+    reads = 0;
+    await sleep(80);
+    result.connected = [said(), reads];
+    // How loud people are, many times a second, costs nothing.
+    reads = 0;
+    for (let i = 0; i < 50; i++) call.trigger("change:peerAudioLevel");
+    await sleep(80);
+    result.loud = reads;
+    // A change WhatsApp tells nobody of is found by the check.
+    call.selfMicMuted = false;
+    check();
+    result.checked = said();
+    call.state = "ended";
+    call.trigger("change:state");
+    await sleep(80);
+    result.ended = [said(), drawn()];
+    calls.activeCall = null;
+    calls.trigger("change:activeCall");
+    await sleep(80);
+    result.over = [said(), call.count(), drawn()];
+    calls.activeCall = call;
+    call.state = "active";
+    check();
+    window.__calls.unhook();
+    result.unhooked = [call.count(), calls.count(), drawn()];
+    process.stdout.write(JSON.stringify(result));
+})();
+"""
+
+
+@pytest.mark.parametrize("mode", ["hidden", "own browser"])
+def test_a_call_is_followed_by_whatsapps_events_and_not_drawn_where_nobody_looks(mode):
+    result = subprocess.run(
+        [NODE, "-e", CALL_HELPER, str(PACKAGE_DIR / "pageBridge.js"), json.dumps([mode])],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=20,
+    )
+    assert json.loads(result.stdout) == {
+        "every": 1000,
+        "idle": [0, []],
+        "started": [[["ringing", False]], mode != "hidden"],
+        # Two changes at once are read and reported once.
+        "connected": [[["active", True]], 1],
+        "loud": 0,
+        "checked": [["active", False]],
+        "ended": [[["ended", False]], True],
+        "over": [[None], 0, True],
+        "unhooked": [0, 0, True],
+    }

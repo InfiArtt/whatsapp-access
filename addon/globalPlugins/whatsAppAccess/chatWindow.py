@@ -26,18 +26,22 @@ from . import attachments, dataFolder, fileSafety, messageText, notifications, s
 from . import translate as translator
 from .attachmentDialog import AttachmentDialog
 from .attachments import Attachment
+from .callWindow import relabel
 from .configSpec import CONFIG_SECTION
 from .localization import gettext as _
 from .moreDialogs import (
+	ActsAfterClosing,
 	CreateEventDialog,
 	CreatePollDialog,
 	ManageGroupDialog,
 	PrivacyDialog,
 	ProfileDialog,
 	TextStatusDialog,
+	addCopyMenu,
 	addMemberActions,
 	canManageGroup,
 	selectMemberForMenu,
+	showThenAct,
 )
 from .questions import askThreeWay, askYesNo
 from .statusSound import StatusSound
@@ -1519,7 +1523,19 @@ class ChatWindow(wx.Dialog):
 
 	def _newContact(self, number: str = "") -> None:
 		"""New > New contact: save someone with WhatsApp as a contact, then open the chat with them."""
-		dialog = NewContactDialog(self, number)
+		self._saveContact(NewContactDialog(self, number), lambda chat, name: self.openChat(chat))
+
+	def _editContact(self, info: dict) -> None:
+		"""From someone's contact info: save them as a contact, or change the name of one already saved."""
+		number = messageText.phoneNumberIn(info["phone"])
+		chatId = (info.get("chat") or {}).get("id", "")
+		dialog = NewContactDialog(self, number, name=info.get("name", ""), keepNumber=True)
+		self._saveContact(dialog, lambda chat, name: self._chatRenamed(chatId or chat["id"], name))
+
+	def _saveContact(self, dialog: "NewContactDialog", then: Callable[[dict, str], None]) -> None:
+		"""
+		:param then: Called once saved, with the chat with them and their name.
+		"""
 		try:
 			if dialog.ShowModal() != wx.ID_OK:
 				return
@@ -1534,7 +1550,7 @@ class ChatWindow(wx.Dialog):
 			name = " ".join(part for part in (firstName, lastName) if part)
 			# Translators: Reported after a new contact was saved, with their name.
 			ui.message(_("{name} saved in your contacts").format(name=name))
-			self.openChat(chat)
+			then(chat, name)
 
 		self._run(lambda: self.session.saveContact(phone, firstName, lastName, toPhone), saved)
 
@@ -4271,6 +4287,15 @@ class ChatWindow(wx.Dialog):
 		if (status := chat.get("status")) and status.get("count"):
 			# Translators: An item in a chat's menu: opens this contact's active WhatsApp statuses.
 			add(menu, _("&View status"), lambda: self._viewChatStatus(chat["id"], status["id"], source))
+		add(
+			menu,
+			# Translators: An item in a chat's More options menu: the group's details.
+			_("Group &info")
+			if chat.get("isGroup")
+			# Translators: An item in a chat's More options menu: the contact's details.
+			else _("Contact &info"),
+			lambda: self._showContactInfo(chat, source),
+		)
 		# Translators: An item in a chat's menu: how new messages from this chat are announced.
 		self._addChatItems(menu, chat, add)
 		if _isJoinedGroup(chat):
@@ -4294,27 +4319,7 @@ class ChatWindow(wx.Dialog):
 		else:
 			# Translators: An item in a chat's menu, like WhatsApp's.
 			add(menu, _("&Archive chat"), lambda: self._chatAction(chat, "archive", _("Archived")))
-		if chat.get("muted"):
-			# Translators: An item in a chat's menu, like WhatsApp's.
-			add(menu, _("Unmute n&otifications"), lambda: self._chatAction(chat, "unmute", _("Unmuted")))
-		else:
-			muteMenu = wx.Menu()
-			for label, seconds in (
-				# Translators: How long to mute a chat, in its Mute menu.
-				(_("8 hours"), 8 * 3600),
-				# Translators: How long to mute a chat, in its Mute menu.
-				(_("1 week"), 7 * 86400),
-				# Translators: How long to mute a chat, in its Mute menu.
-				(_("Always"), -1),
-			):
-				add(
-					muteMenu,
-					label,
-					# Translators: Reported after a chat was muted.
-					lambda seconds=seconds: self._chatAction(chat, "mute", _("Muted"), seconds),
-				)
-			# Translators: An item in a chat's menu, like WhatsApp's: opens how long to mute it.
-			menu.AppendSubMenu(muteMenu, _("Mute n&otifications"))
+		self._addMuteItem(menu, chat, add)
 		if chat.get("pinned"):
 			# Translators: An item in a chat's menu, like WhatsApp's.
 			add(menu, _("Unpin &chat"), lambda: self._chatAction(chat, "unpin", _("Unpinned")))
@@ -4333,6 +4338,110 @@ class ChatWindow(wx.Dialog):
 				# Translators: Reported after a chat was marked as unread.
 				lambda: self._chatAction(chat, "markUnread", _("Marked as unread")),
 			)
+
+	def _addMuteItem(
+		self, menu: wx.Menu, chat: dict, add: Callable[[wx.Menu, str, Callable[[], None]], None]
+	) -> None:
+		if chat.get("muted"):
+			# Translators: An item in a chat's menu, like WhatsApp's.
+			add(menu, _("Unmute n&otifications"), lambda: self._chatAction(chat, "unmute", _("Unmuted")))
+			return
+		muteMenu = wx.Menu()
+		for label, seconds in (
+			# Translators: How long to mute a chat, in its Mute menu.
+			(_("8 hours"), 8 * 3600),
+			# Translators: How long to mute a chat, in its Mute menu.
+			(_("1 week"), 7 * 86400),
+			# Translators: How long to mute a chat, in its Mute menu.
+			(_("Always"), -1),
+		):
+			add(
+				muteMenu,
+				label,
+				# Translators: Reported after a chat was muted.
+				lambda seconds=seconds: self._chatAction(chat, "mute", _("Muted"), seconds),
+			)
+		# Translators: An item in a chat's menu, like WhatsApp's: opens how long to mute it.
+		menu.AppendSubMenu(muteMenu, _("Mute n&otifications"))
+
+	def _addMediaMenu(
+		self, menu: wx.Menu, chat: dict, add: Callable[[wx.Menu, str, Callable[[], None]], None]
+	) -> None:
+		mediaMenu = wx.Menu()
+		for label, kind in (
+			# Translators: An item in the Media, links and docs menu.
+			(_("&Photos, videos and audio"), "media"),
+			# Translators: An item in the Media, links and docs menu.
+			(_("&Links"), "links"),
+			# Translators: An item in the Media, links and docs menu.
+			(_("&Documents"), "docs"),
+		):
+			add(mediaMenu, label, lambda kind=kind: self._showMedia(kind, chat["id"]))
+		# Translators: An item in a chat's More options menu, like WhatsApp's chat info.
+		menu.AppendSubMenu(mediaMenu, _("Media, &links and docs"))
+
+	def _addKeepingItems(
+		self,
+		menu: wx.Menu,
+		chatId: str,
+		abilities: dict,
+		add: Callable[[wx.Menu, str, Callable[[], None]], None],
+	) -> None:
+		"""Favorites and disappearing messages, where WhatsApp offers them."""
+		if abilities.get("favoritesEnabled"):
+			if abilities.get("favorite"):
+				# Translators: An item in a chat's More options menu, like WhatsApp's.
+				add(
+					menu,
+					# Translators: An item in a chat's More options menu, like WhatsApp's.
+					_("Remove &from favorites"),
+					lambda: self._chatSet(
+						lambda: self.session.setFavorite(chatId, False),
+						# Translators: Reported after a chat was removed from favorites.
+						_("Removed from favorites"),
+					),
+				)
+			else:
+				# Translators: An item in a chat's More options menu, like WhatsApp's.
+				add(
+					menu,
+					# Translators: An item in a chat's More options menu, like WhatsApp's.
+					_("Add to &favorites"),
+					lambda: self._chatSet(
+						lambda: self.session.setFavorite(chatId, True),
+						# Translators: Reported after a chat was added to favorites.
+						_("Added to favorites"),
+					),
+				)
+		if abilities.get("canSetEphemeral"):
+			current = int(abilities.get("ephemeral") or 0)
+			ephemeralMenu = wx.Menu()
+			for label, seconds in (
+				# Translators: A choice for disappearing messages, like WhatsApp's.
+				(_("Off"), 0),
+				# Translators: A choice for disappearing messages, like WhatsApp's.
+				(_("24 hours"), 86400),
+				# Translators: A choice for disappearing messages, like WhatsApp's.
+				(_("7 days"), 604800),
+				# Translators: A choice for disappearing messages, like WhatsApp's.
+				(_("90 days"), 7776000),
+			):
+				item = ephemeralMenu.AppendRadioItem(wx.ID_ANY, label)
+				item.Check(seconds == current)
+				ephemeralMenu.Bind(
+					wx.EVT_MENU,
+					lambda evt, seconds=seconds, label=label: self._chatSet(
+						lambda: (
+							self.session.setDisappearing(chatId, seconds),
+							self._setDisappearing(chatId, seconds),
+						),
+						# Translators: Reported after setting disappearing messages, such as "Disappearing messages: 7 days".
+						_("Disappearing messages: {choice}").format(choice=label),
+					),
+					item,
+				)
+			# Translators: An item in a chat's More options menu, like WhatsApp's.
+			menu.AppendSubMenu(ephemeralMenu, _("&Disappearing messages"))
 
 	def _conversationMenu(self) -> None:
 		"""More options in a chat's header, like WhatsApp's menu there."""
@@ -4400,18 +4509,7 @@ class ChatWindow(wx.Dialog):
 		isGroup = bool(chat.get("isGroup"))
 		# Translators: An item in a chat's More options menu: pinned messages of this chat.
 		add(menu, _("&Pinned messages"), self._showPinned)
-		mediaMenu = wx.Menu()
-		for label, kind in (
-			# Translators: An item in the Media, links and docs menu.
-			(_("&Photos, videos and audio"), "media"),
-			# Translators: An item in the Media, links and docs menu.
-			(_("&Links"), "links"),
-			# Translators: An item in the Media, links and docs menu.
-			(_("&Documents"), "docs"),
-		):
-			add(mediaMenu, label, lambda kind=kind: self._showMedia(kind))
-		# Translators: An item in a chat's More options menu, like WhatsApp's chat info.
-		menu.AppendSubMenu(mediaMenu, _("Media, &links and docs"))
+		self._addMediaMenu(menu, chat, add)
 		if isGroup:
 			# Translators: An item in a group's More options menu: messages that mention the user, not read yet.
 			add(menu, _("&Unread mentions\tCtrl+Shift+M"), self._showMentions)
@@ -4433,60 +4531,7 @@ class ChatWindow(wx.Dialog):
 			)
 		menu.AppendSeparator()
 		self._addChatItems(menu, chat, add)
-		if abilities.get("favoritesEnabled"):
-			if abilities.get("favorite"):
-				# Translators: An item in a chat's More options menu, like WhatsApp's.
-				add(
-					menu,
-					# Translators: An item in a chat's More options menu, like WhatsApp's.
-					_("Remove &from favorites"),
-					lambda: self._chatSet(
-						lambda: self.session.setFavorite(chatId, False),
-						# Translators: Reported after a chat was removed from favorites.
-						_("Removed from favorites"),
-					),
-				)
-			else:
-				# Translators: An item in a chat's More options menu, like WhatsApp's.
-				add(
-					menu,
-					# Translators: An item in a chat's More options menu, like WhatsApp's.
-					_("Add to &favorites"),
-					lambda: self._chatSet(
-						lambda: self.session.setFavorite(chatId, True),
-						# Translators: Reported after a chat was added to favorites.
-						_("Added to favorites"),
-					),
-				)
-		if abilities.get("canSetEphemeral"):
-			current = int(abilities.get("ephemeral") or 0)
-			ephemeralMenu = wx.Menu()
-			for label, seconds in (
-				# Translators: A choice for disappearing messages, like WhatsApp's.
-				(_("Off"), 0),
-				# Translators: A choice for disappearing messages, like WhatsApp's.
-				(_("24 hours"), 86400),
-				# Translators: A choice for disappearing messages, like WhatsApp's.
-				(_("7 days"), 604800),
-				# Translators: A choice for disappearing messages, like WhatsApp's.
-				(_("90 days"), 7776000),
-			):
-				item = ephemeralMenu.AppendRadioItem(wx.ID_ANY, label)
-				item.Check(seconds == current)
-				ephemeralMenu.Bind(
-					wx.EVT_MENU,
-					lambda evt, seconds=seconds, label=label: self._chatSet(
-						lambda: (
-							self.session.setDisappearing(chatId, seconds),
-							self._setDisappearing(chatId, seconds),
-						),
-						# Translators: Reported after setting disappearing messages, such as "Disappearing messages: 7 days".
-						_("Disappearing messages: {choice}").format(choice=label),
-					),
-					item,
-				)
-			# Translators: An item in a chat's More options menu, like WhatsApp's.
-			menu.AppendSubMenu(ephemeralMenu, _("&Disappearing messages"))
+		self._addKeepingItems(menu, chatId, abilities, add)
 		if isGroup and canManageGroup(abilities):
 			# Translators: An item in a group's More options menu: name, description, photo, and for its admins
 			# settings, members and link.
@@ -4630,9 +4675,7 @@ class ChatWindow(wx.Dialog):
 		self._goToMessageId = chosen["id"]
 		self.openChat(self._chatById(chosen.get("chatId", ""), chosen.get("chatTitle", "")))
 
-	def _showMedia(self, kind: str) -> None:
-		if not self.chat:
-			return
+	def _showMedia(self, kind: str, chatId: str) -> None:
 		titles = {
 			# Translators: The title of the list of a chat's photos, videos and audio.
 			"media": _("Photos, videos and audio"),
@@ -4641,7 +4684,6 @@ class ChatWindow(wx.Dialog):
 			# Translators: The title of the list of documents sent in a chat.
 			"docs": _("Documents"),
 		}
-		chatId = self.chat["id"]
 		# Translators: Reported when a chat has no media, links or documents of the kind asked for.
 		self._run(
 			lambda: self.session.chatMedia(chatId, kind),
@@ -4830,7 +4872,10 @@ class ChatWindow(wx.Dialog):
 
 	# Managing chats and groups -------------------------------------------------------------------------
 
-	def _block(self, chat: dict, blocked: bool) -> None:
+	def _block(self, chat: dict, blocked: bool, findChat: Callable[[], dict] | None = None) -> None:
+		"""
+		:param findChat: Finds the chat, off the main thread, for someone the user may have none with yet.
+		"""
 		if blocked and not self._confirm(
 			# Translators: Asked before blocking someone, with their name.
 			_("Block {name}? Blocked contacts can't call you or send you messages.").format(
@@ -4841,7 +4886,7 @@ class ChatWindow(wx.Dialog):
 		):
 			return
 		self._chatSet(
-			lambda: self.session.setBlocked(chat["id"], blocked),
+			lambda: self.session.setBlocked((findChat() if findChat else chat)["id"], blocked),
 			# Translators: Reported after blocking or unblocking someone.
 			_("Blocked") if blocked else _("Unblocked"),
 		)
@@ -4972,8 +5017,8 @@ class ChatWindow(wx.Dialog):
 
 		self._run(self.session.contactChoices, pick)
 
-	def _groupRenamed(self, chatId: str, title: str) -> None:
-		"""Show a group's new name at once, in the open chat and the chat list."""
+	def _chatRenamed(self, chatId: str, title: str) -> None:
+		"""Show a group's or contact's new name at once, in the open chat and the chat list."""
 		if self.chat and self.chat["id"] == chatId:
 			self.chat["title"] = title
 			self.chatButton.SetLabel(self._headerLabel(self.chat, self._presenceText))
@@ -4981,14 +5026,7 @@ class ChatWindow(wx.Dialog):
 		self.refreshChats()
 
 	def _manageGroup(self, chat: dict, abilities: dict) -> None:
-		dialog = ManageGroupDialog(self, chat, abilities)
-		try:
-			dialog.ShowModal()
-			memberId = dialog.privateMemberId
-		finally:
-			dialog.Destroy()
-		if memberId:
-			self._openMemberPrivateChat(chat["id"], memberId)
+		showThenAct(ManageGroupDialog(self, chat, abilities))
 
 	def _newGroup(self) -> None:
 		name = self._askText(
@@ -5393,32 +5431,38 @@ class ChatWindow(wx.Dialog):
 
 		self._run(lambda: self.session.pollInfo(message["id"]), show)
 
-	def _showContactInfo(self) -> None:
-		if not self.chat:
+	def _showContactInfo(self, chat: dict | None = None, source: wx.Window | None = None) -> None:
+		"""The info of the open chat, or of another one.
+
+		:param source: The list the other chat was chosen in, which gets the focus back.
+		"""
+		openId = self.chat["id"] if self.chat else ""
+		chatId = chat["id"] if chat else openId
+		if not chatId:
 			return
-		chatId = self.chat["id"]
+		focus = source or self.messageList
 
 		def show(info: dict) -> None:
-			if not self.chat or self.chat["id"] != chatId:
+			if (self.chat["id"] if self.chat else "") != openId:
+				# The user opened another chat while WhatsApp answered.
 				return
-			dialog = ContactInfoDialog(self, info, self._presenceText, groupId=chatId)
-			try:
-				dialog.ShowModal()
-				memberId = dialog.privateMemberId
-			finally:
-				dialog.Destroy()
-			self.messageList.SetFocus()
-			if memberId:
-				self._openMemberPrivateChat(chatId, memberId)
+			presence = self._presenceText if chatId == openId else ""
+			showThenAct(ContactInfoDialog(self, info, presence, groupId=chatId), closed=focus.SetFocus)
 
 		self._run(lambda: self.session.contactInfo(chatId), show)
 
 	def _openMemberPrivateChat(self, groupId: str, memberId: str) -> None:
-		def openIfStillInGroup(chat: dict) -> None:
-			if self.chat and self.chat["id"] == groupId:
+		self._openFoundChat(lambda: self.session.chatWithGroupMember(groupId, memberId))
+
+	def _openFoundChat(self, findChat: Callable[[], dict]) -> None:
+		"""Open the chat findChat finds, off the main thread, unless the user opened another one meanwhile."""
+		openId = self.chat["id"] if self.chat else ""
+
+		def openIfStillThere(chat: dict) -> None:
+			if (self.chat["id"] if self.chat else "") == openId:
 				self.openChat(chat)
 
-		self._run(lambda: self.session.chatWithGroupMember(groupId, memberId), openIfStillInGroup)
+		self._run(findChat, openIfStillThere)
 
 	def _showMemberProfile(self, parent: wx.Dialog, groupId: str, memberId: str) -> None:
 		request = self._memberProfileRequest = object()
@@ -5428,24 +5472,21 @@ class ChatWindow(wx.Dialog):
 		def show(info: dict) -> None:
 			if request is not self._memberProfileRequest or not parent or not parent.IsModal():
 				return
-			dialog = ContactInfoDialog(self, info, parent=parent)
-			try:
-				dialog.ShowModal()
-			finally:
-				dialog.Destroy()
+			findChat = self._memberChatFinder(info, groupId, memberId)
+			showThenAct(ContactInfoDialog(self, info, parent=parent, findChat=findChat), parent)
 
 		self._run(lambda: self.session.groupMemberInfo(groupId, memberId), show)
+
+	def _memberChatFinder(self, info: dict, groupId: str, memberId: str) -> Callable[[], dict]:
+		"""Finds the chat with a group's member whose info this is, making it when there is none yet."""
+		return lambda: info.get("chat") or self.session.chatWithGroupMember(groupId, memberId)
 
 	def _showMentionedProfile(self, groupId: str, memberId: str) -> None:
 		def show(info: dict) -> None:
 			if not self.chat or self.chat["id"] != groupId:
 				return
-			dialog = ContactInfoDialog(self, info)
-			try:
-				dialog.ShowModal()
-			finally:
-				dialog.Destroy()
-			self.messageList.SetFocus()
+			findChat = self._memberChatFinder(info, groupId, memberId)
+			showThenAct(ContactInfoDialog(self, info, findChat=findChat), closed=self.messageList.SetFocus)
 
 		# Translators: Announced while opening the selected group member's profile.
 		ui.message(_("Loading…"))
@@ -5911,13 +5952,14 @@ class ChatWindow(wx.Dialog):
 		inCall = bool(calls and calls.inCall)
 		if inCall:
 			# Translators: The bar at the top of the WhatsApp window during a call, with who it is with.
-			self.callText.SetLabel(_("In a call with {name}").format(name=calls.call.get("name", "")))
-			self.callMuteButton.SetLabel(
+			relabel(self.callText, _("In a call with {name}").format(name=calls.call.get("name", "")))
+			relabel(
+				self.callMuteButton,
 				# Translators: A button in the WhatsApp window during a call: turns the microphone back on.
 				_("Unmute microphone (Ctrl+M)")
 				if calls.muted
 				# Translators: A button in the WhatsApp window during a call: turns the microphone off.
-				else _("Mute microphone (Ctrl+M)")
+				else _("Mute microphone (Ctrl+M)"),
 			)
 		if self.callPanel.IsShown() != inCall:
 			self.callPanel.Show(inCall)
@@ -6218,9 +6260,9 @@ class ChatWindow(wx.Dialog):
 		self.Destroy()
 
 
-class ContactInfoDialog(wx.Dialog):
-	"""Contact or group info, as WhatsApp shows it: details to read line by line, then a list of groups
-	in common or of the group's people."""
+class ContactInfoDialog(ActsAfterClosing, wx.Dialog):
+	"""Contact or group info, as WhatsApp shows it: details to read line by line, what can be done, then a list
+	of groups in common or of the group's people."""
 
 	def __init__(
 		self,
@@ -6230,7 +6272,11 @@ class ContactInfoDialog(wx.Dialog):
 		*,
 		parent: wx.Dialog | None = None,
 		groupId: str = "",
+		findChat: Callable[[], dict] | None = None,
 	) -> None:
+		"""
+		:param findChat: Finds the chat with a person, off the main thread, when the info may come without one.
+		"""
 		isGroup = info.get("kind") == "group"
 		title = (
 			# Translators: The title of the dialog with a group's info.
@@ -6242,7 +6288,8 @@ class ContactInfoDialog(wx.Dialog):
 		super().__init__(parent or window, title=title, style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
 		self._window = window
 		self._groupId = groupId
-		self.privateMemberId: str | None = None
+		self._info = info
+		self._findChat = findChat or (lambda: info["chat"])
 		sizer = wx.BoxSizer(wx.VERTICAL)
 		# Translators: The label of the box with a contact's or group's details.
 		sizer.Add(wx.StaticText(self, label=_("&Details:")))
@@ -6255,7 +6302,6 @@ class ContactInfoDialog(wx.Dialog):
 		sizer.Add(details, 1, wx.EXPAND | wx.BOTTOM, 6)
 		self._details = details
 		if isGroup:
-			self._info = info
 			if groupId and canManageGroup(info.get("abilities") or {}):
 				# Translators: A button in the group info: name, description, photo, and for admins settings and
 				# members.
@@ -6289,7 +6335,9 @@ class ContactInfoDialog(wx.Dialog):
 				self._memberSearch.Bind(wx.EVT_TEXT, self._filterMembers)
 				sizer.Add(self._memberSearch, 0, wx.EXPAND | wx.BOTTOM, 6)
 		else:
-			items = info.get("commonGroups") or []
+			if not info.get("isMe"):
+				sizer.Add(self._personButtons(), 0, wx.BOTTOM, 6)
+			items = [group["title"] for group in info.get("commonGroups") or []]
 			# Translators: The label of the list of groups the user shares with a contact.
 			label = _("&Groups in common ({count}):").format(count=len(items))
 		self._peopleLabel = wx.StaticText(self, label=label)
@@ -6306,6 +6354,12 @@ class ContactInfoDialog(wx.Dialog):
 			self._peopleList.Bind(wx.EVT_SET_FOCUS, self._onMemberChanged)
 			self._peopleList.Bind(wx.EVT_KILL_FOCUS, self._onMemberFocusLost)
 			self._peopleList.Bind(wx.EVT_CONTEXT_MENU, self._onMemberMenu)
+		elif not isGroup:
+			self._groupList = peopleList
+			if items:
+				peopleList.SetSelection(0)
+			peopleList.Bind(wx.EVT_LISTBOX_DCLICK, lambda evt: self._openCommonGroup())
+			peopleList.Bind(wx.EVT_CHAR_HOOK, self._onGroupKey)
 		# Translators: The button that closes a list of information.
 		closeButton = wx.Button(self, wx.ID_CANCEL, label=_("Close"))
 		sizer.Add(closeButton, 0, wx.ALIGN_RIGHT)
@@ -6314,6 +6368,115 @@ class ContactInfoDialog(wx.Dialog):
 		self.SetSizerAndFit(outer)
 		self.CentreOnParent()
 		details.SetFocus()
+
+	def _personButtons(self) -> wx.Sizer:
+		window, info, findChat = self._window, self._info, self._findChat
+		buttons = wx.BoxSizer(wx.HORIZONTAL)
+
+		def add(label: str, handler: Callable[[], None]) -> None:
+			button = wx.Button(self, label=label)
+			button.Bind(wx.EVT_BUTTON, lambda evt: handler())
+			buttons.Add(button, 0, wx.RIGHT, 6)
+
+		if not self._isOpen():
+			# Translators: A button in the contact info: opens the chat with them.
+			add(_("&Message"), lambda: self.closeThen(lambda: window._openFoundChat(findChat)))
+		add(
+			# Translators: A button in the contact info: calls them.
+			_("&Voice call"),
+			lambda: self.closeThen(
+				lambda: window._run(lambda: window.session.startCall(findChat()["id"])),
+			),
+		)
+		if info.get("phone"):
+			add(
+				# Translators: A button in the contact info: changes the name they are saved under.
+				_("&Edit contact\u2026")
+				if info.get("name")
+				# Translators: A button in the contact info of someone who is not a contact: saves them as one.
+				else _("&Save as contact\u2026"),
+				lambda: self.closeThen(lambda: window._editContact(info)),
+			)
+		# Translators: A button in the contact info: opens a menu with what else can be done.
+		add(_("More &options\u2026"), self._showOptions)
+		return buttons
+
+	def _isOpen(self) -> bool:
+		"""Whether the chat with this person is the one open in the window."""
+		chat, openChat = self._info.get("chat"), self._window.chat
+		return bool(chat and openChat and chat["id"] == openChat["id"])
+
+	def _showOptions(self) -> None:
+		chat = self._info.get("chat")
+		if not chat:
+			self._popOptions({})
+			return
+		# Asked each time: muting or a favorite may have changed since, also in this menu.
+		self._window._run(lambda: self._window.session.chatState(chat["id"]), self._popOptions)
+
+	def _popOptions(self, state: dict) -> None:
+		if not self or not self.IsModal():
+			# Closed while WhatsApp answered.
+			return
+		window, info, findChat = self._window, self._info, self._findChat
+		chat, abilities = state.get("chat"), state.get("abilities") or {}
+		menu = wx.Menu()
+
+		def add(target: wx.Menu, label: str, handler: Callable[[], None]) -> None:
+			item = target.Append(wx.ID_ANY, label)
+			target.Bind(wx.EVT_MENU, lambda evt: handler(), item)
+
+		def addLast(target: wx.Menu, label: str, handler: Callable[[], None]) -> None:
+			add(target, label, lambda: self.closeThen(handler))
+
+		addCopyMenu(menu, window, {**info, "name": info.get("title", "")})
+		if chat:
+			if self._isOpen():
+				# Translators: An item in a chat's More options menu: finds messages in this chat.
+				addLast(menu, _("&Search in chat\tCtrl+F"), window._searchMessages)
+			window._addMediaMenu(menu, chat, addLast)
+			menu.AppendSeparator()
+			# Translators: An item in a chat's menu: opens the notification settings of this chat.
+			addLast(menu, _("&Notifications for this chat\u2026"), lambda: window._chatNotifications(chat))
+			window._addMuteItem(menu, chat, add)
+			window._addKeepingItems(menu, chat["id"], abilities, add)
+		menu.AppendSeparator()
+		person = chat or {"title": info.get("title", "")}
+		if abilities.get("blocked", info.get("blocked")):
+			# Translators: An item in a chat's More options menu, like WhatsApp's.
+			addLast(menu, _("Unbloc&k"), lambda: window._block(person, False, findChat))
+		else:
+			# Translators: An item in a chat's More options menu, like WhatsApp's.
+			addLast(menu, _("Bloc&k\u2026"), lambda: window._block(person, True, findChat))
+		if chat:
+			# Translators: An item in a chat's More options menu, like WhatsApp's.
+			addLast(menu, _("Report\u2026"), lambda: window._report(chat))
+			# Translators: An item in a chat's More options menu, like WhatsApp's: deletes its messages.
+			addLast(menu, _("Clear c&hat\u2026"), lambda: window._clearChat(chat))
+			# Translators: An item in a chat's More options menu, like WhatsApp's.
+			addLast(menu, _("Delete chat\u2026"), lambda: window._deleteChat(chat))
+		try:
+			self.PopupMenu(menu)
+		finally:
+			menu.Destroy()
+
+	def _onGroupKey(self, evt: wx.KeyEvent) -> None:
+		if evt.GetKeyCode() in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
+			self._openCommonGroup()
+			return
+		evt.Skip()
+
+	def _openCommonGroup(self) -> None:
+		index = self._groupList.GetSelection()
+		groups = self._info.get("commonGroups") or []
+		if not 0 <= index < len(groups):
+			return
+		window, group = self._window, groups[index]
+		if not group["id"]:
+			# Translators: Said when a group in common with a contact has no chat on this computer to open.
+			ui.message(_("This group's chat is not here"))
+			return
+		self.closeThen(lambda: window.openChat(window._chatById(group["id"], group["title"])))
 
 	def _setPeople(self, info: dict) -> None:
 		self._people = info.get("participants") or []
@@ -6331,13 +6494,7 @@ class ContactInfoDialog(wx.Dialog):
 		dialog = ManageGroupDialog(
 			self._window, chat, self._info["abilities"], parent=self, onChanged=self._readAgain
 		)
-		try:
-			dialog.ShowModal()
-			memberId = dialog.privateMemberId
-		finally:
-			dialog.Destroy()
-		if memberId:
-			self._choosePrivateMember(memberId)
+		showThenAct(dialog, self)
 
 	def _readAgain(self) -> None:
 		"""Show what was changed in Manage group."""
@@ -6431,8 +6588,8 @@ class ContactInfoDialog(wx.Dialog):
 			menu.Destroy()
 
 	def _choosePrivateMember(self, personId: str) -> None:
-		self.privateMemberId = personId
-		self.EndModal(wx.ID_OK)
+		window, groupId = self._window, self._groupId
+		self.closeThen(lambda: window._openMemberPrivateChat(groupId, personId))
 
 	def _loadMemberAbout(self, personId: str) -> None:
 		if not self or self._selectedMemberId() != personId:
@@ -6966,20 +7123,34 @@ class NewContactDialog(wx.Dialog):
 	"""Save a new contact, as WhatsApp's New contact: first and last name, phone number, and whether the
 	phone's contacts get it too."""
 
-	def __init__(self, parent: wx.Window, number: str = "") -> None:
-		# Translators: The title of the dialog that saves a new contact.
-		super().__init__(parent, title=_("New contact"))
+	def __init__(
+		self, parent: wx.Window, number: str = "", *, name: str = "", keepNumber: bool = False
+	) -> None:
+		"""
+		:param name: The name they are saved under already, to change it.
+		:param keepNumber: Whether the number is whose contact this is, shown but not to be changed.
+		"""
+		super().__init__(
+			parent,
+			# Translators: The title of the dialog that changes the name of a saved contact.
+			title=_("Edit contact")
+			if name
+			# Translators: The title of the dialog that saves a new contact.
+			else _("New contact"),
+		)
+		firstName, _space, lastName = name.partition(" ")
 		helper = guiHelper.BoxSizerHelper(self, orientation=wx.VERTICAL)
 		# Translators: The label of the first name in the New contact dialog.
-		self.firstName = helper.addLabeledControl(_("&First name:"), wx.TextCtrl)
+		self.firstName = helper.addLabeledControl(_("&First name:"), wx.TextCtrl, value=firstName)
 		# Translators: The label of the last name in the New contact dialog.
-		self.lastName = helper.addLabeledControl(_("&Last name:"), wx.TextCtrl)
+		self.lastName = helper.addLabeledControl(_("&Last name:"), wx.TextCtrl, value=lastName)
 		self.phone = helper.addLabeledControl(
 			# Translators: The label of the phone number in the New contact dialog.
 			_("&Phone number with country code:"),
 			wx.TextCtrl,
 			value=("+" + number) if number else "",
 		)
+		self.phone.SetEditable(not keepNumber)
 		# Translators: A check box in the New contact dialog, as WhatsApp's "Sync contact to phone".
 		self.toPhone = helper.addItem(wx.CheckBox(self, label=_("&Save on the phone too")))
 		self.toPhone.SetValue(True)

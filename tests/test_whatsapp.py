@@ -839,11 +839,13 @@ def test_a_slow_page_is_waited_for_while_parts_of_it_arrive():
     assert not whatsApp.stillLoadingPage(whatsApp.LOADING_CHATS_TIMEOUT_SECONDS, sinceProgress=1)
 
 
-def test_memory_is_given_back_by_growth_while_idle_and_by_size_while_in_use():
+def test_memory_is_given_back_by_growth_and_in_use_only_when_it_is_a_lot():
     megabyte = 1024 * 1024
     assert whatsApp.needsTrim(200 * megabyte, trimmedAt=150 * megabyte, idle=True)
     # A big account at rest is left alone; it holds nothing that could be given back.
     assert not whatsApp.needsTrim(400 * megabyte, trimmedAt=390 * megabyte, idle=True)
     # At the window or in a call, a pause is felt: only when it is really a lot.
     assert not whatsApp.needsTrim(250 * megabyte, trimmedAt=100 * megabyte, idle=False)
-    assert whatsApp.needsTrim(350 * megabyte, trimmedAt=340 * megabyte, idle=False)
+    assert whatsApp.needsTrim(350 * megabyte, trimmedAt=200 * megabyte, idle=False)
+    # An account that is always over the limit does not pause every few minutes of a call for nothing.
+    assert not whatsApp.needsTrim(350 * megabyte, trimmedAt=340 * megabyte, idle=False)

@@ -20,6 +20,19 @@ Lighter on slow computers and slow connections:
   instead of giving up after one minute and starting again.
 - The chat list is read once at a time, so many changes at once no longer pile up.
 
+Lighter during calls:
+
+- The hidden browser no longer draws WhatsApp's moving call screen, which nobody sees and which kept the processor
+  busy for the whole call. That time now goes to the call's sound and to NVDA.
+- The add-on hears from WhatsApp when something in the call changes, instead of reading the whole call, with
+  everyone in it, three times a second. It still looks once a second, for what WhatsApp does not tell.
+- In a group call, only the lines that change in the list of participants are updated, and nothing is while the call
+  window is hidden, so NVDA stays quick while people join, leave and mute.
+- WhatsApp's page is no longer stopped every few minutes of a call to give memory back, unless it grew a lot.
+- Pressing Ctrl+M twice quickly leaves the microphone as it was. It used to mute twice.
+- The selection in the list of participants stays on the same person when someone joins or leaves. It could move
+  to someone else, whom "Ask to mute" then asked. Reading the call's time is no longer interrupted each second.
+
 Also new:
 
 - A voice note sent while you are replying to a message is now a reply to it, as text and files already were.
@@ -34,6 +47,11 @@ Also new:
 - **Manage group** is also a button in the group's info, and no longer only for admins: every member can change the
   name and description where the group lets them, as in WhatsApp. The info shows what was changed at once.
 - A group's photo can be changed or removed in Manage group.
+- **Contact info** is no longer only to read. It has buttons to send a message, call, and save the person as a
+  contact or change their name, and **More options** with copying the name, number or username, media, links and
+  documents, notifications, mute, favorites, disappearing messages, block, report, and clearing or deleting the
+  chat. Enter on a group in common opens it. The same goes for the profile of a group's member.
+- Contact info and group info are also in the menu of a chat in the chat list.
 - Manage group opens with the description already in it, without asking WhatsApp for the whole group again.
 
 Fixed in mentions:

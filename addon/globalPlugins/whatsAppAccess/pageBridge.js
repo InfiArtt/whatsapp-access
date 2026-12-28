@@ -1045,8 +1045,14 @@
 	// saves and syncs that, so it is only answered with "off" in this page.
 	const AUTO_DOWNLOADS = ["getAutoDownloadPhotos", "getAutoDownloadAudio", "getAutoDownloadVideos", "getAutoDownloadDocuments"];
 	let autoDownloads = null;
+	// Whether this is the hidden browser, which the add-on says with setLowData.
+	let nobodyLooks = false;
 
 	function setLowData(on) {
+		nobodyLooks = !!on;
+		if (!on) {
+			setPageDrawn(true);
+		}
 		try {
 			if (on && !autoDownloads) {
 				const prefs = req("WAWebUserPrefsGeneral");
@@ -1066,6 +1072,34 @@
 			// WhatsApp changed it: it downloads as before.
 		}
 		return !!autoDownloads;
+	}
+
+	// WhatsApp's call screen moves all the time, such as the rings around who speaks. The hidden browser has no
+	// graphics card to draw it, so the processor did, for nobody, and took that time from the call's sound and
+	// from NVDA. During a call its page is laid out but not drawn. Animations end at once rather than never:
+	// WhatsApp waits for some to end.
+	const UNDRAWN =
+		"body{visibility:hidden!important}" +
+		"*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;" +
+		"transition-duration:.01ms!important}";
+	let undrawnSheet = null;
+
+	function setPageDrawn(drawn) {
+		try {
+			if (!drawn && nobodyLooks && !undrawnSheet) {
+				// Not a <style> element, which the page's security policy could refuse.
+				const sheet = new CSSStyleSheet();
+				sheet.replaceSync(UNDRAWN);
+				document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+				undrawnSheet = sheet;
+			} else if (drawn && undrawnSheet) {
+				const sheet = undrawnSheet;
+				undrawnSheet = null;
+				document.adoptedStyleSheets = [...document.adoptedStyleSheets].filter((s) => s !== sheet);
+			}
+		} catch (e) {
+			// It is drawn as before, only heavier.
+		}
 	}
 
 	// Empties what WhatsApp keeps only to be faster, as it does itself when the browser runs out of memory.
@@ -3994,6 +4028,19 @@
 		return userContactInfo(wid, contactName(wid), contact, memberPhone(wid), true);
 	}
 
+	// The chat WhatsApp has with a person, under their number or their newer id; null when there is none.
+	function knownPersonChat(wid) {
+		const C = collections();
+		const other = alternateStatusId(wid);
+		const chat = C.Chat.get(wid) || (other && C.Chat.get(other));
+		return chat && !isGroupChat(chat) ? chat : null;
+	}
+
+	// A chat as it is now with what the user may do in it, for a menu about to open.
+	function chatState(chatId) {
+		return { chat: chatInfo(getChat(chatId)), abilities: chatAbilities(chatId) };
+	}
+
 	async function userContactInfo(wid, title, contact, phone, forMember = false) {
 		const about = await contactAbout(wid, forMember);
 		let common = [];
@@ -4002,16 +4049,21 @@
 				const C = collections();
 				common = (await req("WAWebFindCommonGroupsContactAction").findCommonGroups(contact)).map((g) => {
 					const groupChat = C.Chat.get(g.id);
-					return groupChat ? chatTitle(groupChat) : String(g.id);
+					// id is empty for a group whose chat is not here to open.
+					return { id: groupChat ? String(g.id) : "", title: groupChat ? chatTitle(groupChat) : String(g.id) };
 				});
 			}
 		} catch (e) {
 			// Leave the list empty.
 		}
 		const username = contactUsername(contact);
+		const chat = knownPersonChat(wid);
 		return {
 			kind: "user",
 			title: title,
+			isMe: myIdSet().has(String(wid)),
+			// The chat with them, or null when there is none yet.
+			chat: chat ? chatInfo(chat) : null,
 			name: contact?.name || "",
 			pushname: contact?.pushname || "",
 			phone: phone,
@@ -5099,22 +5151,94 @@
 		on(C.Reactions, "change", reactionsChanged);
 	}
 
+	// What WhatsApp's call tells when something the add-on reports about it changes. How loud people are is left
+	// out: that comes many times a second.
+	const CALL_CHANGES = [
+		"change:state",
+		"change:selfMicMuted",
+		"change:isVideo",
+		"change:isGroup",
+		"change:groupJid",
+		"change:peerJid",
+		"change:groupCallParticipantStates",
+		"change:groupCallParticipantsConnected",
+		"change:reactionStates",
+		"change:raisedHandStates",
+	];
+	// Several changes come together, as when someone joins: they are reported once.
+	const CALL_CHANGE_MS = 40;
+	// For what WhatsApp does not tell, such as someone else's microphone, and should it rename its events.
+	const CALL_CHECK_MS = 1000;
+	let followedCall = null;
+	let callSoonTimer = null;
+	let lastCall = "null";
+
+	function reportCall() {
+		let now;
+		try {
+			now = callState();
+		} catch (e) {
+			return;
+		}
+		setPageDrawn(!now || now.ended);
+		const text = JSON.stringify(now);
+		if (text !== lastCall) {
+			lastCall = text;
+			emit({ type: "call", call: now });
+		}
+	}
+
+	function callChanged() {
+		if (callSoonTimer === null) {
+			callSoonTimer = setTimeout(() => {
+				callSoonTimer = null;
+				checkCall();
+			}, CALL_CHANGE_MS);
+		}
+	}
+
+	function followCall(call) {
+		if (followedCall === call) {
+			return;
+		}
+		for (const event of CALL_CHANGES) {
+			try {
+				if (followedCall && followedCall.off) {
+					followedCall.off(event, callChanged);
+				}
+				if (call && call.on) {
+					call.on(event, callChanged);
+				}
+			} catch (e) {
+				// The check each second still sees it.
+			}
+		}
+		followedCall = call;
+	}
+
+	function checkCall() {
+		let call = null;
+		try {
+			call = req("WAWebCallCollection").activeCall || null;
+		} catch (e) {
+			// Not loaded yet.
+		}
+		followCall(call);
+		// With no call, nor one just over to report, looking for one is all there is to do.
+		if (call || lastCall !== "null") {
+			reportCall();
+		}
+	}
+
 	function hookCalls() {
 		// Calls: report every change of the call's state, from ringing to ended.
-		let lastCall = "null";
-		callTimer = setInterval(() => {
-			let now;
-			try {
-				now = callState();
-			} catch (e) {
-				return;
-			}
-			const text = JSON.stringify(now);
-			if (text !== lastCall) {
-				lastCall = text;
-				emit({ type: "call", call: now });
-			}
-		}, 300);
+		lastCall = "null";
+		callTimer = setInterval(checkCall, CALL_CHECK_MS);
+		try {
+			on(req("WAWebCallCollection"), "change:activeCall", callChanged);
+		} catch (e) {
+			// The check each second still finds the call.
+		}
 	}
 
 	function hookConnection() {
@@ -5155,6 +5279,9 @@
 			clearInterval(callTimer);
 			callTimer = null;
 		}
+		clearTimeout(callSoonTimer);
+		callSoonTimer = null;
+		followCall(null);
 		if (chatsTimer) {
 			clearTimeout(chatsTimer);
 			chatsTimer = null;
@@ -5288,6 +5415,7 @@
 		communities: communities,
 		joinCommunityGroup: joinCommunityGroup,
 		chatAbilities: chatAbilities,
+		chatState: chatState,
 		contactChoices: contactChoices,
 		createGroup: createGroup,
 		changeParticipants: changeParticipants,
