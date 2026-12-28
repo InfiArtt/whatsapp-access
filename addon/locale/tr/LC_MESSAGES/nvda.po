@@ -576,9 +576,6 @@ msgstr "{count} dosya gönderiliyor…"
 msgid "This file is larger than {size} MB. Send it from WhatsApp on your phone."
 msgstr "Bu dosya {size} MB sınırını aşıyor. Telefonunuzdaki WhatsApp'tan gönderin."
 
-msgid "Type a caption if you like. Enter sends, Escape removes the files"
-msgstr "İsterseniz bir açıklama yazın. Enter gönderir, Escape ekleri kaldırır"
-
 msgid "audio"
 msgstr "ses"
 
@@ -590,9 +587,6 @@ msgstr "fotoğraf"
 
 msgid "video"
 msgstr "video"
-
-msgid "{count} attached: {files}"
-msgstr "{count} ek eklendi: {files}"
 
 msgid "{count} sent"
 msgstr "{count} dosya gönderildi"
@@ -2316,9 +2310,6 @@ msgstr "Yapıştır. Kopyalanan dosyalar ve Print Screen gibi resimler eklenir"
 msgid "Cancel reply or edit"
 msgstr "Yanıtı veya düzenlemeyi iptal et"
 
-msgid "Play or pause a voice message; open a photo, video or document"
-msgstr "Sesli mesajı oynat veya duraklat. Fotoğrafı, videoyu veya belgeyi aç"
-
 msgid "Voice message speed: 1x, 1.5x, 2x, 2.5x"
 msgstr "Sesli mesaj hızı: 1, 1,5, 2 veya 2,5 kat"
 
@@ -2510,9 +2501,6 @@ msgstr "Bu dosya artık indirilemiyor. Telefonunuzdaki WhatsApp'tan açın."
 
 msgid "The file could not be saved ({reason})."
 msgstr "Dosya kaydedilemedi ({reason})."
-
-msgid "{sent} of {count} sent; Enter sends the rest"
-msgstr "{count} dosyadan {sent} tanesi gönderildi. Enter kalanları gönderir"
 
 msgid "WhatsApp has changed, so these are off until the add-on is updated: {features}"
 msgstr "WhatsApp'taki değişiklikler nedeniyle eklenti güncellenene kadar şu özellikler devre dışı: {features}"
@@ -3076,3 +3064,111 @@ msgstr "{addon} kurulu değil"
 #. {time} is when it was pasted, such as 14.05.03.
 msgid "Pasted picture {time}"
 msgstr "Yapıştırılan resim {time}"
+
+msgid "unknown person"
+msgstr "bilinmeyen kişi"
+
+msgid "Send as a &document"
+msgstr "&Belge olarak gönder"
+
+msgid "&Add files…"
+msgstr "&Dosya ekle…"
+
+msgid "&Remove this file"
+msgstr "Bu dosyayı &kaldır"
+
+msgid "D&iscard"
+msgstr "&Vazgeç"
+
+msgid "Caption for {file}:"
+msgstr "{file} için açıklama:"
+
+msgid "Only one file"
+msgstr "Yalnızca bir dosya var"
+
+msgid "Files of this kind can run programs, so it is not opened here"
+msgstr "Bu tür dosyalar program çalıştırabilir, bu yüzden burada açılmaz"
+
+msgid "{name} was not found. Remove it, then send the others"
+msgstr "{name} bulunamadı. Listeden kaldırıp diğerlerini gönderin"
+
+msgid "{name} is larger than {size} MB. Remove it, and send it from your phone"
+msgstr "{name} {size} MB'tan büyük. Listeden kaldırıp telefonunuzdan gönderin"
+
+msgid "&Files:"
+msgstr "D&osyalar:"
+
+msgid "{file}, {position} of {count}"
+msgstr "{file}, {position} / {count}"
+
+msgid "Removed. {file}"
+msgstr "Kaldırıldı. {file}"
+
+msgid "Discard these files and what you wrote? Nothing has been sent."
+msgstr "Bu dosyalardan ve yazdıklarınızdan vazgeçilsin mi? Hiçbir şey gönderilmedi."
+
+msgid "Discard files"
+msgstr "Dosyalardan vazgeç"
+
+msgid "Send to {chat}"
+msgstr "Gönder: {chat}"
+
+msgid "{added} added, {count} files"
+msgstr "{added} eklendi, {count} dosya"
+
+msgid "{size} GB"
+msgstr "{size} GB"
+
+msgid "not found"
+msgstr "bulunamadı"
+
+msgid "1 page"
+msgstr "1 sayfa"
+
+msgid "{size} bytes"
+msgstr "{size} bayt"
+
+msgid "{size} KB"
+msgstr "{size} KB"
+
+msgid "{size} MB"
+msgstr "{size} MB"
+
+msgid "{file}, caption: {caption}"
+msgstr "{file}, açıklama: {caption}"
+
+msgid "{width} by {height}"
+msgstr "{width} x {height}"
+
+msgid "{count} pages"
+msgstr "{count} sayfa"
+
+msgid "People &mentioned"
+msgstr "&Bahsedilen kişiler"
+
+msgid "&Copy all"
+msgstr "&Tümünü kopyala"
+
+msgid "{sent} of {count} sent. Enter in the message box shows the rest"
+msgstr "{count} dosyadan {sent} tanesi gönderildi. Mesaj kutusunda Enter kalanları gösterir"
+
+msgid "Read a text message; play a voice message; open a photo or document"
+msgstr "Metin mesajını okur; sesli mesajı oynatır; fotoğrafı veya belgeyi açar"
+
+msgid "Files to send"
+msgstr "Gönderilecek dosyalar"
+
+msgid "Send; in the list of files, open the file"
+msgstr "Gönderir; dosya listesinde dosyayı açar"
+
+msgid "Next or previous file"
+msgstr "Sonraki veya önceki dosya"
+
+msgid "Add the copied files or picture"
+msgstr "Kopyalanan dosyaları veya resmi ekler"
+
+msgid "In the list of files, remove the file"
+msgstr "Dosya listesinde dosyayı kaldırır"
+
+msgid "Discard the files"
+msgstr "Dosyalardan vazgeçer"

@@ -339,6 +339,7 @@ class WhatsAppSession:
 		self._hiddenBrowser = False
 		"""Connected to the add-on's own hidden browser, whose other tabs are closed."""
 		self.notContactWords = "not a contact"
+		self.unknownPersonWords = "unknown person"
 		"""Said after the name of someone outside the contacts; the plugin sets it in the user's language."""
 		self.linked = False
 		self.callAudio: tuple[str, str] = ("", "whatsapp")
@@ -613,7 +614,7 @@ class WhatsAppSession:
 		"""Name people outside the contacts with their phone number before "~" and their own name, or not."""
 		self.showNumbers = show
 		if self.connected:
-			self._bridge("setShowNumbers", show, self.notContactWords)
+			self._bridge("setShowNumbers", show, self.notContactWords, self.unknownPersonWords)
 
 	def _beat(self) -> None:
 		while self.connected and self.quietWhatsAppNotifications:
@@ -1194,9 +1195,17 @@ class WhatsAppSession:
 		return bool(self._bridge("pauseRecording"))
 
 	def sendFile(
-		self, chatId: str, path: str, kind: str, mime: str, caption: str = "", quotedId: str = ""
+		self,
+		chatId: str,
+		path: str,
+		kind: str,
+		mime: str,
+		caption: str = "",
+		quotedId: str = "",
+		mentions: list[dict] | None = None,
 	) -> None:
-		"""Send a file as a photo, video, audio or document, as WhatsApp's attach menu does.
+		"""Send a file as a photo, video, audio or document, as WhatsApp's attach menu does. mentions are the
+		people written as "@name" in the caption, as for sendText.
 
 		The file goes to the page in pieces, since one DevTools message cannot carry a large file.
 		"""
@@ -1209,7 +1218,18 @@ class WhatsAppSession:
 				while chunk := file.read(UPLOAD_CHUNK_BYTES):
 					self._bridge("uploadChunk", uploadId, base64.b64encode(chunk).decode("ascii"))
 			name = os.path.basename(path)
-			self._bridge("sendFile", chatId, uploadId, name, mime, kind, caption, quotedId, timeout=300)
+			self._bridge(
+				"sendFile",
+				chatId,
+				uploadId,
+				name,
+				mime,
+				kind,
+				caption,
+				quotedId,
+				mentions or [],
+				timeout=300,
+			)
 		except BaseException:
 			try:
 				self._bridge("uploadCancel", uploadId)

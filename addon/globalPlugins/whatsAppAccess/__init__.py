@@ -138,6 +138,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		# Translators: Said after the name of someone who is not in the user's contacts, such as
 		# "~Budi (not a contact)", so that a stranger calling themselves "Mom" is not taken for a contact.
 		self.session.notContactWords = _("not a contact")
+		# Translators: In place of the name in an @mention of someone WhatsApp has no name or number for.
+		self.session.unknownPersonWords = _("unknown person")
 		self.window: ChatWindow | None = None
 		self._connecting = False
 		self._connectingSince = 0.0

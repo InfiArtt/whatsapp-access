@@ -134,11 +134,27 @@ def sections() -> list[tuple[str, list[tuple[str, str]]]]:
 			],
 		),
 		(
+			# Translators: A section of the keyboard shortcuts list: keys in the window with the files to send.
+			_("Files to send"),
+			[
+				# Translators: In the keyboard shortcuts list.
+				("Enter", _("Send; in the list of files, open the file")),
+				# Translators: In the keyboard shortcuts list.
+				("Ctrl+Tab, Ctrl+Shift+Tab", _("Next or previous file")),
+				# Translators: In the keyboard shortcuts list.
+				("Ctrl+V", _("Add the copied files or picture")),
+				# Translators: In the keyboard shortcuts list.
+				("Delete", _("In the list of files, remove the file")),
+				# Translators: In the keyboard shortcuts list.
+				("Escape", _("Discard the files")),
+			],
+		),
+		(
 			# Translators: A section of the keyboard shortcuts list: keys on a message in the messages list.
 			_("Messages"),
 			[
 				# Translators: In the keyboard shortcuts list.
-				("Enter", _("Play or pause a voice message; open a photo, video or document")),
+				("Enter", _("Read a text message; play a voice message; open a photo or document")),
 				# Translators: In the keyboard shortcuts list.
 				("Ctrl+S", _("Voice message speed: 1x, 1.5x, 2x, 2.5x")),
 				# Translators: In the keyboard shortcuts list.

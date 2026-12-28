@@ -22,8 +22,10 @@ import wx
 from gui import guiHelper
 from logHandler import log
 
-from . import dataFolder, fileSafety, messageText, notifications, shortcuts, sounds, volumes
+from . import attachments, dataFolder, fileSafety, messageText, notifications, shortcuts, sounds, volumes
 from . import translate as translator
+from .attachmentDialog import AttachmentDialog
+from .attachments import Attachment
 from .configSpec import CONFIG_SECTION
 from .localization import gettext as _
 from .moreDialogs import (
@@ -38,7 +40,7 @@ from .moreDialogs import (
 )
 from .questions import askThreeWay, askYesNo
 from .statusSound import StatusSound
-from .whatsApp import WhatsAppError, WhatsAppSession
+from .whatsApp import MAX_FILE_BYTES, WhatsAppError, WhatsAppSession
 
 MESSAGES_TO_LOAD = 50
 MAX_MESSAGES_TO_REACH_UNREAD = 400
@@ -110,6 +112,8 @@ SEARCH_LOOKUPS = {
 }
 # Played in the hidden browser, with no other program: voice notes, audio, and the sound of videos.
 PLAYED_TYPES = ("ptt", "audio", "video", "ptv")
+# Enter says these again rather than showing their text in a box: they have none of their own.
+SPOKEN_TYPES = ("group_departure", "revoked", "call_log", "vcard")
 # How long a status's sound may take to start before the user hears that it is loading.
 STATUS_LOADING_MS = 2000
 # How many statuses after the one shown are looked through for the next one with sound, to download it.
@@ -1182,9 +1186,9 @@ class ChatWindow(wx.Dialog):
 		# Translators: A button that opens a file picker to send photos, videos, audio or documents.
 		self.attachButton = wx.Button(panel, label=_("&Attach"))
 		self.attachButton.Bind(wx.EVT_BUTTON, lambda evt: self._attachMenu())
-		self._attachments: list[str] = []
-		# Attached with Document: sent as files even when they are photos or videos, as in WhatsApp.
-		self._asDocuments: set[str] = set()
+		# Files to send, while their window is open or after sending them failed.
+		self._attachments: list[Attachment] = []
+		self._attachmentDialog: AttachmentDialog | None = None
 		# Translators: A button that sends what the user wrote.
 		self.sendButton = wx.Button(panel, label=_("&Send"))
 		self.sendButton.Bind(wx.EVT_BUTTON, lambda evt: self._sendText())
@@ -1909,7 +1913,6 @@ class ChatWindow(wx.Dialog):
 		self._participants = []
 		self._mentions = {}
 		self._attachments = []
-		self._asDocuments = set()
 		draft = self._drafts.get(chat["id"], "")
 		if draft:
 			self.composeBox.ChangeValue(draft)
@@ -2111,6 +2114,8 @@ class ChatWindow(wx.Dialog):
 			self._openFile(message)
 		elif videoLinks := messageText.videoLinksIn(message.get("text") or message.get("caption") or ""):
 			self._chooseLinkVideo(message, videoLinks)
+		elif message.get("type") not in SPOKEN_TYPES and (message.get("text") or "").strip():
+			self._readText()
 		else:
 			ui.message(messageText.messageLine(message, bool(self.chat and self.chat.get("isGroup"))))
 
@@ -2625,7 +2630,8 @@ class ChatWindow(wx.Dialog):
 		threading.Thread(target=work, name="whatsAppAccess.translate", daemon=True).start()
 
 	def _readText(self) -> None:
-		"""Alt+C: the message's text alone, in a box to read by character, word or line."""
+		"""Enter on a text message, or Alt+C on any: its text alone, whole, in a box to read by character,
+		word or line, with buttons to reply and copy."""
 		message = self._selectedMessage(includeNotices=True)
 		if message is None:
 			return
@@ -2636,12 +2642,16 @@ class ChatWindow(wx.Dialog):
 			# Translators: Reported when the selected message has no text to read, such as a sticker.
 			ui.message(_("This message has no text"))
 			return
-		dialog = TextDialog(self, messageText.sender(message), text)
+		chat = self.chat
+		canReply = message.get("type") not in SPOKEN_TYPES and self._canWrite
+		dialog = TextDialog(self, messageText.sender(message), text, copy=self._copy, canReply=canReply)
 		try:
-			dialog.ShowModal()
+			reply = dialog.ShowModal() == wx.ID_YES
 		finally:
 			dialog.Destroy()
 		self.messageList.SetFocus()
+		if reply and self.chat is chat:
+			self._startReply(message)
 
 	def _copySelected(self) -> None:
 		chosen = self._chosenMessages()
@@ -3009,7 +3019,8 @@ class ChatWindow(wx.Dialog):
 			self._saveEdit()
 			return
 		if self._attachments:
-			self._sendAttachments()
+			# Files whose sending failed: shown again, with their captions.
+			self._showAttachments()
 			return
 		text = self.composeBox.GetValue()
 		if not text.strip() or not self.chat:
@@ -3102,6 +3113,9 @@ class ChatWindow(wx.Dialog):
 
 	def _chooseFiles(self, kind: str) -> None:
 		"""kind: "document", "media", "audio", or "all" for a channel, where only files can be sent."""
+		self._attach(self._askForFiles(self, kind), asDocument=kind == "document")
+
+	def _askForFiles(self, parent: wx.Window, kind: str = "all") -> list[str]:
 		wildcards = {
 			# Translators: The kind of files the file picker shows when attaching photos and videos.
 			"media": _("Photos and videos")
@@ -3111,65 +3125,62 @@ class ChatWindow(wx.Dialog):
 			"audio": _("Audio") + "|" + ";".join(f"*{e}" for e in sorted(messageText.AUDIO_EXTENSIONS)),
 		}
 		dialog = wx.FileDialog(
-			self,
+			parent,
 			# Translators: The title of the file picker for sending files.
 			_("Attach files"),
 			wildcard=wildcards.get(kind, "*.*|*.*"),
 			style=wx.FD_OPEN | wx.FD_MULTIPLE | wx.FD_FILE_MUST_EXIST,
 		)
 		try:
-			if dialog.ShowModal() != wx.ID_OK:
-				return
-			paths = dialog.GetPaths()
+			return dialog.GetPaths() if dialog.ShowModal() == wx.ID_OK else []
 		finally:
 			dialog.Destroy()
-		if kind == "document":
-			self._asDocuments.update(paths)
-		else:
-			self._asDocuments.difference_update(paths)
+
+	def _pasteAttachments(self) -> bool:
+		"""Ctrl+V in the message box: files or a picture on the clipboard are attached. Returns whether they were."""
+		paths = self._clipboardAttachments()
 		self._attach(paths)
+		return bool(paths)
 
-	def _attachedKind(self, path: str) -> str:
-		return "document" if path in self._asDocuments else messageText.fileKind(path)
+	def _clipboardAttachments(self) -> list[str]:
+		"""Files copied in File Explorer, or else a picture, such as one from Print Screen."""
+		return self._clipboardFiles() or self._clipboardPicture()
 
-	def _pasteFiles(self) -> bool:
-		"""Ctrl+V in the message box: files copied in File Explorer are attached. Returns whether it did."""
+	@staticmethod
+	def _clipboardFiles() -> list[str]:
 		clipboard = wx.TheClipboard
 		if not clipboard.Open():
-			return False
+			return []
 		try:
 			if not clipboard.IsSupported(wx.DataFormat(wx.DF_FILENAME)):
-				return False
+				return []
 			data = wx.FileDataObject()
 			if not clipboard.GetData(data):
-				return False
-			paths = [p for p in data.GetFilenames() if os.path.isfile(p)]
+				return []
+			return [p for p in data.GetFilenames() if os.path.isfile(p)]
 		finally:
 			clipboard.Close()
-		if not paths:
-			return False
-		self._attach(paths)
-		return True
 
-	def _pastePicture(self) -> bool:
-		"""Ctrl+V in the message box: a picture on the clipboard, such as one from Print Screen, is attached as a
-		photo. Returns whether it did. Text wins when both are there: Word and Excel copy a picture of the text."""
+	@staticmethod
+	def _clipboardPicture() -> list[str]:
+		"""The picture on the clipboard, saved as a file to send as a photo. Text wins when both are there:
+		Word and Excel copy a picture of the text."""
 		clipboard = wx.TheClipboard
 		if not clipboard.Open():
-			return False
+			return []
 		try:
 			if clipboard.IsSupported(wx.DataFormat(wx.DF_UNICODETEXT)) or not clipboard.IsSupported(
 				wx.DataFormat(wx.DF_BITMAP)
 			):
-				return False
+				return []
 			data = wx.BitmapDataObject()
 			if not clipboard.GetData(data):
-				return False
+				return []
 			bitmap = data.GetBitmap()
 		finally:
 			clipboard.Close()
 		if not bitmap.IsOk():
-			return False
+			return []
 		folder = dataFolder.tempMediaPath()
 		os.makedirs(folder, exist_ok=True)
 		# Translators: The name of a picture pasted from the clipboard, read out when it is attached.
@@ -3182,30 +3193,82 @@ class ChatWindow(wx.Dialog):
 				os.remove(path)
 			except OSError:
 				pass
-			return False
-		self._attach([path])
-		return True
+			return []
+		return [path]
 
-	def _attach(self, paths: list[str]) -> None:
-		self._attachments.extend(p for p in paths if p not in self._attachments)
-		self._updateButtons()
-		self.composeBox.SetFocus()
-		parts = [
-			f"{os.path.basename(p)}, {messageText.fileKindName(self._attachedKind(p))}"
-			for p in self._attachments
-		]
-		ui.message(
-			withHint(
-				# Translators: Read out after files were attached: how many, then each name and how it is sent.
-				_("{count} attached: {files}").format(count=len(self._attachments), files="; ".join(parts)),
-				# Translators: A hint after files were attached.
-				_("Type a caption if you like. Enter sends, Escape removes the files"),
-			)
+	def _attach(self, paths: list[str], asDocument: bool = False) -> None:
+		"""Show files in the window where they get their captions and are sent or discarded, as WhatsApp does."""
+		if not paths or not self.chat:
+			return
+		chatId = self.chat["id"]
+		new = [Attachment(path, asDocument=asDocument) for path in paths]
+
+		def show() -> None:
+			if not self.chat or self.chat["id"] != chatId:
+				return
+			if self._attachmentDialog:
+				# Pasted twice before the first opened.
+				self._attachmentDialog.addFiles(new)
+				return
+			have = {item.path for item in self._attachments}
+			self._attachments.extend(item for item in new if item.path not in have)
+			self._showAttachments()
+
+		self._loadFileDetails(new, show)
+
+	def _loadFileDetails(self, items: list[Attachment], done: Callable[[], None]) -> None:
+		self._run(lambda: attachments.readDetails(items), lambda result: done())
+
+	def _showAttachments(self) -> None:
+		"""The files to send, with their details and captions. What the user had typed becomes the first
+		caption; discarding the files leaves it in the message box."""
+		if not self.chat or not self._attachments or self._attachmentDialog:
+			return
+		chat = self.chat
+		items = list(self._attachments)
+		typed = self.composeBox.GetValue() if self._editing is None else ""
+		captioned = next((item for item in items if item.takesCaption), None)
+		if not typed.strip() or captioned is None or any(item.caption for item in items):
+			typed = ""
+		else:
+			captioned.caption = typed
+		dialog = self._attachmentDialog = AttachmentDialog(
+			self,
+			chat.get("title", ""),
+			items,
+			MAX_FILE_BYTES,
+			self._askForFiles,
+			self._clipboardAttachments,
+			self._loadFileDetails,
+			keptText=typed,
 		)
+		try:
+			send = dialog.ShowModal() == wx.ID_OK
+		finally:
+			self._attachmentDialog = None
+			# The add-on may have been reloaded, and this window closed, while the files were shown.
+			if dialog:
+				dialog.Destroy()
+		if not self or self.chat is None or self.chat["id"] != chat["id"]:
+			return
+		self.composeBox.SetFocus()
+		if not send:
+			self._clearAttachments()
+			return
+		for item in items:
+			known = [{"id": pid, "name": name} for name, pid in self._mentions.items()]
+			item.mentions = [m for m in known if f"@{m['name']}" in item.caption] or item.mentions
+		self._attachments = items
+		if typed:
+			# It goes out with the files now; if that fails, it is still their caption.
+			self.composeBox.Clear()
+			self._drafts.pop(chat["id"], None)
+			self._mentions = {}
+		self._updateButtons()
+		self._sendAttachments()
 
 	def _clearAttachments(self) -> None:
 		self._attachments = []
-		self._asDocuments = set()
 		self._updateButtons()
 		sounds.play(sounds.DISCARD)
 		# Translators: Read out when the user removes the attached files before sending.
@@ -3218,36 +3281,33 @@ class ChatWindow(wx.Dialog):
 		if chatId in self._sendingIn:
 			self._saySendingBusy()
 			return
-		paths = list(self._attachments)
-		# Decided now: opening another chat while they go out empties the list of documents.
-		kinds = {path: self._attachedKind(path) for path in paths}
-		caption = self.composeBox.GetValue().strip()
-		rawCaption = self.composeBox.GetValue()
+		items = list(self._attachments)
 		quotedId = self._replyTo["id"] if self._replyTo else ""
-		sentPaths: list[str] = []
+		sentItems: list[Attachment] = []
 		self._sendingIn.add(chatId)
 
 		def send() -> int:
-			for index, path in enumerate(paths):
-				kind = kinds[path]
-				mime = mimetypes.guess_type(path)[0] or "application/octet-stream"
-				# WhatsApp puts the caption on the first file and the reply on it too.
-				first = index == 0
+			for index, item in enumerate(items):
+				mime = mimetypes.guess_type(item.path)[0] or "application/octet-stream"
 				self.session.sendFile(
-					chatId, path, kind, mime, caption if first else "", quotedId if first else ""
+					chatId,
+					item.path,
+					item.kind,
+					mime,
+					item.caption.strip() if item.takesCaption else "",
+					# WhatsApp puts the reply on the first file.
+					quotedId if index == 0 else "",
+					item.mentions,
 				)
-				sentPaths.append(path)
-			return len(paths)
+				sentItems.append(item)
+			return len(items)
 
 		def forgetSent() -> None:
-			"""Take the files that went out off the list, with the caption and reply that went with them."""
+			"""Take the files that went out off the list, with the reply that went with them."""
 			self._sendingDone(chatId)
-			if not sentPaths or not self.chat or self.chat["id"] != chatId:
+			if not sentItems or not self.chat or self.chat["id"] != chatId:
 				return
-			self._attachments = [p for p in self._attachments if p not in sentPaths]
-			self._asDocuments.difference_update(sentPaths)
-			if self.composeBox.GetValue() == rawCaption:
-				self.composeBox.Clear()
+			self._attachments = [item for item in self._attachments if item not in sentItems]
 			if self._replyTo is not None and self._replyTo.get("id") == quotedId:
 				self._cancelReply(announce=False)
 			self._updateButtons()
@@ -3260,17 +3320,23 @@ class ChatWindow(wx.Dialog):
 
 		def failed(error: Exception) -> None:
 			forgetSent()
-			if sentPaths:
+			if self.chat and self.chat["id"] == chatId:
 				ui.message(
-					# Translators: Reported when sending several files stopped partway. The files that were
-					# sent are taken off the list, so Enter sends only the rest.
-					_("{sent} of {count} sent; Enter sends the rest").format(
-						sent=len(sentPaths), count=len(paths)
+					# Translators: Reported when sending files stopped partway or failed. Those not sent are
+					# kept, with their captions, and Enter in the message box shows them again.
+					_("{sent} of {count} sent. Enter in the message box shows the rest").format(
+						sent=len(sentItems), count=len(items)
 					)
 				)
+				return
+			# The user went to another chat: the files are let go, but not what they wrote.
+			unsent = [item.caption for item in items if item not in sentItems and item.caption.strip()]
+			if unsent:
+				draft = self._drafts.get(chatId, "")
+				self._drafts[chatId] = "\n".join([*unsent, draft] if draft else unsent)
 
 		# Translators: Reported while files are being sent; large ones take a while.
-		ui.message(_("Sending {count}…").format(count=len(paths)))
+		ui.message(_("Sending {count}…").format(count=len(items)))
 		self._run(send, sent, failed)
 
 	# Mentioning people in a group -----------------------------------------------------------------------
@@ -3926,6 +3992,22 @@ class ChatWindow(wx.Dialog):
 		if self.chat and self.chat.get("isGroup") and not message.get("fromMe"):
 			# Translators: An item in a group message's menu, like WhatsApp's: replies in a personal chat.
 			add(menu, _("Reply &privately\u2026"), lambda: self._replyPrivately(message))
+		people = message.get("mentions") or []
+		if people and self.chat and self.chat.get("isGroup"):
+			groupId = self.chat["id"]
+			mentionMenu = wx.Menu()
+			for person in people:
+				personMenu = wx.Menu()
+				addMemberActions(
+					personMenu,
+					self,
+					person,
+					lambda person=person: self._openMemberPrivateChat(groupId, person["id"]),
+					lambda person=person: self._showMentionedProfile(groupId, person["id"]),
+				)
+				mentionMenu.AppendSubMenu(personMenu, wx.Control.EscapeMnemonics(person["name"]))
+			# Translators: An item in a group message's menu: the people it mentions, each with their actions.
+			menu.AppendSubMenu(mentionMenu, _("People &mentioned"))
 		if message.get("reactions"):
 			# Translators: An item in a message's menu: who reacted with which emoji.
 			add(menu, _("&Who reacted"), lambda: self._whoReacted(message))
@@ -5324,6 +5406,21 @@ class ChatWindow(wx.Dialog):
 
 		self._run(lambda: self.session.groupMemberInfo(groupId, memberId), show)
 
+	def _showMentionedProfile(self, groupId: str, memberId: str) -> None:
+		def show(info: dict) -> None:
+			if not self.chat or self.chat["id"] != groupId:
+				return
+			dialog = ContactInfoDialog(self, info)
+			try:
+				dialog.ShowModal()
+			finally:
+				dialog.Destroy()
+			self.messageList.SetFocus()
+
+		# Translators: Announced while opening the selected group member's profile.
+		ui.message(_("Loading…"))
+		self._run(lambda: self.session.groupMemberInfo(groupId, memberId), show)
+
 	def _reportPresence(self) -> None:
 		"""Alt+T: say whether the other person is online, or when they were last seen."""
 		if not self.chat:
@@ -6025,7 +6122,7 @@ class ChatWindow(wx.Dialog):
 			and key == ord("V")
 			and evt.GetModifiers() == wx.MOD_CONTROL
 			and wx.Window.FindFocus() is self.composeBox
-			and (self._pasteFiles() or self._pastePicture() or self._pasteText())
+			and (self._pasteAttachments() or self._pasteText())
 		):
 			return
 		if inConversation and evt.GetModifiers() == wx.MOD_ALT and key in (ord("C"), ord("Y")):
@@ -6453,7 +6550,19 @@ class PollDialog(wx.Dialog):
 class TextDialog(wx.Dialog):
 	"""A message's text alone, read-only, to read by character, word or line. Escape closes it."""
 
-	def __init__(self, parent: wx.Window, sender: str, text: str, title: str = "") -> None:
+	def __init__(
+		self,
+		parent: wx.Window,
+		sender: str,
+		text: str,
+		title: str = "",
+		copy: Callable[[str], None] | None = None,
+		canReply: bool = False,
+	) -> None:
+		"""
+		:param copy: For a message: copies its text, with a button.
+		:param canReply: Whether there is a Reply button; ShowModal then returns wx.ID_YES for it.
+		"""
 		super().__init__(
 			parent,
 			# Translators: The title of the window that shows one message's text, with who sent it.
@@ -6465,13 +6574,20 @@ class TextDialog(wx.Dialog):
 			self, value=text, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_RICH2, size=(560, 300)
 		)
 		sizer.Add(box, 1, wx.EXPAND | wx.ALL, 10)
-		sizer.Add(
-			# Translators: The button that closes a message's details.
-			wx.Button(self, wx.ID_CANCEL, label=_("Close")),
-			0,
-			wx.ALIGN_RIGHT | wx.RIGHT | wx.BOTTOM,
-			10,
-		)
+		buttons = wx.BoxSizer(wx.HORIZONTAL)
+		if canReply:
+			# Translators: A button in the window with one message's text: replies to it.
+			reply = wx.Button(self, label=_("&Reply"))
+			reply.Bind(wx.EVT_BUTTON, lambda evt: self.EndModal(wx.ID_YES))
+			buttons.Add(reply, 0, wx.RIGHT, 6)
+		if copy is not None:
+			# Translators: A button in the window with one message's text: copies all of it.
+			copyButton = wx.Button(self, label=_("&Copy all"))
+			copyButton.Bind(wx.EVT_BUTTON, lambda evt: copy(text))
+			buttons.Add(copyButton, 0, wx.RIGHT, 6)
+		# Translators: The button that closes a message's details.
+		buttons.Add(wx.Button(self, wx.ID_CANCEL, label=_("Close")))
+		sizer.Add(buttons, 0, wx.ALIGN_RIGHT | wx.RIGHT | wx.BOTTOM, 10)
 		self.SetSizerAndFit(sizer)
 		self.CentreOnParent()
 		box.SetFocus()

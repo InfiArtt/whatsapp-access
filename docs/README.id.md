@@ -169,8 +169,15 @@ pesan baru dan panggilan.
   **Audio**, **Kontak**, **Polling**, di grup **Acara**, dan **Stiker**. File yang dipilih lewat
   Dokumen dikirim sebagai dokumen, termasuk foto; lewat yang lain dikirim sebagai foto, video, atau
   audio. Anda juga bisa menyalin file di File Explorer, atau mengambil gambar layar dengan Print Screen, lalu
-  menekan **Ctrl+V** di kotak pesan; gambar dikirim sebagai foto. Yang
-  Anda ketik menjadi keterangannya.
+  menekan **Ctrl+V** di kotak pesan; gambar dikirim sebagai foto.
+- File yang Anda pilih atau tempel ditampilkan dulu sebelum dikirim, seperti di WhatsApp: daftar berisi
+  nama, jenis, dan ukuran tiap file, beserta durasi, ukuran gambar, atau jumlah halamannya, dan kotak
+  **keterangan** untuk file yang dipilih. Yang sudah Anda ketik di kotak pesan menjadi keterangan pertama.
+  **Enter** mengirim, Shift+Enter membuat baris baru, dan **Ctrl+Tab** pindah ke file berikutnya. Di
+  daftarnya, Enter membuka file untuk dicek dan Delete menghapusnya dari kiriman. **Kirim sebagai dokumen**
+  menjaga kualitas penuh foto atau video, **Tambah file** atau Ctrl+V menambah file lagi, dan **Buang**
+  (Escape) tidak mengirim apa pun: Anda ditanya dulu kalau sudah menulis keterangan atau memilih beberapa
+  file. Kalau pengiriman gagal, Enter di kotak pesan menampilkan lagi file yang belum terkirim.
 - Selama Anda menulis, lawan bicara melihat "mengetik…", seperti di WhatsApp.
 - **Menerjemahkan**, hanya saat Anda minta: **Ctrl+T** di sebuah pesan membacakannya dalam bahasa Anda
   (tekan dua kali untuk menampilkan terjemahannya dan membacanya baris demi baris). **Ctrl+T** di kotak
@@ -196,9 +203,9 @@ dinyalakan di sana untuk mikrofon dua kanal, tetapi WhatsApp di iPhone tidak mem
 
 | Tombol | Fungsinya |
 |---|---|
-| Enter | Memutar pesan suara atau suara video (Enter lagi menjeda, lalu melanjutkan; Escape menghentikan); membuka foto atau dokumen; memilih di polling; detail acara. Di tautan ke video, seperti di YouTube atau TikTok, suara videonya diputar di sini, seperti WhatsApp memutarnya di chat: Enter lagi menjeda dan melanjutkan, panah kiri dan kanan mundur dan maju 5 detik, Escape menghentikan. Enter di video lain langsung memutar video itu. Di pesan dengan beberapa tautan video, Enter menanyakan mana yang diputar. Selama sesuatu diputar, pemutar muncul setelah tombol-tombol kotak pesan (Tab dari **Rekam voice note**): **Jeda atau putar**, **Mundur 10 detik**, **Maju 10 detik**, **Hentikan**, dan **Volume**, yaitu volume voice note di pengaturan. Pesan suara yang berurutan diputar beruntun, dan kursor ikut pindah. Di pesan suara, Tab menuju slider posisinya: panah kiri dan kanan mundur dan maju 5 detik, Page Up dan Page Down 30 detik. Tab lagi menuju tombol **Kecepatan**. Shift+Tab dari kotak pesan langsung ke daftar pesan. |
+| Enter | Memutar pesan suara atau suara video (Enter lagi menjeda, lalu melanjutkan; Escape menghentikan); membuka foto atau dokumen; memilih di polling; detail acara. Di pesan teks, menampilkan seluruh teksnya di kotak baca-saja, untuk dibaca per huruf, kata, atau baris, dengan tombol **Balas** dan **Salin semua**; Escape menutupnya. Di tautan ke video, seperti di YouTube atau TikTok, suara videonya diputar di sini, seperti WhatsApp memutarnya di chat: Enter lagi menjeda dan melanjutkan, panah kiri dan kanan mundur dan maju 5 detik, Escape menghentikan. Enter di video lain langsung memutar video itu. Di pesan dengan beberapa tautan video, Enter menanyakan mana yang diputar. Selama sesuatu diputar, pemutar muncul setelah tombol-tombol kotak pesan (Tab dari **Rekam voice note**): **Jeda atau putar**, **Mundur 10 detik**, **Maju 10 detik**, **Hentikan**, dan **Volume**, yaitu volume voice note di pengaturan. Pesan suara yang berurutan diputar beruntun, dan kursor ikut pindah. Di pesan suara, Tab menuju slider posisinya: panah kiri dan kanan mundur dan maju 5 detik, Page Up dan Page Down 30 detik. Tab lagi menuju tombol **Kecepatan**. Shift+Tab dari kotak pesan langsung ke daftar pesan. |
 | Ctrl+S | Pesan suara 1x, 1,5x, 2x, atau 2,5x, sama seperti tombol **Kecepatan** di sebelah slider. |
-| Alt+C | Menampilkan teks pesan saja, untuk dibaca per huruf, kata, atau baris. |
+| Alt+C | Kotak yang sama untuk semua pesan yang punya teks, seperti keterangan foto atau pesan dengan tautan video. |
 | Ctrl+C | Menyalin teks pesan. |
 | Alt+Y | Memberi reaksi emoji. |
 | Alt+R | Membalasnya. |
@@ -208,7 +215,7 @@ dinyalakan di sana untuk mikrofon dua kanal, tetapi WhatsApp di iPhone tidak mem
 | Alt+I | Untuk pesan Anda: siapa yang menerima, membaca, dan memutarnya, dan kapan. |
 | Alt+P | Meta AI mendeskripsikan foto, lalu deskripsinya dibacakan. Foto dikirim ke chat Anda dengan Meta AI beserta pertanyaannya, seperti yang bisa Anda lakukan di WhatsApp, dan tetap tersimpan di sana bersama jawabannya. Pertanyaannya ada di pengaturan add-on, dan Anda bisa menulis pertanyaan sendiri. |
 | Delete | Menghapusnya, untuk Anda atau untuk semua orang. |
-| Applications | Menunya: juga bintangi, edit, sematkan 24 jam, 7 hari, atau 30 hari, balas secara pribadi di grup, lihat siapa yang bereaksi, dan jawab acara. |
+| Applications | Menunya: juga bintangi, edit, sematkan 24 jam, 7 hari, atau 30 hari, balas secara pribadi di grup, lihat siapa yang bereaksi, jawab acara, dan **Orang yang disebut** di grup: chat pribadi, profil, dan nama masing-masing untuk disalin. |
 
 ### Memilih beberapa pesan atau chat
 

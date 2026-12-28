@@ -165,7 +165,8 @@ const fs = require("fs");
 const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
 // Each function from "\tfunction name(" to the tab and brace that close it.
 const take = (name) => {
-    const start = source.indexOf("\tfunction " + name + "(");
+    const plain = source.indexOf("\tfunction " + name + "(");
+    const start = plain >= 0 ? plain : source.indexOf("\tasync function " + name + "(");
     return source.slice(start, source.indexOf("\n\t}\n", start) + 4);
 };
 const wid = (text) => {
@@ -180,17 +181,42 @@ const Contact = { get: (id) => {
 const req = (module) => ({
     WAWebApiContact: { getPhoneNumber: (id) => (phones[String(id)] ? wid(phones[String(id)]) : null) },
     WAWebWidFactory: { createWid: wid },
+    WAWebSendMessageEditAction: { sendMessageEdit: (m, text, options) => edited.push([text, options]) },
 })[module];
-const collections = () => ({ Contact });
-const code = "const VERIFIED_HIGH = 2; let showNumbers = " + JSON.stringify(showNumbers) + ";" +
+const messages = {};
+const groups = { "120363001@g.us": "Keluarga" };
+const msgs = { getModelsArray: () => [{ author: wid("90300@lid"), notifyName: "Rina" }] };
+const Chat = { get: (id) => (groups[String(id)] ? { title: groups[String(id)] } : String(id) === "chat@g.us" ? { msgs } : undefined) };
+const collections = () => ({ Contact, Chat });
+const edited = [];
+const code = "const VERIFIED_HIGH = 2; const getMsg = (id) => messages[id]; const myIdSet = () => new Set(['50000@lid']); const chatTitle = (c) => c.title;" +
+    "let unknownPerson = 'unknown person'; let showNumbers = " + JSON.stringify(showNumbers) + ";" +
     "let notContact = " + JSON.stringify(notContact) + ";" +
-    ["phoneWidOf", "contactOf", "personName", "contactName", "withMentionNames", "senderName"].map(take).join("\n") +
-    "; return { contactName, withMentionNames, senderName };";
-const f = new Function("req", "collections", code)(req, collections);
+    ["phoneWidOf", "contactUsername", "contactOf", "personName", "contactName", "widOf", "nameInChat", "mentionedName",
+        "knownByNumber", "mentionLabels", "withMentionNames", "mentionedPeople", "senderName", "replaceMentions",
+    ].concat("editText").map(take).join("\n") +
+    "; return { contactName, withMentionNames, mentionedPeople, senderName, editText };";
+const f = new Function("req", "collections", "messages", code)(req, collections, messages);
 const out = {};
 for (const [key, call] of Object.entries(ask)) {
     if (call.contactName) out[key] = f.contactName(call.contactName);
-    if (call.mention) out[key] = f.withMentionNames({ mentionedJidList: call.mention[1].map(wid) }, call.mention[0]);
+    if (call.mention) {
+        const m = {
+            id: { remote: "chat@g.us" },
+            body: call.mention[0],
+            // As ids or as plain text: quotes hold them as text.
+            mentionedJidList: call.asText ? call.mention[1] : call.mention[1].map(wid),
+            groupMentions: call.groups,
+        };
+        out[key] = f.withMentionNames(m, m.body);
+        if (call.people) out[key] = f.mentionedPeople(m);
+        if (call.edit) {
+            messages.m = m;
+            f.editText("m", call.edit);
+            const [text, options] = edited.pop();
+            out[key] = [text, (options.mentionedJidList || []).map(String)];
+        }
+    }
     if (call.sender) out[key] = f.senderName({ id: { fromMe: false }, author: call.sender[0] && wid(call.sender[0]), notifyName: call.sender[1] });
 }
 process.stdout.write(JSON.stringify(out));
@@ -204,6 +230,9 @@ CONTACTS = {
     "900@lid": {"pushname": "Budi"},
     "62812@c.us": {"name": "Andi"},
     "901@lid": {},
+    "50000@lid": {"pushname": "Rafli"},
+    "120192817391212@lid": {"pushname": "Dewi"},
+    "77001@lid": {"name": "Andi"},
 }
 PHONES = {"900@lid": "6281234567890@c.us", "901@lid": "62812@c.us"}
 
@@ -391,7 +420,8 @@ const getChat = (id) => id;
 const reactionsOf = () => [];
 const code = ["messageActions", "messagesActions", "forward"].map(take).join("\n") +
     "; return { messagesActions, forward };";
-const bridge = new Function("req", "getMsg", "getChat", "reactionsOf", code)(req, getMsg, getChat, reactionsOf);
+const bridge = new Function("req", "getMsg", "getChat", "reactionsOf", "withMentionNames", code)(
+    req, getMsg, getChat, reactionsOf, (m, text) => text);
 (async () => {
     const actions = bridge.messagesActions(ids);
     let result;
@@ -455,6 +485,60 @@ def test_messages_that_cannot_be_forwarded_are_refused():
 )
 def test_mentions_replace_whole_numbers_only(text, sent):
     assert names({"x": {"mention": [text, ["62812@c.us"]]}}) == {"x": sent}
+
+
+MENTIONED = [
+    # By the hidden id, which is no phone number.
+    ("halo @120192817391212", ["120192817391212@lid"], "halo @~Dewi"),
+    # Listed by one id and written with the other.
+    ("halo @62812", ["901@lid"], "halo @Andi"),
+    # Quotes and replies come without the list; someone WhatsApp knows is named all the same.
+    ("kutipan @120192817391212", [], "kutipan @~Dewi"),
+    # No contact, but they wrote in this chat.
+    ("halo @90300", ["90300@lid"], "halo @~Rina"),
+    # Nobody WhatsApp can name: words rather than an id that means nothing.
+    ("halo @120192817391999", ["120192817391999@lid"], "halo @unknown person"),
+    # The user is not "~" to themselves.
+    ("halo @50000", ["50000@lid"], "halo @Rafli"),
+    # Groups, with and without the server after the number.
+    ("lihat @120363001@g.us.", [], "lihat @Keluarga."),
+    ("lihat @120363001", [], "lihat @Keluarga"),
+    # Two people with the same name stay apart.
+    ("@62812 dan @77001", ["62812@c.us", "77001@lid"], "@Andi dan @Andi 2"),
+    # Not mentions: an address, and a number nobody has.
+    ("a@120192817391212 @99999999", [], "a@120192817391212 @99999999"),
+]
+
+
+# One run of Node for them all: starting it is what takes the time.
+@pytest.mark.parametrize("asText", [False, True])
+def test_mentions_are_shown_with_names(asText):
+    ask = {text: {"mention": [text, listed], "asText": asText} for text, listed, _shown in MENTIONED}
+    assert names(ask, showNumbers=False) == {text: shown for text, _listed, shown in MENTIONED}
+
+
+def test_a_group_mentioned_is_named_as_the_message_names_it():
+    ask = {
+        "mention": ["@120363999@g.us", []],
+        "groups": [{"groupJid": "120363999@g.us", "groupSubject": "RT 05"}],
+    }
+    assert names({"x": ask}) == {"x": "@RT 05"}
+
+
+def test_the_people_mentioned_are_listed_without_the_user():
+    ask = {"mention": ["", ["50000@lid", "62812@c.us", "62812@c.us"]], "people": True}
+    assert names({"x": ask}) == {"x": [{"id": "62812@c.us", "name": "Andi"}]}
+
+
+def test_editing_a_message_keeps_its_mentions():
+    edits = {
+        "hai @Andi dan @Andi 2!": ["hai @62812 dan @77001!", ["62812@c.us", "77001@lid"]],
+        # Someone taken out of the text is not mentioned any more.
+        "hai @Andi 2": ["hai @77001", ["77001@lid"]],
+        "hai semua": ["hai semua", []],
+    }
+    mention = ["@62812 dan @77001", ["62812@c.us", "77001@lid"]]
+    assert names({text: {"mention": mention, "edit": text} for text in edits}) == edits
 
 
 RECORDING_HELPER = r"""

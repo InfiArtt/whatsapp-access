@@ -264,31 +264,163 @@
 	// The words after a name people gave themselves, in the user's language, such as "not a contact".
 	let notContact = "";
 
-	function setShowNumbers(on, notContactWords) {
+	function setShowNumbers(on, notContactWords, unknownWords) {
 		showNumbers = !!on;
 		if (typeof notContactWords === "string") {
 			notContact = notContactWords.trim();
 		}
+		if (typeof unknownWords === "string") {
+			unknownPerson = unknownWords.trim();
+		}
 		return showNumbers;
 	}
 
-	// Mentions arrive as "@" and a number; show the person's name instead.
-	function withMentionNames(m, text) {
-		const list = m.mentionedJidList || [];
-		if (!text || !list.length) {
-			return text;
+	// What a mention of someone WhatsApp has no name or number for says, in the user's language.
+	let unknownPerson = "";
+
+	function widOf(id) {
+		return typeof id === "string" ? req("WAWebWidFactory").createWid(id) : id;
+	}
+
+	// The name someone's messages in this chat came with, for people WhatsApp keeps no contact for.
+	function nameInChat(m, wid) {
+		try {
+			const chat = collections().Chat.get(m.id.remote);
+			const id = String(wid);
+			const theirs = chat.msgs.getModelsArray().find((x) => x.notifyName && String(x.author || "") === id);
+			return theirs ? theirs.notifyName : "";
+		} catch (e) {
+			return "";
 		}
-		let out = text;
-		for (const wid of list) {
-			const user = wid && wid.user ? String(wid.user) : "";
-			const name = user ? contactName(wid) : "";
-			if (name && name !== user) {
-				// Only the whole number: a mention of 62812 is not in "@6281234567".
-				const mention = new RegExp("@" + user.replace(/[^0-9A-Za-z]/g, "\\$&") + "(?![0-9])", "g");
-				out = out.replace(mention, () => "@" + name);
+	}
+
+	// Who a mention names. The user is their own name alone: they are nobody's stranger to themselves.
+	function mentionedName(m, wid) {
+		const contact = contactOf(wid);
+		try {
+			if (myIdSet().has(String(wid))) {
+				const own = String(contact.name || contact.pushname || "").trim();
+				if (own) {
+					return own;
+				}
+			}
+		} catch (e) {}
+		let name = personName(contact);
+		if (!name || /^\+[0-9]+$/.test(name)) {
+			name = personName(contact, nameInChat(m, wid)) || name;
+		}
+		return name || contactUsername(contact).slice(1) || unknownPerson || String(wid.user || wid);
+	}
+
+	// The person or group a number in a text stands for, only if WhatsApp knows them: quotes and replies
+	// come without the list of who they mention.
+	function knownByNumber(number, server) {
+		const C = collections();
+		for (const s of server ? [server.slice(1)] : ["lid", "c.us", "g.us"]) {
+			try {
+				if (s === "g.us") {
+					const group = C.Chat.get(number + "@g.us");
+					if (group) {
+						return { label: chatTitle(group), wid: null };
+					}
+					continue;
+				}
+				const wid = widOf(number + "@" + (s === "s.whatsapp.net" ? "c.us" : s));
+				if (C.Contact.get(wid) || (s === "lid" && phoneWidOf(wid))) {
+					return { label: null, wid: wid };
+				}
+			} catch (e) {
+				// Not an id WhatsApp can make sense of.
 			}
 		}
+		return null;
+	}
+
+	// Mentions arrive as "@" and a number, which may be the person's hidden id or a group's, not their phone
+	// number. What each stands for, by how it is written: its name, and the id when m says it is a mention.
+	function mentionLabels(m, text) {
+		const labels = new Map();
+		if (!text || !text.includes("@")) {
+			return labels;
+		}
+		const listed = new Map();
+		for (const id of m.mentionedJidList || []) {
+			try {
+				const wid = widOf(id);
+				// Written with their phone number though listed by the hidden id, or the other way round.
+				const phone = phoneWidOf(wid);
+				for (const known of [wid, phone]) {
+					if (known && known.user && !listed.has(String(known.user))) {
+						listed.set(String(known.user), wid);
+					}
+				}
+			} catch (e) {}
+		}
+		const groups = new Map();
+		for (const group of m.groupMentions || []) {
+			const id = String((group && group.groupJid) || "");
+			if (id && group.groupSubject) {
+				groups.set(id.split("@")[0], String(group.groupSubject));
+			}
+		}
+		const people = new Map();
+		// Only whole numbers: a mention of 62812 is not in "@6281234567".
+		for (const match of text.matchAll(/@([0-9]{5,20})(?![0-9])(@(?:lid|g\.us|c\.us|s\.whatsapp\.net|bot)(?!\w))?/g)) {
+			const [written, number, server] = match;
+			if (labels.has(written)) {
+				continue;
+			}
+			const wid = listed.get(number) || null;
+			let label = groups.get(number) || null;
+			let person = wid;
+			if (!label && !wid) {
+				// Not after a letter or digit, where it is part of an address.
+				const found = /[\w.]$/.test(text.slice(0, match.index)) ? null : knownByNumber(number, server);
+				if (!found) {
+					continue;
+				}
+				label = found.label;
+				person = found.wid;
+			}
+			label = label || mentionedName(m, person);
+			// Two people of the same name stay apart, also when the text is edited and sent again.
+			const who = person ? String(person) : number;
+			const base = label;
+			for (let n = 2; people.has(label) && people.get(label) !== who; n++) {
+				label = base + " " + n;
+			}
+			people.set(label, who);
+			labels.set(written, { label: label, wid: wid });
+		}
+		return labels;
+	}
+
+	// A message's text with the names of the people and groups it mentions.
+	function withMentionNames(m, text) {
+		let out = text;
+		// The longest first: "@123@g.us" before "@123".
+		const labels = [...mentionLabels(m, text)].sort((a, b) => b[0].length - a[0].length);
+		if (!labels.length) {
+			return out;
+		}
+		const names = new Map(labels.map(([written, found]) => [written, found.label]));
+		const pattern = labels.map(([written]) => written.replace(/\./g, "\\.")).join("|");
+		out = text.replace(new RegExp("(?:" + pattern + ")(?![0-9])", "g"), (written) => "@" + names.get(written));
 		return out;
+	}
+
+	// The people a message mentions, for the add-on to open their info: not the user, and nobody twice.
+	function mentionedPeople(m) {
+		const people = new Map();
+		for (const id of m.mentionedJidList || []) {
+			try {
+				const wid = widOf(id);
+				if (!myIdSet().has(String(wid))) {
+					people.set(String(wid), { id: String(wid), name: mentionedName(m, wid) });
+				}
+			} catch (e) {}
+		}
+		return [...people.values()];
 	}
 
 	function senderName(m) {
@@ -391,6 +523,9 @@
 				votes: pollVotes(m).length,
 			};
 		}
+		if ((m.mentionedJidList || []).length) {
+			info.mentions = mentionedPeople(m);
+		}
 		if (m.isViewOnce) {
 			info.viewOnce = true;
 		}
@@ -430,7 +565,10 @@
 				const author = m.quotedParticipant ? String(m.quotedParticipant) : "";
 				const fromMe = q.id ? !!q.id.fromMe : !!author && myIdSet().has(author);
 				info.quoted = {
-					text: q.type === "chat" ? q.body || "" : q.caption || "",
+					text: withMentionNames(
+						{ mentionedJidList: q.mentionedJidList, groupMentions: q.groupMentions, id: m.id },
+						(q.type === "chat" ? q.body : q.caption) || "",
+					),
 					type: q.type,
 					sender: fromMe ? null : author ? contactName(author) : remoteTitle(m),
 					fromMe: fromMe,
@@ -735,31 +873,36 @@
 		return { text: result, used: used };
 	}
 
+	// The add-on shows "@Name"; WhatsApp sends "@" and the person's number, with their ids in the options.
+	function mentionInto(options, chat, text, mentions) {
+		if (!mentions || !mentions.length || !chat.groupMetadata) {
+			return text;
+		}
+		const participants = chat.groupMetadata.participants.getModelsArray();
+		const found = mentions
+			.map((mention) => ({
+				name: mention.name,
+				participant: participants.find((p) => p.id.toString() === mention.id),
+			}))
+			.filter((mention) => mention.participant);
+		const replaced = replaceMentions(
+			text,
+			found.map((mention) => ({ name: mention.name, number: mention.participant.id.user })),
+		);
+		const wids = found.filter((mention) => replaced.used.has(mention.name)).map((m) => m.participant.id);
+		if (wids.length) {
+			options.mentionedJidList = wids;
+		}
+		return replaced.text;
+	}
+
 	async function sendText(chatId, text, quotedId, mentions) {
 		if (typeof text !== "string" || !text.trim()) {
 			throw new Error("emptyMessage");
 		}
 		const chat = getChat(chatId);
 		const options = quotedId ? { quotedMsg: getMsg(quotedId) } : {};
-		if (mentions && mentions.length && chat.groupMetadata) {
-			// The add-on shows "@Name"; WhatsApp sends "@" and the person's number, with their ids.
-			const participants = chat.groupMetadata.participants.getModelsArray();
-			const found = mentions
-				.map((mention) => ({
-					name: mention.name,
-					participant: participants.find((p) => p.id.toString() === mention.id),
-				}))
-				.filter((mention) => mention.participant);
-			const replaced = replaceMentions(
-				text,
-				found.map((mention) => ({ name: mention.name, number: mention.participant.id.user })),
-			);
-			text = replaced.text;
-			const wids = found.filter((mention) => replaced.used.has(mention.name)).map((m) => m.participant.id);
-			if (wids.length) {
-				options.mentionedJidList = wids;
-			}
-		}
+		text = mentionInto(options, chat, text, mentions);
 		const result = await req("WAWebSendTextMsgChatAction").sendTextMsgToChat(chat, text, options);
 		const status = result && result.messageSendResult;
 		if (status && status !== "OK") {
@@ -1245,7 +1388,7 @@
 					id: c.id.toString(),
 					fromMe: fromMe,
 					sender: fromMe ? null : c.author ? contactName(c.author) : "",
-					text: revoked ? "" : String(c.body || ""),
+					text: revoked ? "" : withMentionNames(c, String(c.body || "")),
 					revoked: revoked,
 					t: c.t || 0,
 				};
@@ -1284,7 +1427,7 @@
 		}
 		return visibleMessages(chat)
 			.filter((m) => {
-				const text = (m.type === "chat" ? m.body : m.caption) || "";
+				const text = withMentionNames(m, (m.type === "chat" ? m.body : m.caption) || "");
 				return text.toLowerCase().includes(needle) || (m.filename || "").toLowerCase().includes(needle);
 			})
 			.map(messageInfo);
@@ -1334,7 +1477,8 @@
 			deleteForMe: true,
 			deleteForEveryone: check("canSenderRevokeMsg") || check("canAdminRevokeMsg"),
 			react: m.type !== "revoked" && m.type !== "call_log",
-			text: m.type === "chat" ? m.body || "" : m.caption || "",
+			// With names, to copy or edit; editText puts the numbers back.
+			text: withMentionNames(m, (m.type === "chat" ? m.body : m.caption) || ""),
 			reactions: reactionsOf(m),
 		};
 	}
@@ -1399,7 +1543,19 @@
 		if (typeof text !== "string" || !text.trim()) {
 			throw new Error("emptyMessage");
 		}
-		await req("WAWebSendMessageEditAction").sendMessageEdit(getMsg(messageId), text, {});
+		const m = getMsg(messageId);
+		// The user edits the text with names; WhatsApp needs the numbers and who is still mentioned.
+		const labels = [...mentionLabels(m, m.body || "")];
+		const replaced = replaceMentions(
+			text,
+			labels.map(([written, found]) => ({ name: found.label, number: written.slice(1) })),
+		);
+		const wids = labels.filter(([, found]) => found.wid && replaced.used.has(found.label)).map(([, f]) => f.wid);
+		const options = wids.length ? { mentionedJidList: wids } : {};
+		if ((m.groupMentions || []).length) {
+			options.groupMentions = m.groupMentions;
+		}
+		await req("WAWebSendMessageEditAction").sendMessageEdit(m, replaced.text, options);
 		return true;
 	}
 
@@ -3036,7 +3192,7 @@
 	}
 
 	// kind is photo, video, audio or document, as the add-on decided from the file's name.
-	async function sendFile(chatId, uploadId, name, mime, kind, caption, quotedId) {
+	async function sendFile(chatId, uploadId, name, mime, kind, caption, quotedId, mentions) {
 		const parts = uploads.get(uploadId);
 		uploads.delete(uploadId);
 		bufferStarted.delete(uploadId);
@@ -3051,7 +3207,7 @@
 		await prep.waitForPrep();
 		const options = {};
 		if (caption && kind !== "audio") {
-			options.caption = caption;
+			options.caption = mentionInto(options, chat, caption, mentions);
 		}
 		if (quotedId) {
 			options.quotedMsg = getMsg(quotedId);

@@ -167,7 +167,14 @@ background for new messages and calls.
   **Contact**, **Poll**, in a group **Event**, and **Sticker**. Files chosen with Document go as
   documents, even photos; with the others they go as photos, videos or audio. You can also copy files
   in File Explorer, or take a picture with Print Screen, and press **Ctrl+V** in the message box; a picture goes
-  as a photo. What you type becomes the caption.
+  as a photo.
+- The files you choose or paste are shown before they are sent, as in WhatsApp: a list with each file's
+  name, kind, size, and its length, picture size or number of pages, and a box for the **caption** of the
+  one selected. What you had already typed in the message box is the first caption. **Enter** sends,
+  Shift+Enter starts a new line, and **Ctrl+Tab** goes to the next file. In the list, Enter opens the file to
+  check it and Delete removes it. **Send as a document** keeps a photo's or video's full quality, **Add
+  files** or Ctrl+V adds more, and **Discard** (Escape) sends nothing: it asks first if you wrote a caption
+  or chose several files. When sending fails, Enter in the message box shows the files not sent again.
 - While you write, the other person sees "typing…", as in WhatsApp.
 - **Translating**, only when you ask: **Ctrl+T** on a message reads it in your language (press it twice
   to show the translation to read line by line). **Ctrl+T** in the message box puts what you wrote
@@ -194,9 +201,9 @@ play stereo voice notes.
 
 | Key | What it does |
 |---|---|
-| Enter | Play a voice message or a video's sound (Enter again pauses, and again goes on; Escape stops); open a photo or document; vote in a poll; an event's details. On a link to a video, such as on YouTube or TikTok, the video's sound plays here, as WhatsApp plays these in a chat: Enter again pauses and goes on, Left and Right go back and on 5 seconds, Escape stops. Enter on another video plays that one instead. On a message with several video links, Enter asks which to play. While anything plays, a player comes after the message box's buttons (Tab from **Record voice note**): **Pause or play**, **Back 10 seconds**, **Forward 10 seconds**, **Stop** and **Volume**, the voice notes volume of the settings. Voice messages right after each other play one after another, and the cursor follows. On a voice message, Tab reaches its position slider: Left and Right go back and on 5 seconds, Page Up and Page Down 30. Tab again reaches the **Speed** button. Shift+Tab from the message box goes straight to the messages. |
+| Enter | Play a voice message or a video's sound (Enter again pauses, and again goes on; Escape stops); open a photo or document; vote in a poll; an event's details. On a text message, show its whole text in a read-only box, to read by character, word or line, with buttons to **Reply** and **Copy all**; Escape closes it. On a link to a video, such as on YouTube or TikTok, the video's sound plays here, as WhatsApp plays these in a chat: Enter again pauses and goes on, Left and Right go back and on 5 seconds, Escape stops. Enter on another video plays that one instead. On a message with several video links, Enter asks which to play. While anything plays, a player comes after the message box's buttons (Tab from **Record voice note**): **Pause or play**, **Back 10 seconds**, **Forward 10 seconds**, **Stop** and **Volume**, the voice notes volume of the settings. Voice messages right after each other play one after another, and the cursor follows. On a voice message, Tab reaches its position slider: Left and Right go back and on 5 seconds, Page Up and Page Down 30. Tab again reaches the **Speed** button. Shift+Tab from the message box goes straight to the messages. |
 | Ctrl+S | Voice messages at 1x, 1.5x, 2x or 2.5x, as the **Speed** button beside the slider does. |
-| Alt+C | Show the message's text alone, to read it by character, word or line. |
+| Alt+C | The same box for any message with text, such as a photo's caption or a message with a link to a video. |
 | Ctrl+C | Copy the message's text. |
 | Alt+Y | React with an emoji. |
 | Alt+R | Reply to it. |
@@ -206,7 +213,7 @@ play stereo voice notes.
 | Alt+I | For your own message: who received, read and played it, and when. |
 | Alt+P | Meta AI describes the photo, and the description is read out. The photo is sent to your chat with Meta AI with a question, as you could in WhatsApp, and stays there with the answer. The question is in the add-on's settings, where you can write your own. |
 | Delete | Delete it, for you or for everyone. |
-| Applications | Its menu: also star, edit, pin for 24 hours, 7 days or 30 days, reply privately in a group, see who reacted, and answer an event. |
+| Applications | Its menu: also star, edit, pin for 24 hours, 7 days or 30 days, reply privately in a group, see who reacted, answer an event, and **People mentioned** in a group: each one's private chat, profile and name to copy. |
 
 ### Selecting several messages or chats
 

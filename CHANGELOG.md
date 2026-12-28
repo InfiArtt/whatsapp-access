@@ -23,6 +23,20 @@ Lighter on slow computers and slow connections:
 Also new:
 
 - A voice note sent while you are replying to a message is now a reply to it, as text and files already were.
+- Files you attach or paste are shown before they are sent, as in WhatsApp: each one's name, kind, size, and its
+  length, picture size or number of pages, with a caption of its own. Open a file to check it, remove it, add
+  more, send a photo as a document, or discard them all.
+- Enter on a text message shows all of it in a read-only box, to read by character, word or line, with buttons to
+  reply and to copy it. Alt+C still does this for any message with text.
+- In a group message's menu, **People mentioned** opens the private chat or profile of each person mentioned.
+
+Fixed in mentions:
+
+- A mention shows the person's name where a long number such as @120192817391212 could be left: people known only
+  by WhatsApp's newer hidden ids, groups, and mentions in the message a reply quotes. Someone WhatsApp has no name
+  or number for is "unknown person".
+- Copying a message copies the names it shows. Editing one shows them too, and no longer drops the mentions.
+- Someone you mention in the message box before attaching a file is now really mentioned in its caption.
 
 Fixed in statuses:
 
