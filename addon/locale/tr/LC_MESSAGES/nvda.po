@@ -3217,3 +3217,147 @@ msgstr "Diğer s&eçenekler…"
 
 msgid "This group's chat is not here"
 msgstr "Bu grubun sohbeti burada yok"
+
+msgid "only admins can send messages"
+msgstr "yalnızca yöneticiler mesaj gönderebilir"
+
+msgid "all members can send messages"
+msgstr "tüm üyeler mesaj gönderebilir"
+
+msgid "only admins can edit the group's info"
+msgstr "grup bilgilerini yalnızca yöneticiler düzenleyebilir"
+
+msgid "all members can edit the group's info"
+msgstr "grup bilgilerini tüm üyeler düzenleyebilir"
+
+msgid "all members can add others"
+msgstr "tüm üyeler başkalarını ekleyebilir"
+
+msgid "only admins can add others"
+msgstr "başkalarını yalnızca yöneticiler ekleyebilir"
+
+msgid "all members can invite with a link"
+msgstr "tüm üyeler bağlantıyla davet edebilir"
+
+msgid "only admins can invite with a link"
+msgstr "yalnızca yöneticiler bağlantıyla davet edebilir"
+
+msgid "admins approve new members"
+msgstr "yeni üyeleri yöneticiler onaylar"
+
+msgid "new members need no approval"
+msgstr "yeni üyeler için onay gerekmez"
+
+msgid "disappearing messages off"
+msgstr "süreli mesajlar kapalı"
+
+msgid "You joined the group"
+msgstr "Gruba katıldınız"
+
+msgid "{names} joined the group"
+msgstr "Gruba katıldı: {names}"
+
+msgid "You added {names}"
+msgstr "Eklediğiniz kişiler: {names}"
+
+msgid "{name} added you"
+msgstr "{name} sizi ekledi"
+
+msgid "You were added to the group"
+msgstr "Gruba eklendiniz"
+
+msgid "{name} added {names}"
+msgstr "{name} şu kişileri ekledi: {names}"
+
+msgid "Added to the group: {names}"
+msgstr "Gruba eklendi: {names}"
+
+msgid "You removed {names}"
+msgstr "Çıkardığınız kişiler: {names}"
+
+msgid "{name} removed you"
+msgstr "{name} sizi çıkardı"
+
+msgid "You were removed from the group"
+msgstr "Gruptan çıkarıldınız"
+
+msgid "{name} removed {names}"
+msgstr "{name} şu kişileri çıkardı: {names}"
+
+msgid "Removed from the group: {names}"
+msgstr "Gruptan çıkarıldı: {names}"
+
+msgid "You are now an admin"
+msgstr "Artık yöneticisiniz"
+
+msgid "Now an admin: {names}"
+msgstr "Artık yönetici: {names}"
+
+msgid "You are no longer an admin"
+msgstr "Artık yönetici değilsiniz"
+
+msgid "No longer an admin: {names}"
+msgstr "Artık yönetici değil: {names}"
+
+msgid "Someone"
+msgstr "Birisi"
+
+msgid "You changed a group setting: {setting}"
+msgstr "Bir grup ayarını değiştirdiniz: {setting}"
+
+msgid "{name} changed a group setting: {setting}"
+msgstr "{name} bir grup ayarını değiştirdi: {setting}"
+
+msgid "You changed the group name to \"{title}\""
+msgstr "Grup adını \"{title}\" olarak değiştirdiniz"
+
+msgid "{name} changed the group name to \"{title}\""
+msgstr "{name}, grup adını \"{title}\" olarak değiştirdi"
+
+msgid "You changed the group description"
+msgstr "Grup açıklamasını değiştirdiniz"
+
+msgid "{name} changed the group description"
+msgstr "{name} grup açıklamasını değiştirdi"
+
+msgid "You removed the group photo"
+msgstr "Grup fotoğrafını kaldırdınız"
+
+msgid "{name} removed the group photo"
+msgstr "{name} grup fotoğrafını kaldırdı"
+
+msgid "You changed the group photo"
+msgstr "Grup fotoğrafını değiştirdiniz"
+
+msgid "{name} changed the group photo"
+msgstr "{name} grup fotoğrafını değiştirdi"
+
+msgid "You created the group \"{title}\""
+msgstr "\"{title}\" grubunu oluşturdunuz"
+
+msgid "{name} created the group \"{title}\""
+msgstr "{name}, \"{title}\" grubunu oluşturdu"
+
+msgid "You reset the group's invite link"
+msgstr "Grubun davet bağlantısını sıfırladınız"
+
+msgid "{name} reset the group's invite link"
+msgstr "{name} grubun davet bağlantısını sıfırladı"
+
+msgid "The group was changed"
+msgstr "Grup değiştirildi"
+
+msgid "WhatsApp did not answer: this may be out of date"
+msgstr "WhatsApp yanıt vermedi: bu bilgiler güncel olmayabilir"
+
+msgid "&Description (may be out of date):"
+msgstr "&Açıklama (güncel olmayabilir):"
+
+msgid "Community &description:"
+msgstr "Topluluk &açıklaması:"
+
+msgid "You changed the community description"
+msgstr "Topluluk açıklamasını değiştirdiniz"
+
+msgid "{name} changed the community description"
+msgstr "{name} topluluk açıklamasını değiştirdi"

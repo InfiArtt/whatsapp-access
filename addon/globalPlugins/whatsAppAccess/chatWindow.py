@@ -22,7 +22,17 @@ import wx
 from gui import guiHelper
 from logHandler import log
 
-from . import attachments, dataFolder, fileSafety, messageText, notifications, shortcuts, sounds, volumes
+from . import (
+	attachments,
+	dataFolder,
+	fileSafety,
+	listLines,
+	messageText,
+	notifications,
+	shortcuts,
+	sounds,
+	volumes,
+)
 from . import translate as translator
 from .attachmentDialog import AttachmentDialog
 from .attachments import Attachment
@@ -118,7 +128,7 @@ SEARCH_LOOKUPS = {
 # Played in the hidden browser, with no other program: voice notes, audio, and the sound of videos.
 PLAYED_TYPES = ("ptt", "audio", "video", "ptv")
 # Enter says these again rather than showing their text in a box: they have none of their own.
-SPOKEN_TYPES = ("group_departure", "revoked", "call_log", "vcard")
+SPOKEN_TYPES = ("group_departure", "group_notice", "revoked", "call_log", "vcard")
 # How long a status's sound may take to start before the user hears that it is loading.
 STATUS_LOADING_MS = 2000
 # How many statuses after the one shown are looked through for the next one with sound, to download it.
@@ -315,6 +325,8 @@ class ChatWindow(wx.Dialog):
 		self._onClosed = onClosed
 		self._chats: list[dict] = []
 		self._shownChats: list[dict] = []
+		# What the chat list shows: each chat's id and its line.
+		self._chatLines: list[tuple[str, str]] = []
 		self.chat: dict | None = None
 		self._memberProfileRequest: object | None = None
 		self._messages: list[dict] = []
@@ -1381,20 +1393,15 @@ class ChatWindow(wx.Dialog):
 			if current != wx.NOT_FOUND and current < len(self._shownChats)
 			else None
 		)
-		lines = [self._chatLine(c) for c in shown]
-		oldIds = [c["id"] for c in self._shownChats]
+		old, self._chatLines = self._chatLines, [(c["id"], self._chatLine(c)) for c in shown]
 		self._shownChats = shown
-		if oldIds == [c["id"] for c in shown] and self.chatList.GetCount() == len(lines):
-			# Same chats in the same order: change only what changed, so NVDA does not read the list again.
-			for index, line in enumerate(lines):
-				if self.chatList.GetString(index) != line:
-					self.chatList.SetString(index, line)
-			if self.chatList.GetSelection() != current:
-				self.chatList.SetSelection(current)
+		# Only what changed, so NVDA does not read the list again: in a busy group the order changes all the
+		# time, and filling a long list each time kept NVDA silent for a good part of a second.
+		listLines.update(self.chatList, old, self._chatLines)
+		if selectedId is None and [c for c, line in old] == [c for c, line in self._chatLines]:
 			return
-		self.chatList.Set(lines)
 		index = next((i for i, c in enumerate(shown) if c["id"] == selectedId), 0)
-		if lines:
+		if shown and self.chatList.GetSelection() != index:
 			self.chatList.SetSelection(index)
 
 	def _chatLine(self, chat: dict) -> str:
@@ -2015,18 +2022,14 @@ class ChatWindow(wx.Dialog):
 		list again and the selection stays on its message."""
 		if not self.chat or self.chat["id"] != chatId:
 			return
+		old = [(m.get("id"), self.messageList.GetString(i)) for i, m in enumerate(self._messages)]
 		merged = messageText.mergeMessages(self._messages, latest)
-		shownIds = {m.get("id") for m in self._messages}
 		selected = self.messageList.GetSelection()
 		selectedId = self._messages[selected].get("id") if 0 <= selected < len(self._messages) else None
 		isGroup = self.chat.get("isGroup", False)
 		self._messages = merged
-		for index, message in enumerate(merged):
-			line = messageText.messageLine(message, isGroup)
-			if message.get("id") not in shownIds:
-				self.messageList.InsertItems([line], index)
-			elif self.messageList.GetString(index) != line:
-				self.messageList.SetString(index, line)
+		new = [(m.get("id"), messageText.messageLine(m, isGroup)) for m in merged]
+		listLines.update(self.messageList, old, new)
 		index = next((i for i, m in enumerate(merged) if m.get("id") == selectedId), wx.NOT_FOUND)
 		if index != wx.NOT_FOUND and self.messageList.GetSelection() != index:
 			self.messageList.SetSelection(index)
@@ -2050,7 +2053,7 @@ class ChatWindow(wx.Dialog):
 			# The user started typing while the chat loaded: the messages come, the focus stays.
 			self._messages = messages
 			isGroup = self.chat.get("isGroup", False)
-			self.messageList.Set([messageText.messageLine(m, isGroup) for m in messages])
+			listLines.fill(self.messageList, [messageText.messageLine(m, isGroup) for m in messages])
 			self._goToMessageId = None
 			self._firstUnreadId = messageText.firstUnreadId(messages, self._unreadAtOpen)
 			index = next(
@@ -2061,7 +2064,7 @@ class ChatWindow(wx.Dialog):
 			return
 		self._messages = messages
 		isGroup = self.chat.get("isGroup", False)
-		self.messageList.Set([messageText.messageLine(m, isGroup) for m in messages])
+		listLines.fill(self.messageList, [messageText.messageLine(m, isGroup) for m in messages])
 		# Once the selection below is made, which sends no event: the slider follows the message chosen.
 		wx.CallAfter(self._showPositionSlider)
 		# Opened from a starred message or a search result: go to that message.
@@ -2085,7 +2088,7 @@ class ChatWindow(wx.Dialog):
 		if index == wx.NOT_FOUND or index >= len(self._messages):
 			return None
 		message = self._messages[index]
-		return message if includeNotices or message.get("type") != "group_departure" else None
+		return message if includeNotices or not messageText.isGroupNotice(message) else None
 
 	def _onMessageListKey(self, evt: wx.KeyEvent) -> None:
 		key = evt.GetKeyCode()
@@ -2657,7 +2660,7 @@ class ChatWindow(wx.Dialog):
 		if message is None:
 			return
 		text = message.get("text") or message.get("caption") or ""
-		if message.get("type") == "group_departure":
+		if messageText.isGroupNotice(message):
 			text = messageText.content(message)
 		if not text:
 			# Translators: Reported when the selected message has no text to read, such as a sticker.
@@ -2682,7 +2685,7 @@ class ChatWindow(wx.Dialog):
 		message = self._selectedMessage(includeNotices=True)
 		if message is not None:
 			text = message.get("text") or message.get("caption") or ""
-			if message.get("type") == "group_departure":
+			if messageText.isGroupNotice(message):
 				text = messageText.content(message)
 			if text:
 				self._copy(text)
@@ -3024,7 +3027,8 @@ class ChatWindow(wx.Dialog):
 			return
 		isGroup = self.chat.get("isGroup", False)
 		self._messages = earlier + self._messages
-		self.messageList.InsertItems([messageText.messageLine(m, isGroup) for m in earlier], 0)
+		with listLines.drawnOnce(self.messageList):
+			self.messageList.InsertItems([messageText.messageLine(m, isGroup) for m in earlier], 0)
 		self.messageList.SetSelection(len(earlier) - 1)
 		# Translators: Reported after older messages were added at the top of a conversation.
 		ui.message(_("{count} earlier messages").format(count=len(earlier)))
@@ -4570,7 +4574,7 @@ class ChatWindow(wx.Dialog):
 		if isGroup and canManageGroup(abilities):
 			# Translators: An item in a group's More options menu: name, description, photo, and for its admins
 			# settings, members and link.
-			add(menu, _("Manage &group\u2026"), lambda: self._manageGroup(chat, abilities))
+			add(menu, _("Manage &group\u2026"), lambda: self._manageGroup(chat))
 		if isGroup and abilities.get("canAdd") and not abilities.get("admin"):
 			# Translators: An item in a group's More options menu: adds people to it.
 			add(menu, _("Add mem&bers\u2026"), lambda: self._addMembers(chat))
@@ -5060,8 +5064,17 @@ class ChatWindow(wx.Dialog):
 			self._updateTitle()
 		self.refreshChats()
 
-	def _manageGroup(self, chat: dict, abilities: dict) -> None:
-		showThenAct(ManageGroupDialog(self, chat, abilities))
+	def _manageGroup(self, chat: dict) -> None:
+		chatId = chat["id"]
+
+		def show(abilities: dict) -> None:
+			_logGroupAnswer(abilities)
+			if self.chat and self.chat["id"] == chatId:
+				# Unless the user went on to another chat while WhatsApp answered.
+				named = {**chat, "title": abilities.get("title") or chat.get("title", "")}
+				showThenAct(ManageGroupDialog(self, named, abilities))
+
+		self._run(lambda: self.session.groupAbilities(chatId), show)
 
 	def _newGroup(self) -> None:
 		name = self._askText(
@@ -5478,6 +5491,7 @@ class ChatWindow(wx.Dialog):
 		focus = source or self.messageList
 
 		def show(info: dict) -> None:
+			_logGroupAnswer(info.get("abilities"))
 			if (self.chat["id"] if self.chat else "") != openId:
 				# The user opened another chat while WhatsApp answered.
 				return
@@ -5724,7 +5738,7 @@ class ChatWindow(wx.Dialog):
 
 	def _setSelected(self, listBox: wx.ListBox, index: int, selected: bool | None = None) -> bool:
 		chosen, items = self._selectionOf(listBox)
-		if not 0 <= index < len(items) or items[index].get("type") == "group_departure":
+		if not 0 <= index < len(items) or messageText.isGroupNotice(items[index]):
 			return False
 		itemId = items[index]["id"]
 		selected = itemId not in chosen if selected is None else selected
@@ -5774,7 +5788,7 @@ class ChatWindow(wx.Dialog):
 			return True
 		if key == ord("A") and modifiers == wx.MOD_CONTROL:
 			chosen, items = self._selectionOf(listBox)
-			chosen.update(item["id"] for item in items if item.get("type") != "group_departure")
+			chosen.update(item["id"] for item in items if not messageText.isGroupNotice(item))
 			self._sayCount(listBox, True)
 			return True
 		return False
@@ -6683,6 +6697,12 @@ class ContactInfoDialog(ActsAfterClosing, wx.Dialog):
 			self._peopleList.SetSelection(selected)
 
 
+def _logGroupAnswer(abilities: dict | None) -> None:
+	"""Log whether WhatsApp said how a group is now; nothing of what the group says is in it."""
+	if report := (abilities or {}).get("report"):
+		log.info(f"WhatsApp Access: group info: {report}")
+
+
 def infoLines(info: dict, presence: str) -> list[str]:
 	"""The details in the info dialog, one per line."""
 	lines = [info.get("title", "")]
@@ -6690,6 +6710,9 @@ def infoLines(info: dict, presence: str) -> list[str]:
 		if info.get("description"):
 			# Translators: A group's description in the group info.
 			lines.append(_("Description: {text}").format(text=info["description"]))
+		if not (info.get("abilities") or {}).get("upToDate", True):
+			# Translators: In the group info, when WhatsApp did not say how the group is now.
+			lines.append(_("WhatsApp did not answer: this may be out of date"))
 		if info.get("created"):
 			created = time.strftime("%d/%m/%Y", time.localtime(info["created"]))
 			if info.get("creator"):
@@ -7334,7 +7357,7 @@ def _fillList(
 	if listBox.GetItems() == lines:
 		return
 	selection = listBox.GetSelection()
-	listBox.Set(lines)
+	listLines.fill(listBox, lines)
 	if not lines:
 		return
 	if items is not None and selectedId is not None:

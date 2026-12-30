@@ -113,7 +113,12 @@ def messageTime(message: dict) -> int | float:
 
 def isChatNotice(message: dict) -> bool:
 	"""A timeline entry that does not count as an incoming chat message."""
-	return message.get("type") in ("call_log", "group_departure")
+	return message.get("type") == "call_log" or isGroupNotice(message)
+
+
+def isGroupNotice(message: dict) -> bool:
+	"""A line about the group rather than a message in it: who came or left, or what was changed."""
+	return message.get("type") in ("group_departure", "group_notice")
 
 
 def _shorten(text: str, limit: int) -> str:
@@ -173,9 +178,175 @@ def plainText(text: str) -> str:
 	return head + rest
 
 
+def _groupSetting(kind: str, value: str) -> str:
+	"""What a setting of a group is now, or "" for a notice that is not about a setting."""
+	isOn = value == "on"
+	if kind == "announce":
+		if isOn:
+			# Translators: A group's setting, said in its messages after someone changed it.
+			return _("only admins can send messages")
+		# Translators: A group's setting, said in its messages after someone changed it.
+		return _("all members can send messages")
+	if kind == "restrict":
+		if isOn:
+			# Translators: A group's setting, said in its messages after someone changed it.
+			return _("only admins can edit the group's info")
+		# Translators: A group's setting, said in its messages after someone changed it.
+		return _("all members can edit the group's info")
+	if kind == "member_add_mode":
+		if isOn:
+			# Translators: A group's setting, said in its messages after someone changed it.
+			return _("all members can add others")
+		# Translators: A group's setting, said in its messages after someone changed it.
+		return _("only admins can add others")
+	if kind == "member_link_mode":
+		if isOn:
+			# Translators: A group's setting, said in its messages after someone changed it.
+			return _("all members can invite with a link")
+		# Translators: A group's setting, said in its messages after someone changed it.
+		return _("only admins can invite with a link")
+	if kind == "membership_approval_mode":
+		if isOn:
+			# Translators: A group's setting, said in its messages after someone changed it.
+			return _("admins approve new members")
+		# Translators: A group's setting, said in its messages after someone changed it.
+		return _("new members need no approval")
+	if kind == "ephemeral":
+		seconds = int(value) if value.isdecimal() else 0
+		if seconds:
+			return disappearingText(seconds)
+		# Translators: A group's setting, said in its messages after someone turned disappearing messages off.
+		return _("disappearing messages off")
+	return ""
+
+
+def _membersNotice(kind: str, message: dict) -> str:
+	"""A notice about people who came into a group, were taken out, or became admins, or "" for another one."""
+	byMe, name = message.get("byMe"), message.get("sender") or ""
+	withMe = bool(message.get("withMe"))
+	names = ", ".join(message.get("people") or [])
+	if not names and not withMe:
+		return ""
+	if kind == "invite" or (kind == "add" and message.get("joined")):
+		if withMe:
+			# Translators: In a group's messages, when the user came in with an invite link.
+			return _("You joined the group")
+		# Translators: In a group's messages, when someone came in with an invite link.
+		return _("{names} joined the group").format(names=names)
+	if kind == "add":
+		if byMe:
+			# Translators: In a group's messages, when the user added people to it.
+			return _("You added {names}").format(names=names)
+		if withMe:
+			if name:
+				# Translators: In a group's messages, when someone added the user to it.
+				return _("{name} added you").format(name=name)
+			# Translators: In a group's messages, when the user was added and WhatsApp does not say by whom.
+			return _("You were added to the group")
+		if name:
+			# Translators: In a group's messages, when someone added others to it.
+			return _("{name} added {names}").format(name=name, names=names)
+		# Translators: In a group's messages, when people were added and WhatsApp does not say by whom.
+		return _("Added to the group: {names}").format(names=names)
+	if kind == "remove":
+		if byMe:
+			# Translators: In a group's messages, when the user removed people from it.
+			return _("You removed {names}").format(names=names)
+		if withMe:
+			if name:
+				# Translators: In a group's messages, when someone removed the user from it.
+				return _("{name} removed you").format(name=name)
+			# Translators: In a group's messages, when the user was removed and WhatsApp does not say by whom.
+			return _("You were removed from the group")
+		if name:
+			# Translators: In a group's messages, when someone removed others from it.
+			return _("{name} removed {names}").format(name=name, names=names)
+		# Translators: In a group's messages, when people were removed and WhatsApp does not say by whom.
+		return _("Removed from the group: {names}").format(names=names)
+	if kind == "promote":
+		if withMe:
+			# Translators: In a group's messages, when the user was made an admin.
+			return _("You are now an admin")
+		# Translators: In a group's messages, when others were made admins.
+		return _("Now an admin: {names}").format(names=names)
+	if kind == "demote":
+		if withMe:
+			# Translators: In a group's messages, when the user is not an admin any more.
+			return _("You are no longer an admin")
+		# Translators: In a group's messages, when others are not admins any more.
+		return _("No longer an admin: {names}").format(names=names)
+	return ""
+
+
+def groupNoticeText(message: dict) -> str:
+	"""What WhatsApp writes in a group's messages when something about the group changes."""
+	kind, value = message.get("notice") or "", message.get("value") or ""
+	byMe = message.get("byMe")
+	# Translators: Who changed something about a group, when WhatsApp does not say who.
+	name = message.get("sender") or _("Someone")
+	members = _membersNotice(kind, message)
+	if members:
+		return members
+	setting = _groupSetting(kind, value)
+	if setting:
+		if byMe:
+			# Translators: In a group's messages, when the user changed a setting of it; {setting} is what it is
+			# now, such as "only admins can send messages".
+			return _("You changed a group setting: {setting}").format(setting=setting)
+		# Translators: In a group's messages, when someone changed a setting of it; {setting} is what it is now,
+		# such as "only admins can send messages".
+		return _("{name} changed a group setting: {setting}").format(name=name, setting=setting)
+	if kind == "subject":
+		if byMe:
+			# Translators: In a group's messages, when the user changed its name.
+			return _('You changed the group name to "{title}"').format(title=value)
+		# Translators: In a group's messages, when someone changed its name.
+		return _('{name} changed the group name to "{title}"').format(name=name, title=value)
+	if kind == "description":
+		if byMe:
+			# Translators: In a group's messages, when the user changed its description.
+			return _("You changed the group description")
+		# Translators: In a group's messages, when someone changed its description.
+		return _("{name} changed the group description").format(name=name)
+	if kind == "parent_group_description":
+		if byMe:
+			# Translators: In a community's announcement group, when the user changed the community's description.
+			return _("You changed the community description")
+		# Translators: In a community's announcement group, when someone changed the community's description.
+		return _("{name} changed the community description").format(name=name)
+	if kind == "picture" and value == "remove":
+		if byMe:
+			# Translators: In a group's messages, when the user removed its photo.
+			return _("You removed the group photo")
+		# Translators: In a group's messages, when someone removed its photo.
+		return _("{name} removed the group photo").format(name=name)
+	if kind == "picture":
+		if byMe:
+			# Translators: In a group's messages, when the user changed its photo.
+			return _("You changed the group photo")
+		# Translators: In a group's messages, when someone changed its photo.
+		return _("{name} changed the group photo").format(name=name)
+	if kind == "create":
+		if byMe:
+			# Translators: In a group's messages, when the user made the group.
+			return _('You created the group "{title}"').format(title=value)
+		# Translators: In a group's messages, when someone made the group.
+		return _('{name} created the group "{title}"').format(name=name, title=value)
+	if kind == "revoke_invite":
+		if byMe:
+			# Translators: In a group's messages, when the user replaced its invite link with a new one.
+			return _("You reset the group's invite link")
+		# Translators: In a group's messages, when someone replaced its invite link with a new one.
+		return _("{name} reset the group's invite link").format(name=name)
+	# The rest in WhatsApp's own words. Translators: A change to a group that the add-on has no words for.
+	return plainText(message.get("text") or "") or _("The group was changed")
+
+
 def content(message: dict) -> str:
 	"""What a message says or holds, without who sent it."""
 	kind = message.get("type", "")
+	if kind == "group_notice":
+		return groupNoticeText(message)
 	if kind == "group_departure":
 		if message.get("sender"):
 			# Translators: In a group's message list, when a member leaves the group.
@@ -394,7 +565,7 @@ def messageLine(message: dict, isGroup: bool, now: float | None = None) -> str:
 
 	isGroup is kept for callers; the sender is named in every chat, as the user asked.
 	"""
-	if message.get("type") == "group_departure":
+	if isGroupNotice(message):
 		return ", ".join(filter(None, (content(message), timeText(messageTime(message), now))))
 	parts = [f"{sender(message)}: {content(message)}"]
 	quoted = message.get("quoted")

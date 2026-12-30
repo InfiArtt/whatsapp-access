@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 from conftest import PACKAGE_DIR
+from whatsAppAccess import messageText
 
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
@@ -928,16 +929,124 @@ def test_synced_call_logs_and_admin_departures_in_the_conversation(admin):
         timeout=10,
     )
     data = json.loads(result.stdout)
-    assert data["newest"] == (["left", "latest"] if admin else ["older", "latest"])
+    # Someone taken out is in WhatsApp's messages for everyone; that line is not one of the 2 asked for.
+    assert data["newest"] == (["left", "kicked", "latest"] if admin else ["older", "kicked", "latest"])
     assert data["earlier"] == (["call", "older"] if admin else ["call"])
     assert data["preview"] == "latest"
     assert data["original"] == ["older", "latest", "left", "kicked", "call"]
-    if admin:
-        assert len(data["notices"]) == 1
-        assert data["notices"][0]["type"] == "group_departure"
-        assert data["notices"][0]["sender"] == "Member"
-    else:
-        assert data["notices"] == []
+    kinds = [notice["type"] for notice in data["notices"]]
+    assert kinds == (["group_departure", "group_notice"] if admin else ["group_notice"])
+    assert all(notice["sender"] == "Member" for notice in data["notices"])
+
+
+GROUP_NOTICES_HELPER = r"""
+const fs = require("fs");
+const wid = (value) => ({ user: value.split("@")[0], server: value.split("@")[1], toString: () => value, _serialized: value });
+const remote = wid("test@g.us");
+const names = { "1@c.us": "Budi", "2@c.us": "Sari" };
+const now = Math.floor(Date.now() / 1000);
+let list = [];
+const notice = (id, subtype, details = {}) => ({
+    id: { _serialized: id, remote, fromMe: false }, type: "gp2", isNotification: true, t: now, subtype,
+    author: wid("me@c.us"), recipients: [], ...details,
+});
+const chat = {
+    id: remote, name: "Test group", msgs: { get length() { return list.length; }, getModelsArray: () => list },
+    groupMetadata: { participants: { iAmAdmin: () => true } },
+};
+const listeners = new Map();
+// As WhatsApp's own text: what is not plain text in it is a piece of the page, which String() drops.
+const phrase = (...parts) => ({ getContents: () => parts, toString: () => parts.filter((p) => typeof p === "string").join("") });
+const words = {
+    modify: phrase(phrase({ props: { contactId: wid("1@c.us") } }), " changed their phone number"),
+    delete: phrase("This group was ended"),
+};
+const modules = {
+    WAWebCollections: {
+        Chat: { get: () => chat, getModelsArray: () => [chat] },
+        Msg: { on: (name, callback) => listeners.set(name, callback) },
+        Contact: { get: (id) => ({ name: names[String(id)], id }) },
+    },
+    WAWebWidFactory: { createWid: wid },
+    WAWebUserPrefsMeUser: { getMaybeMePnUser: () => wid("me@c.us") },
+    WAWebFormatMsgText: ({ msg }) => words[msg.subtype] || "",
+    "WAWebViewMode.flow": { ViewModeType: { VISIBLE: "VISIBLE" } },
+};
+const events = [];
+globalThis.window = {
+    require(name) {
+        if (!modules[name]) throw new Error("Unavailable module: " + name);
+        return modules[name];
+    },
+    __waAccessEvent: (event) => events.push(JSON.parse(event)),
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const bridge = window.__waAccess;
+(async () => {
+    list = [
+        notice("add", "add", { recipients: [wid("1@c.us"), wid("2@c.us")] }),
+        notice("me", "add", { author: wid("1@c.us"), recipients: [wid("me@c.us")] }),
+        notice("joined", "add", { author: wid("2@c.us"), recipients: [wid("2@c.us")] }),
+        notice("subject", "subject", { body: "Keluarga" }),
+        notice("description", "description", { body: "the new description" }),
+        notice("announce", "announce", { body: "on", templateParams: ["on"] }),
+        notice("ephemeral", "ephemeral", { author: wid("1@c.us"), templateParams: ["604800"] }),
+        notice("number", "modify"),
+        notice("ended", "delete"),
+        // Without words for it, or kept for WhatsApp itself, there is no line.
+        notice("unknown", "something_new"),
+        notice("internal", "add", { viewMode: "HIDDEN", recipients: [wid("1@c.us")] }),
+    ];
+    const shown = await bridge.messages("test@g.us", 50);
+    // However many notices there are, the messages asked for are reached.
+    const text = (id) => ({ id: { _serialized: id, remote, fromMe: false }, type: "chat", body: id, t: now });
+    list = [text("a"), text("b"), ...Array.from({ length: 30 }, (_, i) => notice("n" + i, "description")), text("c")];
+    const reached = (await bridge.messages("test@g.us", 2)).map((m) => m.id);
+    bridge.install();
+    listeners.get("add")(notice("changed now", "description"));
+    listeners.get("add")(notice("from history", "description", { t: now - 86400 }));
+    bridge.unhook();
+    process.stdout.write(JSON.stringify({ shown, reached, live: events.filter((e) => e.type === "message").map((e) => e.message.id) }));
+})();
+"""
+
+
+def test_changes_to_a_group_are_in_its_messages():
+    result = subprocess.run(
+        [NODE, "-e", GROUP_NOTICES_HELPER, str(PACKAGE_DIR / "pageBridge.js")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=10,
+    )
+    data = json.loads(result.stdout)
+    assert {m["type"] for m in data["shown"]} == {"group_notice"}
+    assert [messageText.content(m) for m in data["shown"]] == [
+        "You added Budi, Sari",
+        "Budi added you",
+        "Sari joined the group",
+        'You changed the group name to "Keluarga"',
+        "You changed the group description",
+        "You changed a group setting: only admins can send messages",
+        "Budi changed a group setting: disappearing messages, 7 days",
+        "Budi changed their phone number",
+        "This group was ended",
+    ]
+    assert data["reached"] == ["b", *(f"n{i}" for i in range(30)), "c"]
+    # Changed by the user just now, which WhatsApp does not call new; not one loaded from long ago.
+    assert data["live"] == ["changed now"]
+
+
+def test_every_notice_the_page_leaves_to_the_add_on_has_words():
+    source = (PACKAGE_DIR / "pageBridge.js").read_text(encoding="utf-8")
+    listed = source.split("const WORDED_NOTICES = new Set([")[1].split("]")[0]
+    kinds = json.loads("[" + listed.strip().rstrip(",") + "]")
+    assert len(kinds) == 17
+    for kind in kinds:
+        for who in ({"byMe": True}, {"sender": "Budi"}, {}):
+            notice = {"type": "group_notice", "notice": kind, "people": ["Sari"], "value": "on", **who}
+            assert messageText.content(notice) != "The group was changed", kind
 
 
 CHAT_STATUS_HELPER = r"""
@@ -1865,10 +1974,28 @@ const wid = (value) => {
 };
 const people = Array.from({ length: options.size || 3 }, (_, n) => ({ id: wid(100 + n + "@lid") }));
 const calls = [];
+const server = { desc: "Rules", descId: "new", restrict: !!options.restrict, ...options.server };
+// WhatsApp's server, asked in two ways; options.fails names the one that does not work.
+const answer = async (way, id) => {
+    if (id === "community@g.us" && options.community) return { ...community };
+    if (id !== "group@g.us") throw new Error("wrong group");
+    if (options.server === "error" || options.server === "left" || options.fails === way) throw new Error("offline");
+    if (options.server === "silent" || options.silent === way) return new Promise(() => {});
+    return { ...server };
+};
+// What the server has of the community the group is the announcement group of.
+const community = { desc: "Community now", descId: "c-new", subject: "Our community" };
+const keptCommunity = {
+    id: wid("community@g.us"), subject: "Our community", desc: "Community before", descId: "c-old",
+    set(values) { Object.assign(this, values); },
+};
 const group = {
     id: wid("group@g.us"),
     groupMetadata: {
-        desc: "Rules",
+        ...(options.community ? { defaultSubgroup: true, parentGroup: wid("community@g.us") } : {}),
+        desc: options.old || "Rules",
+        descId: "old",
+        set(values) { Object.assign(this, values); },
         restrict: !!options.restrict,
         canSetSubject: () => !options.restrict || !!options.admin,
         canSetDescription: () => !options.restrict || !!options.admin,
@@ -1884,7 +2011,11 @@ const group = {
     },
 };
 const modules = {
-    WAWebCollections: { Chat: { get: () => group }, Contact: { get: (id) => ({ id, name: "P" + id.user }) } },
+    WAWebCollections: {
+        Chat: { get: () => group },
+        Contact: { get: (id) => ({ id, name: "P" + id.user }) },
+        ...(options.community === "kept" ? { WAWebGroupMetadataCollection: { get: () => keptCommunity } } : {}),
+    },
     WAWebUserPrefsMeUser: {},
     WAWebWidFactory: { createWid: wid },
     WAWebABProps: { getABPropConfigValue: (name) => (name === "admin_only_mention_everyone_group_size" ? 33 : 0) },
@@ -1894,6 +2025,20 @@ const modules = {
             return { messageSendResult: "OK" };
         },
     },
+    WAWebMexFetchGroupInfoJob: { mexGetGroupInfo: async (question) => ({ groupInfo: await answer("question", question.groupId) }) },
+    WAWebGroupQueryGroupJob: {
+        queryGroupJob: async (id, reason) => {
+            if (options.server === "left") return { status: "not_member" };
+            return { status: "success", groupInfo: await answer("job", String(id)) };
+        },
+    },
+    WAWebGroupModifyInfoJob: {
+        setGroupDescription: async (args) => {
+            calls.push(["saved", args.desc, args.prevDescId, ...(options.community ? [String(args.groupWid)] : [])]);
+            Object.assign(options.community ? community : server, { desc: args.desc, descId: args.newDescId });
+        },
+    },
+    WAWebGroupQueryBridge: { updateSubject: (id, subject) => { group.name = subject; } },
     WAWebProfilePicThumbCollection: { ProfilePicThumbCollection: { gadd: (id) => "photo of " + id } },
     WAWebProfilePicThumbAction: { deleteProfilePic: async (thumb) => calls.push(thumb) },
 };
@@ -1920,6 +2065,15 @@ const bridge = window.__waAccess;
         const { abilities } = await bridge.contactInfo("group@g.us");
         const keys = ["canSetSubject", "canSetDescription", "canSetPhoto", "canSetSettings"];
         result = [abilities.description, ...keys.map((key) => abilities[key])];
+    } else if (action === "manage") {
+        const real = globalThis.setTimeout;
+        // The wait for a silent WhatsApp, without waiting for it here.
+        globalThis.setTimeout = (f, ms, ...args) => real(f, ms / 100, ...args);
+        const now = await bridge.groupAbilities("group@g.us");
+        const info = await bridge.contactInfo("group@g.us");
+        await bridge.setGroupInfo("group@g.us", "description", "Changed");
+        const after = await bridge.groupAbilities("group@g.us");
+        result = [now.description, now.upToDate, now.announce, now.title, info.description, after.description, calls];
     } else {
         await bridge.setProfilePhoto(null, "group@g.us");
         result = calls;
@@ -1962,6 +2116,38 @@ def test_the_group_info_says_what_the_user_may_change():
     assert _group("info") == ["Rules", True, True, True, False]
     assert _group("info", restrict=True) == ["Rules", False, False, False, False]
     assert _group("info", restrict=True, admin=True) == ["Rules", True, True, True, True]
+
+
+@pytest.mark.parametrize(
+    "ways", [{}, {"fails": "question"}, {"fails": "job"}, {"silent": "question"}, {"silent": "job"}]
+)
+def test_manage_group_shows_the_description_the_group_has_now(ways):
+    # Changed many times while this computer was not told: the newest is shown, and replaced when saving, also
+    # when only one of the ways to ask WhatsApp works.
+    server = {"desc": "Newest", "announce": True, "subject": "Family"}
+    assert _group("manage", old="Years old", server=server, **ways) == [
+        *("Newest", True, True, "Family", "Newest", "Changed"),
+        [["saved", "Changed", "new"]],
+    ]
+
+
+@pytest.mark.parametrize("community", ["kept", "unknown"])
+def test_an_announcement_group_shows_and_saves_the_communitys_description(community):
+    # The announcement group's own description stays as it was when the community was made.
+    shown = _group("manage", old="First version", server={"desc": "First version"}, community=community)
+    assert shown[:2] + shown[4:] == [
+        *("Community now", True, "Community now", "Changed"),
+        [["saved", "Changed", "c-new", "community@g.us"]],
+    ]
+
+
+def test_manage_group_shows_no_description_when_it_was_removed():
+    assert _group("manage", old="Years old", server={"desc": None})[:2] == ["", True]
+
+
+@pytest.mark.parametrize("server", ["error", "silent", "left"])
+def test_manage_group_says_when_the_description_may_be_old(server):
+    assert _group("manage", old="Years old", server=server)[:2] == ["Years old", False]
 
 
 def test_a_groups_photo_is_removed_from_the_group_not_the_user():

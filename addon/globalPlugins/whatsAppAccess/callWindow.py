@@ -14,10 +14,13 @@ import ui
 import wx
 from logHandler import log
 
-from . import messageText, sounds, volumes
+from . import listLines, messageText, sounds, volumes
 from .configSpec import CONFIG_SECTION
 from .localization import gettext as _
 from .whatsApp import WhatsAppError, WhatsAppSession
+
+# After a window goes away NVDA stops speaking and says where the focus went: what is to be heard comes after.
+FOCUS_SETTLES_MS = 300
 
 
 def callKind(call: dict) -> str:
@@ -80,7 +83,6 @@ class CallWindow(wx.Dialog):
 		self._onClosed = onClosed
 		self.call: dict | None = None
 		self.connectedAt: float | None = None
-		self.declined = False
 		self._askingDevices = False
 		sizer = wx.BoxSizer(wx.VERTICAL)
 		# Translators: The label of the box in the call window that says who is calling and how it goes.
@@ -126,6 +128,8 @@ class CallWindow(wx.Dialog):
 		self.peopleList = wx.ListBox(self, style=wx.LB_SINGLE, size=(420, 200))
 		self.peopleList.Bind(wx.EVT_CONTEXT_MENU, lambda evt: self._personMenu())
 		self._people: list[dict] = []
+		# What the list of people shows: each person's id and their line.
+		self._peopleLines: list[tuple[str, str]] = []
 		sizer.Add(self.peopleLabel, 0, wx.LEFT | wx.RIGHT, 8)
 		sizer.Add(self.peopleList, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 		self.SetSizerAndFit(sizer)
@@ -190,13 +194,7 @@ class CallWindow(wx.Dialog):
 			self._run(self.session.answerCall)
 
 	def hangUp(self) -> None:
-		if not self.call or self.call.get("ended"):
-			return
-		if self.call.get("incoming") and self.call.get("ringing") and not self.call.get("connected"):
-			self.declined = True
-			self._run(self.session.declineCall)
-		else:
-			self._run(self.session.endCall)
+		self.announcer.hangUp()
 
 	def toggleMute(self) -> None:
 		self.announcer.toggleMute()
@@ -292,30 +290,16 @@ class CallWindow(wx.Dialog):
 		box = self.peopleList
 		selection = box.GetSelection()
 		selectedId = self._people[selection]["id"] if 0 <= selection < len(self._people) else None
-		shown = [p["id"] for p in self._people]
 		wanted = [p["id"] for p in people]
-		staying = set(wanted)
-		for index in range(len(shown) - 1, -1, -1):
-			if shown[index] not in staying:
-				box.Delete(index)
-				del shown[index]
-		for index, person in enumerate(people):
-			line = messageText.participantLine(person)
-			if index < len(shown) and shown[index] == person["id"]:
-				if box.GetString(index) != line:
-					box.SetString(index, line)
-				continue
-			if person["id"] in shown:
-				# They moved up, as when they raise their hand.
-				old = shown.index(person["id"])
-				box.Delete(old)
-				del shown[old]
-			box.Insert(line, index)
-			shown.insert(index, person["id"])
+		old, self._peopleLines = (
+			self._peopleLines,
+			[(p["id"], messageText.participantLine(p)) for p in people],
+		)
+		listLines.update(box, old, self._peopleLines)
 		self._people = people
 		if people:
 			index = (
-				wanted.index(selectedId) if selectedId in staying else min(max(selection, 0), len(people) - 1)
+				wanted.index(selectedId) if selectedId in wanted else min(max(selection, 0), len(people) - 1)
 			)
 			if box.GetSelection() != index:
 				box.SetSelection(index)
@@ -409,6 +393,12 @@ class CallAnnouncer:
 		self._expectedMute: bool | None = None
 		# Whether WhatsApp is being asked to mute or unmute now.
 		self._muting = False
+		# Whether the user declined the call that rings, or last rang.
+		self._declined = False
+		# The id of the call WhatsApp is being asked to end, until it answers.
+		self._hangingUp: str | None = None
+		# When the user hung up and the call window went away.
+		self._hungUpAt = 0.0
 		# Told when the call starts, changes or ends, so the WhatsApp window can show it.
 		self.onChange: Callable[[], None] | None = None
 
@@ -571,9 +561,7 @@ class CallAnnouncer:
 			self.connectedAt = None
 			self.muted = False
 			self._expectedMute = None
-			if self.window is not None:
-				# A window kept open for the last call's end must not say "Declined" for this one.
-				self.window.declined = False
+			self._declined = False
 			if call.get("incoming"):
 				sounds.startRing(config.conf[CONFIG_SECTION]["ringSound"])
 				# Translators: Read out when someone calls the user: the kind of call and who.
@@ -633,8 +621,7 @@ class CallAnnouncer:
 		self.muted = bool(call.get("muted"))
 		self._expectedMute = None
 		self.connectedAt = time.monotonic() - messageText.callElapsed(call.get("since"), time.time())
-		if self.window is not None:
-			self.window.declined = False
+		self._declined = False
 		ui.message(
 			# Translators: Said when NVDA restarted, or reloaded its add-ons, during a WhatsApp call that went
 			# on meanwhile. {name} is who the call is with, or the group's name.
@@ -676,22 +663,29 @@ class CallAnnouncer:
 	def _ended(self, call: dict) -> None:
 		sounds.play(sounds.DISCARD)
 		if self.connectedAt:
-			ui.message(
-				# Translators: Reported when a call ends, with how long it lasted.
-				_("Call ended, {duration}").format(
-					duration=messageText.duration(time.monotonic() - self.connectedAt)
-				)
+			# Translators: Reported when a call ends, with how long it lasted.
+			message = _("Call ended, {duration}").format(
+				duration=messageText.duration(time.monotonic() - self.connectedAt)
 			)
-		elif call.get("incoming") and self.window is not None and self.window.declined:
+		elif call.get("incoming") and self._declined:
 			# Translators: Reported after the user declined an incoming call.
-			ui.message(_("Declined"))
+			message = _("Declined")
 		elif call.get("incoming"):
 			# Translators: Reported when an incoming call stops ringing without being answered here.
-			ui.message(_("Call ended"))
+			message = _("Call ended")
 		else:
 			# Translators: Reported when the person the user called did not answer.
-			ui.message(_("No answer"))
+			message = _("No answer")
+		self._sayOnceSettled(message)
 		self.connectedAt = None
+
+	def _sayOnceSettled(self, message: str) -> None:
+		"""Say something about the call, not before NVDA has said where the focus went from its window."""
+		wait = FOCUS_SETTLES_MS - int((time.monotonic() - self._hungUpAt) * 1000)
+		if wait > 0:
+			wx.CallLater(wait, ui.message, message)
+		else:
+			ui.message(message)
 
 	def _showWindow(self, focus: bool) -> None:
 		import gui
@@ -740,13 +734,49 @@ class CallAnnouncer:
 		return True
 
 	def hangUp(self) -> bool:
-		"""NVDA+Alt+H: decline a ringing call or end the current one."""
+		"""NVDA+Alt+H and the window's buttons: decline a ringing call or end the current one.
+
+		The window goes away at once, while WhatsApp ends the call. That it ended is said when WhatsApp says
+		so and not before: until then the other side may still hear the user.
+		"""
 		call = self.call
 		if not call or call.get("ended"):
 			return False
-		if self.window is None:
-			self._showWindow(focus=False)
-		self.window.hangUp()
+		callId = str(call.get("id") or "")
+		if self._hangingUp == callId:
+			return True
+		self._hangingUp = callId
+		self._declined = bool(call.get("incoming") and call.get("ringing") and not call.get("connected"))
+		end = self.session.declineCall if self._declined else self.session.endCall
+		wasShown = bool(self.window and self.window.IsShown())
+		if wasShown:
+			self._hungUpAt = time.monotonic()
+			self.window.Hide()
+
+		def work() -> None:
+			try:
+				end()
+			except Exception as e:  # noqa: BLE001 - reported to the user
+				if not isinstance(e, WhatsAppError):
+					log.exception("WhatsApp Access: call")
+				wx.CallAfter(done, getattr(e, "code", "") or type(e).__name__)
+				return
+			wx.CallAfter(done, "")
+
+		def done(error: str) -> None:
+			if self._hangingUp == callId:
+				self._hangingUp = None
+			now = self.call
+			if not error or not now or now.get("ended") or str(now.get("id") or "") != callId:
+				return
+			# The call goes on: its window comes back, to try again.
+			self._declined = False
+			self._showWindow(focus=wasShown)
+			self._hungUpAt = time.monotonic()
+			# Translators: Reported when a call action failed.
+			self._sayOnceSettled(_("The call did not respond. {detail}").format(detail=error))
+
+		threading.Thread(target=work, name="whatsAppAccess.hangUp", daemon=True).start()
 		return True
 
 

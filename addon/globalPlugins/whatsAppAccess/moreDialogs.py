@@ -478,7 +478,7 @@ class ManageGroupDialog(ActsAfterClosing, wx.Dialog):
 		onChanged: Callable[[], None] | None = None,
 	) -> None:
 		"""
-		:param abilities: What the user may do in the group, with its description, from chatAbilities.
+		:param abilities: What the user may do in the group, with its description, from groupAbilities.
 		:param onChanged: Called after each change WhatsApp accepted, also once this dialog is closed.
 		"""
 		# Translators: The title of the dialog that manages a group, with its name.
@@ -491,7 +491,7 @@ class ManageGroupDialog(ActsAfterClosing, wx.Dialog):
 		if abilities.get("canSetSubject"):
 			self._addName(sizer)
 		if abilities.get("canSetDescription"):
-			self._addDescription(sizer, abilities.get("description") or "")
+			self._addDescription(sizer, abilities)
 		if abilities.get("canSetPhoto"):
 			self._addButtons(
 				sizer,
@@ -538,13 +538,23 @@ class ManageGroupDialog(ActsAfterClosing, wx.Dialog):
 		# Translators: A button that saves a group's new name.
 		self._button(sizer, _("Save na&me"), lambda: self._save("subject", self.name.GetValue().strip()))
 
-	def _addDescription(self, sizer: wx.Sizer, description: str) -> None:
+	def _addDescription(self, sizer: wx.Sizer, abilities: dict) -> None:
+		if not abilities.get("upToDate", True):
+			# Translators: The label of a group's description, when WhatsApp did not say what it is now.
+			label = _("&Description (may be out of date):")
+		elif abilities.get("ofCommunity"):
+			# Translators: The label of a community's description, in Manage group of its announcement group.
+			label = _("Community &description:")
+		else:
+			# Translators: The label of a group's description.
+			label = _("&Description:")
 		self.description = _labeled(
 			self,
 			sizer,
-			# Translators: The label of a group's description.
-			_("&Description:"),
-			lambda: wx.TextCtrl(self, value=description, style=wx.TE_MULTILINE, size=(420, 80)),
+			label,
+			lambda: wx.TextCtrl(
+				self, value=abilities.get("description") or "", style=wx.TE_MULTILINE, size=(420, 80)
+			),
 		)
 		self.description.SetMaxLength(GROUP_DESCRIPTION_LENGTH)
 		self._button(

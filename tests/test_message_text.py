@@ -78,6 +78,15 @@ def test_group_departure_is_read_as_a_notice_without_a_sender_prefix():
     assert messageText.content({"type": "group_departure"}) == "A member left the group"
 
 
+def test_a_change_to_a_group_is_a_notice_and_not_a_message():
+    notice = {"type": "group_notice", "notice": "description", "t": TODAY_0815, "byMe": True}
+    assert (
+        messageText.messageLine(notice, isGroup=True, now=NOW) == "You changed the group description, 08:15"
+    )
+    assert messageText.isChatNotice(notice)
+    assert messageText.firstUnreadId([{"id": "chat", "type": "chat"}, {"id": "n", **notice}], 1) == "chat"
+
+
 def test_call_logs_and_group_departures_do_not_move_the_first_unread_message():
     history = [
         {"id": "chat", "type": "chat"},
@@ -738,3 +747,11 @@ def test_messages_read_again_with_nothing_new_stay_as_they_are():
     shown = [{"id": "b", "t": 5}, {"id": "a", "t": 5}]
     assert [m["id"] for m in messageText.mergeMessages(shown, [{"id": "a", "t": 5}])] == ["b", "a"]
     assert messageText.mergeMessages(shown, []) == shown
+
+
+def test_a_changed_community_description_is_a_notice_of_its_own():
+    notice = {"type": "group_notice", "notice": "parent_group_description", "t": TODAY_0815}
+    byMe = messageText.messageLine({**notice, "byMe": True}, isGroup=True, now=NOW)
+    assert byMe == "You changed the community description, 08:15"
+    line = messageText.messageLine({**notice, "sender": "Budi"}, isGroup=True, now=NOW)
+    assert line == "Budi changed the community description, 08:15"

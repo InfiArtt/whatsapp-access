@@ -522,6 +522,9 @@
 
 	function messageInfo(m) {
 		const type = m.type;
+		if (isGroupNotice(m)) {
+			return noticeInfo(m);
+		}
 		if (isGroupDeparture(m)) {
 			const actor = m.author || (m.recipients || [])[0];
 			return {
@@ -730,11 +733,100 @@
 		return m.type === "gp2" && m.subtype === "leave";
 	}
 
+	// What WhatsApp writes in a group's messages when something about the group changes: someone added or removed,
+	// a new name, description or photo, and its settings.
+	function isGroupNotice(m) {
+		return m.type === "gp2" && m.subtype !== "leave";
+	}
+
+	// The notices the add-on words itself, in the user's language and with the names it uses everywhere else.
+	const WORDED_NOTICES = new Set([
+		"add", "invite", "remove", "promote", "demote", "subject", "description", "picture", "create", "announce",
+		"restrict", "member_add_mode", "member_link_mode", "membership_approval_mode", "ephemeral", "revoke_invite",
+		"parent_group_description",
+	]);
+
+	// WhatsApp's words for the other notices. Names in them are pieces of its page, which its own conversion to
+	// text leaves out without a word, so they are put in here.
+	function noticePartText(part) {
+		if (part === null || part === undefined || typeof part === "boolean") {
+			return "";
+		}
+		if (typeof part !== "object") {
+			return String(part);
+		}
+		if (Array.isArray(part)) {
+			return part.map(noticePartText).join("");
+		}
+		if (typeof part.getContents === "function") {
+			return noticePartText(part.getContents());
+		}
+		if (part.props) {
+			const { contactId, text, children } = part.props;
+			return contactId ? contactName(contactId) : noticePartText(text === undefined ? children : text);
+		}
+		return "";
+	}
+
+	function noticeText(m) {
+		try {
+			return noticePartText(req("WAWebFormatMsgText")({ msg: m })).trim();
+		} catch (e) {
+			return "";
+		}
+	}
+
+	function isShownNotice(m) {
+		try {
+			// Some are kept only for WhatsApp itself.
+			if (m.viewMode && m.viewMode !== req("WAWebViewMode.flow").ViewModeType.VISIBLE) {
+				return false;
+			}
+		} catch (e) {
+			// A WhatsApp that does not tell them apart.
+		}
+		return WORDED_NOTICES.has(m.subtype) || !!noticeText(m);
+	}
+
+	function noticeInfo(m) {
+		let mine = new Set();
+		try {
+			mine = myIdSet();
+		} catch (e) {
+			// Not loaded yet: the user is named like anyone else, rather than the chat not opening.
+		}
+		const people = (m.recipients || []).map(String);
+		const author = m.author ? String(m.author) : "";
+		const byMe = mine.has(author);
+		const setting = (m.templateParams || [])[0];
+		const isText = ["subject", "create", "picture"].includes(m.subtype);
+		return {
+			id: msgId(m),
+			chatId: m.id.remote && m.id.remote._serialized,
+			fromMe: !!m.id.fromMe,
+			type: "group_notice",
+			t: messageTime(m),
+			notice: m.subtype,
+			byMe: byMe,
+			sender: author && !byMe ? contactName(m.author) : "",
+			// Who it happened to: the others by name, and whether the user is one of them.
+			people: (m.recipients || []).filter((id) => !mine.has(String(id))).map(contactName),
+			withMe: people.some((id) => mine.has(id)),
+			// Someone who came in by themselves.
+			joined: people.length === 1 && people[0] === author,
+			value: String((isText ? m.body : setting === undefined || setting === null ? m.body : setting) || ""),
+			text: WORDED_NOTICES.has(m.subtype) ? "" : noticeText(m),
+		};
+	}
+
 	function isRegularMessage(m) {
 		return !HIDDEN_TYPES.has(m.type) && !m.isNotification && !isAiPlaceholder(m);
 	}
 
 	function isVisibleMessage(m, chat) {
+		if (isGroupNotice(m)) {
+			return isGroupChat(chat) && isShownNotice(m);
+		}
 		if (!isGroupDeparture(m)) {
 			return isRegularMessage(m);
 		}
@@ -803,14 +895,27 @@
 		return chat.msgs.length - before;
 	}
 
+	// The last count messages, with the group's notices among them. Those are not counted, as WhatsApp does not
+	// count them as unread: the first unread message must be reached however many people joined since.
+	function lastMessages(all, count) {
+		let start = all.length;
+		for (let left = count; start > 0 && left > 0; start--) {
+			if (!isGroupNotice(all[start - 1])) {
+				left--;
+			}
+		}
+		return all.slice(start);
+	}
+
 	async function messages(chatId, count) {
 		const chat = getChat(chatId);
-		for (let i = 0; i < 4 && visibleMessages(chat).length < count; i++) {
+		const enough = () => visibleMessages(chat).filter((m) => !isGroupNotice(m)).length >= count;
+		for (let i = 0; i < 4 && !enough(); i++) {
 			if ((await loadEarlierOnce(chat)) === 0) {
 				break;
 			}
 		}
-		return visibleMessages(chat).slice(-count).map(messageInfo);
+		return lastMessages(visibleMessages(chat), count).map(messageInfo);
 	}
 
 	async function loadEarlier(chatId, beforeId) {
@@ -1956,6 +2061,125 @@
 		return new Error(status ? "server" + status : (e && e.message) || "failed");
 	}
 
+	// How long to wait for a group as it is on WhatsApp's server.
+	const GROUP_ANSWER_MS = 10000;
+
+	// Communities whose details this computer does not keep, as far as the server told them.
+	const unknownCommunities = new Map();
+
+	// Whose description a group shows. A community's announcement group has one of its own, which stays as it was
+	// when the community was made; WhatsApp shows and changes the community's instead.
+	function describedBy(gm) {
+		const parent = gm && gm.parentGroup;
+		if (!parent || !(gm.defaultSubgroup || groupKind(gm) === "LINKED_ANNOUNCEMENT_GROUP")) {
+			return gm;
+		}
+		const all = collections().WAWebGroupMetadataCollection;
+		const kept = all && all.get(parent);
+		if (kept) {
+			return kept;
+		}
+		const id = String(parent);
+		if (!unknownCommunities.has(id)) {
+			unknownCommunities.set(id, { id: parent, set(values) { Object.assign(this, values); } });
+		}
+		return unknownCommunities.get(id);
+	}
+
+	// A group as WhatsApp's server has it now. Two ways are asked at once and the first to answer is used: the
+	// question alone, and the job WhatsApp's own group info runs, which also keeps the answer on this computer
+	// but waits its turn and stores every member first, which takes long in a big group.
+	function askForGroup(id, left) {
+		const context = "enter_group_info";
+		const ways = [
+			async () => {
+				const question = { groupId: String(id), includeMembershipForm: false, queryContext: context };
+				const answer = await req("WAWebMexFetchGroupInfoJob").mexGetGroupInfo(question);
+				if (!answer || !answer.groupInfo) {
+					throw new Error("empty");
+				}
+				return answer.groupInfo;
+			},
+		];
+		if (!left) {
+			ways.push(async () => {
+				const answer = await req("WAWebGroupQueryGroupJob").queryGroupJob(id, context, {});
+				if (answer.status !== "success") {
+					throw new Error(answer.status);
+				}
+				return answer.groupInfo;
+			});
+		}
+		return Promise.any(ways.map((way) => way()));
+	}
+
+	// Brings what this computer keeps of a group up to date, as WhatsApp does when its group info opens: a copy
+	// can be years old, as for a description changed while this computer was not told. Returns whether it is
+	// current, and for the log what happened, without anything of what the group says.
+	async function refreshGroup(id, gm, title, left) {
+		const started = Date.now();
+		const about = (group) =>
+			`${String(group.desc || "").length} characters of ` +
+			(group.descTime ? new Date(group.descTime * 1000).toISOString().slice(0, 16) : "no date");
+		const before = about(gm);
+		let timer = null;
+		try {
+			const late = new Promise((resolve, reject) => {
+				timer = setTimeout(() => reject(new Error("no answer")), GROUP_ANSWER_MS);
+			});
+			const now = await Promise.race([askForGroup(id, left), late]);
+			// Without a description there is none in the answer: the old one goes.
+			const current = { desc: now.desc, descId: now.descId, descTime: now.descTime, descOwner: now.descOwner };
+			for (const key of ["restrict", "announce", "membershipApprovalMode"]) {
+				current[key] = !!now[key];
+			}
+			if (now.memberAddMode !== undefined) {
+				current.memberAddMode = now.memberAddMode;
+			}
+			gm.set(current);
+			if (now.subject && now.subject !== title) {
+				try {
+					req("WAWebGroupQueryBridge").updateSubject(id, now.subject);
+					await new Promise((resolve) => setTimeout(resolve, 50));
+				} catch (e) {
+					// Only the name stays as it was here.
+				}
+			}
+			const took = Date.now() - started;
+			return { upToDate: true, report: `answered in ${took} ms; description: ${before}, now ${about(gm)}` };
+		} catch (e) {
+			const reasons = (e && e.errors) || [e];
+			const why = reasons.map((reason) => String((reason && reason.message) || reason).slice(0, 120));
+			const took = Date.now() - started;
+			return { upToDate: false, report: `failed after ${took} ms (${why.join("; ")}); description: ${before}` };
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	// For Manage group: what the user may do in the group and what can be changed, as it is now. upToDate is
+	// false when WhatsApp did not say, and it is what this computer keeps.
+	async function groupAbilities(chatId) {
+		const chat = getChat(chatId);
+		const gm = chat.groupMetadata;
+		const described = describedBy(gm);
+		const asked = [];
+		if (gm) {
+			asked.push(refreshGroup(chat.id, gm, chatTitle(chat), !!chat.isReadOnly));
+		}
+		if (described && described !== gm) {
+			asked.push(refreshGroup(described.id, described, described.subject, false));
+		}
+		const answers = await Promise.all(asked);
+		return {
+			...chatAbilities(chatId),
+			title: chatTitle(chat),
+			ofCommunity: described !== gm,
+			upToDate: answers.length > 0 && answers.every((answer) => answer.upToDate),
+			report: answers.map((answer, n) => (n ? "community " : "group ") + answer.report).join("; "),
+		};
+	}
+
 	// What the user may do in a chat, for its More options and info.
 	function chatAbilities(chatId) {
 		const chat = getChat(chatId);
@@ -1996,7 +2220,7 @@
 				canSetDescription: ask(() => gm.canSetDescription()),
 				canSetSettings: ask(() => gm.canSetGroupProperty()),
 				canSetPhoto: ask(() => people.iAmMember() && !people.iAmRestrictedMember()),
-				description: gm.desc || "",
+				description: (describedBy(gm) || {}).desc || "",
 				announce: !!gm.announce,
 				restrict: !!gm.restrict,
 				approval: !!gm.membershipApprovalMode,
@@ -2109,14 +2333,14 @@
 		} else if (field === "description") {
 			// WAWebSetDescAction is empty now; this is the job WhatsApp's own group info screen runs. Each
 			// description has an id, and the server checks the new one replaces the one it has.
-			const gm = chat.groupMetadata;
+			const gm = describedBy(chat.groupMetadata);
 			const desc = String(value);
 			const bytes = crypto.getRandomValues(new Uint8Array(16));
 			const newDescId = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
 			try {
 				await req("WAWebGroupModifyInfoJob").setGroupDescription({
 					desc: desc || null,
-					groupWid: chat.id,
+					groupWid: (gm && gm.id) || chat.id,
 					newDescId: newDescId,
 					prevDescId: (gm && gm.descId) || null,
 				});
@@ -4037,6 +4261,7 @@
 		const chat = getChat(chatId);
 		const C = collections();
 		if (isGroupChat(chat)) {
+			const abilities = await groupAbilities(chatId);
 			const gm = chat.groupMetadata || {};
 			const people = gm.participants ? gm.participants.getModelsArray() : [];
 			const myIds = myIdSet();
@@ -4045,10 +4270,10 @@
 			return {
 				kind: "group",
 				title: chatTitle(chat),
-				description: gm.desc || "",
+				description: abilities.description || "",
 				created: gm.creation || 0,
 				creator: owner,
-				abilities: chatAbilities(chatId),
+				abilities: abilities,
 				participants: people
 					.map((p) => {
 						const id = String(p.id);
@@ -5101,6 +5326,10 @@
 		optional("chatList", () => hookChatList(C));
 	}
 
+	// WhatsApp may add a notice of what the user just changed without calling it new. The window leaves out one it
+	// already shows.
+	const NEW_NOTICE_SECONDS = 60;
+
 	function hookMessages(C) {
 		on(C.Msg, "add", (m) => {
 			if (m.type === "revoked") {
@@ -5108,7 +5337,7 @@
 				emitRevoked(m);
 				return;
 			}
-			if (!m.isNewMsg) {
+			if (!m.isNewMsg && !(isGroupNotice(m) && Date.now() / 1000 - messageTime(m) < NEW_NOTICE_SECONDS)) {
 				return;
 			}
 			const chat = m.id && m.id.remote && C.Chat.get(m.id.remote);
@@ -5466,6 +5695,7 @@
 		communities: communities,
 		joinCommunityGroup: joinCommunityGroup,
 		chatAbilities: chatAbilities,
+		groupAbilities: groupAbilities,
 		chatState: chatState,
 		contactChoices: contactChoices,
 		createGroup: createGroup,

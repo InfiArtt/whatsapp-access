@@ -1016,6 +1016,12 @@ class WhatsAppSession:
 		"""What the user may do in a chat: admin, canAdd, favorite, ephemeral, blocked and so on."""
 		return self._bridge("chatAbilities", chatId)
 
+	def groupAbilities(self, chatId: str) -> dict:
+		"""As chatAbilities, once the group is brought up to date from WhatsApp's server, with its title.
+		upToDate is False when WhatsApp did not answer: the description may then be an old one. ofCommunity: the
+		description is the community's, as in its announcement group. report: what happened, for the log."""
+		return self._bridge("groupAbilities", chatId)
+
 	def checkFeatures(self) -> dict:
 		"""Whether WhatsApp still has what each feature uses.
 

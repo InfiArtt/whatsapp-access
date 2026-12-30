@@ -3460,3 +3460,147 @@ msgstr "&Opsi lainnya…"
 
 msgid "This group's chat is not here"
 msgstr "Chat grup ini tidak ada di sini"
+
+msgid "only admins can send messages"
+msgstr "hanya admin yang bisa mengirim pesan"
+
+msgid "all members can send messages"
+msgstr "semua anggota bisa mengirim pesan"
+
+msgid "only admins can edit the group's info"
+msgstr "hanya admin yang bisa mengubah info grup"
+
+msgid "all members can edit the group's info"
+msgstr "semua anggota bisa mengubah info grup"
+
+msgid "all members can add others"
+msgstr "semua anggota bisa menambahkan orang lain"
+
+msgid "only admins can add others"
+msgstr "hanya admin yang bisa menambahkan orang lain"
+
+msgid "all members can invite with a link"
+msgstr "semua anggota bisa mengundang dengan tautan"
+
+msgid "only admins can invite with a link"
+msgstr "hanya admin yang bisa mengundang dengan tautan"
+
+msgid "admins approve new members"
+msgstr "anggota baru harus disetujui admin"
+
+msgid "new members need no approval"
+msgstr "anggota baru tidak perlu persetujuan"
+
+msgid "disappearing messages off"
+msgstr "pesan sementara dimatikan"
+
+msgid "You joined the group"
+msgstr "Anda bergabung ke grup"
+
+msgid "{names} joined the group"
+msgstr "{names} bergabung ke grup"
+
+msgid "You added {names}"
+msgstr "Anda menambahkan {names}"
+
+msgid "{name} added you"
+msgstr "{name} menambahkan Anda"
+
+msgid "You were added to the group"
+msgstr "Anda ditambahkan ke grup"
+
+msgid "{name} added {names}"
+msgstr "{name} menambahkan {names}"
+
+msgid "Added to the group: {names}"
+msgstr "Ditambahkan ke grup: {names}"
+
+msgid "You removed {names}"
+msgstr "Anda mengeluarkan {names}"
+
+msgid "{name} removed you"
+msgstr "{name} mengeluarkan Anda"
+
+msgid "You were removed from the group"
+msgstr "Anda dikeluarkan dari grup"
+
+msgid "{name} removed {names}"
+msgstr "{name} mengeluarkan {names}"
+
+msgid "Removed from the group: {names}"
+msgstr "Dikeluarkan dari grup: {names}"
+
+msgid "You are now an admin"
+msgstr "Anda sekarang admin"
+
+msgid "Now an admin: {names}"
+msgstr "Sekarang menjadi admin: {names}"
+
+msgid "You are no longer an admin"
+msgstr "Anda bukan admin lagi"
+
+msgid "No longer an admin: {names}"
+msgstr "Bukan admin lagi: {names}"
+
+msgid "Someone"
+msgstr "Seseorang"
+
+msgid "You changed a group setting: {setting}"
+msgstr "Anda mengubah pengaturan grup: {setting}"
+
+msgid "{name} changed a group setting: {setting}"
+msgstr "{name} mengubah pengaturan grup: {setting}"
+
+msgid "You changed the group name to \"{title}\""
+msgstr "Anda mengubah nama grup menjadi \"{title}\""
+
+msgid "{name} changed the group name to \"{title}\""
+msgstr "{name} mengubah nama grup menjadi \"{title}\""
+
+msgid "You changed the group description"
+msgstr "Anda mengubah deskripsi grup"
+
+msgid "{name} changed the group description"
+msgstr "{name} mengubah deskripsi grup"
+
+msgid "You removed the group photo"
+msgstr "Anda menghapus foto grup"
+
+msgid "{name} removed the group photo"
+msgstr "{name} menghapus foto grup"
+
+msgid "You changed the group photo"
+msgstr "Anda mengubah foto grup"
+
+msgid "{name} changed the group photo"
+msgstr "{name} mengubah foto grup"
+
+msgid "You created the group \"{title}\""
+msgstr "Anda membuat grup \"{title}\""
+
+msgid "{name} created the group \"{title}\""
+msgstr "{name} membuat grup \"{title}\""
+
+msgid "You reset the group's invite link"
+msgstr "Anda mengatur ulang tautan undangan grup"
+
+msgid "{name} reset the group's invite link"
+msgstr "{name} mengatur ulang tautan undangan grup"
+
+msgid "The group was changed"
+msgstr "Grup ini diubah"
+
+msgid "WhatsApp did not answer: this may be out of date"
+msgstr "WhatsApp tidak menjawab: ini mungkin bukan yang terbaru"
+
+msgid "&Description (may be out of date):"
+msgstr "&Deskripsi (mungkin bukan yang terbaru):"
+
+msgid "Community &description:"
+msgstr "&Deskripsi komunitas:"
+
+msgid "You changed the community description"
+msgstr "Anda mengubah deskripsi komunitas"
+
+msgid "{name} changed the community description"
+msgstr "{name} mengubah deskripsi komunitas"

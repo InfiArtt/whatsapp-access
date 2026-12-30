@@ -25,9 +25,14 @@ Lighter on slow computers and slow connections:
 - The first start on a slow connection waits as long as parts of WhatsApp keep arriving, up to 200 seconds,
   instead of giving up after one minute and starting again.
 - The chat list is read once at a time, so many changes at once no longer pile up.
+- NVDA stays quick when you open a busy group with many unread messages, and while its messages keep coming. The
+  lists of messages and chats were drawn again after every single line that changed; now only the lines that
+  changed are touched, and the list is drawn once.
 
 Lighter during calls:
 
+- The call window goes away as soon as you hang up or decline, instead of staying a few seconds more. "Call ended" is
+  said when WhatsApp has really ended the call, and the window comes back if it could not.
 - The hidden browser no longer draws WhatsApp's moving call screen, which nobody sees and which kept the processor
   busy for the whole call. That time now goes to the call's sound and to NVDA.
 - The add-on hears from WhatsApp when something in the call changes, instead of reading the whole call, with
@@ -58,7 +63,18 @@ Also new:
   documents, notifications, mute, favorites, disappearing messages, block, report, and clearing or deleting the
   chat. Enter on a group in common opens it. The same goes for the profile of a group's member.
 - Contact info and group info are also in the menu of a chat in the chat list.
-- Manage group opens with the description already in it, without asking WhatsApp for the whole group again.
+- Manage group opens with the description already in it.
+
+Fixed in groups:
+
+- In a community's announcement group, group info and Manage group show and change the community's description, as
+  WhatsApp does. They used the announcement group's own, which stays as it was when the community was made.
+- Group info and Manage group show the group as it is now: they ask WhatsApp for its description, name and settings
+  when they open. They could show a very old description, kept on this computer. If WhatsApp does not answer
+  within 10 seconds, they open anyway and say the description may be out of date.
+- What changes in a group is now in its messages, as in WhatsApp: who was added, removed, joined or became an admin, a
+  new name, description or photo, the group's settings, and disappearing messages. They are lines to read, not
+  announced as messages, and they do not count as unread.
 
 Fixed in mentions:
 
