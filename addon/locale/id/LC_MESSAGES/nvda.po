@@ -133,8 +133,8 @@ msgstr ""
 "Mikrofon tidak bisa dipakai ({reason}). Pastikan WhatsApp Web boleh memakai mikrofon di {browser}, dan "
 "tidak ada program lain yang sedang memakainya."
 
-msgid "WhatsApp did not send it ({reason})."
-msgstr "WhatsApp tidak mengirimnya ({reason})."
+msgid "WhatsApp did not send it ({reason}). If this goes on, close WhatsApp fully with NVDA+Alt+Backspace, then open it again"
+msgstr "WhatsApp tidak mengirimnya ({reason}). Kalau terus begini, tutup WhatsApp sepenuhnya dengan NVDA+Alt+Backspace, lalu buka lagi"
 
 msgid "WhatsApp"
 msgstr "WhatsApp"
@@ -614,9 +614,6 @@ msgstr "Mengirim {count}…"
 msgid "This file is larger than {size} MB. Send it from WhatsApp on your phone."
 msgstr "File ini lebih besar dari {size} MB. Kirim dari WhatsApp di ponsel Anda."
 
-msgid "Type a caption if you like. Enter sends, Escape removes the files"
-msgstr "Ketik keterangan bila mau. Enter mengirim, Escape menghapus file"
-
 msgid "audio"
 msgstr "audio"
 
@@ -628,9 +625,6 @@ msgstr "foto"
 
 msgid "video"
 msgstr "video"
-
-msgid "{count} attached: {files}"
-msgstr "{count} terlampir: {files}"
 
 msgid "{count} sent"
 msgstr "{count} terkirim"
@@ -1208,6 +1202,9 @@ msgstr "{section}, sekarang"
 
 msgid "&Download"
 msgstr "&Unduh"
+
+msgid "The sound of this status could not be played. Press Enter to try again."
+msgstr "Suara status ini tidak bisa diputar. Tekan Enter untuk mencoba lagi."
 
 msgid "This status is only text"
 msgstr "Status ini hanya teks"
@@ -2466,10 +2463,6 @@ msgid "Cancel reply or edit"
 msgstr "Batalkan balasan atau edit"
 
 #. Translators: In the keyboard shortcuts list.
-msgid "Play or pause a voice message; open a photo, video or document"
-msgstr "Putar atau jeda pesan suara; buka foto, video, atau dokumen"
-
-#. Translators: In the keyboard shortcuts list.
 msgid "Voice message speed: 1x, 1.5x, 2x, 2.5x"
 msgstr "Kecepatan pesan suara: 1x, 1,5x, 2x, 2,5x"
 
@@ -2726,11 +2719,6 @@ msgstr "File ini sudah tidak bisa diunduh. Buka di WhatsApp di ponselmu."
 #. Translators: Reported when a downloaded file could not be written to disk. {reason} is Windows' reason.
 msgid "The file could not be saved ({reason})."
 msgstr "File tidak bisa disimpan ({reason})."
-
-#. Translators: Reported when sending several files stopped partway. The files that were
-#. sent are taken off the list, so Enter sends only the rest.
-msgid "{sent} of {count} sent; Enter sends the rest"
-msgstr "{sent} dari {count} terkirim; Enter mengirim sisanya"
 
 #. Translators: Said after connecting when a WhatsApp update stopped some of the add-on's features from working.
 msgid "WhatsApp has changed, so these are off until the add-on is updated: {features}"
@@ -3323,6 +3311,468 @@ msgstr "{addon} belum terpasang"
 msgid "Pasted picture {time}"
 msgstr "Gambar tempelan {time}"
 
+msgid "unknown person"
+msgstr "orang tak dikenal"
+
+msgid "Send as a &document"
+msgstr "Kirim sebagai &dokumen"
+
+msgid "&Add files…"
+msgstr "T&ambah file…"
+
+msgid "&Remove this file"
+msgstr "&Hapus file ini"
+
+msgid "D&iscard"
+msgstr "&Buang"
+
+msgid "Caption for {file}:"
+msgstr "Keterangan untuk {file}:"
+
+msgid "Only one file"
+msgstr "Hanya satu file"
+
+msgid "Files of this kind can run programs, so it is not opened here"
+msgstr "File jenis ini bisa menjalankan program, jadi tidak dibuka di sini"
+
+msgid "{name} was not found. Remove it, then send the others"
+msgstr "{name} tidak ditemukan. Hapus dari daftar, lalu kirim yang lain"
+
+msgid "{name} is larger than {size} MB. Remove it, and send it from your phone"
+msgstr "{name} lebih besar dari {size} MB. Hapus dari daftar, dan kirim dari ponsel"
+
+msgid "&Files:"
+msgstr "&File:"
+
+msgid "{file}, {position} of {count}"
+msgstr "{file}, {position} dari {count}"
+
+msgid "Removed. {file}"
+msgstr "Dihapus. {file}"
+
+msgid "Discard these files and what you wrote? Nothing has been sent."
+msgstr "Buang file ini dan yang sudah Anda tulis? Belum ada yang terkirim."
+
+msgid "Discard files"
+msgstr "Buang file"
+
+msgid "Send to {chat}"
+msgstr "Kirim ke {chat}"
+
+msgid "{added} added, {count} files"
+msgstr "{added} ditambahkan, {count} file"
+
+msgid "{size} GB"
+msgstr "{size} GB"
+
+msgid "not found"
+msgstr "tidak ditemukan"
+
+msgid "1 page"
+msgstr "1 halaman"
+
+msgid "{size} bytes"
+msgstr "{size} byte"
+
+msgid "{size} KB"
+msgstr "{size} KB"
+
+msgid "{size} MB"
+msgstr "{size} MB"
+
+msgid "{file}, caption: {caption}"
+msgstr "{file}, keterangan: {caption}"
+
+msgid "{width} by {height}"
+msgstr "{width} kali {height}"
+
+msgid "{count} pages"
+msgstr "{count} halaman"
+
+msgid "People &mentioned"
+msgstr "Orang yang di&sebut"
+
+msgid "&Copy all"
+msgstr "&Salin semua"
+
+msgid "{sent} of {count} sent. Enter in the message box shows the rest"
+msgstr "{sent} dari {count} terkirim. Enter di kotak pesan menampilkan sisanya"
+
+msgid "Read a text message; play a voice message; open a photo or document"
+msgstr "Membaca pesan teks; memutar pesan suara; membuka foto atau dokumen"
+
+msgid "Files to send"
+msgstr "File yang akan dikirim"
+
+msgid "Send; in the list of files, open the file"
+msgstr "Kirim; di daftar file, buka filenya"
+
+msgid "Next or previous file"
+msgstr "File berikutnya atau sebelumnya"
+
+msgid "Add the copied files or picture"
+msgstr "Tambahkan file atau gambar yang disalin"
+
+msgid "In the list of files, remove the file"
+msgstr "Di daftar file, hapus filenya dari kiriman"
+
+msgid "Discard the files"
+msgstr "Buang semua file"
+
+msgid "all, or {count} people"
+msgstr "semua, atau {count} orang"
+
+msgid "@all in a file's caption notifies nobody. Send it as a message of its own"
+msgstr "@all di keterangan file tidak memberi tahu siapa pun. Kirim sebagai pesan tersendiri"
+
+msgid "everyone"
+msgstr "semua"
+
+msgid "all, everyone in the group"
+msgstr "all, semua orang di grup"
+
+msgid "Change group p&hoto…"
+msgstr "Ganti &foto grup…"
+
+msgid "Remo&ve group photo"
+msgstr "&Hapus foto grup"
+
+msgid "Choose a group photo"
+msgstr "Pilih foto grup"
+
+msgid "Remove the group's photo?"
+msgstr "Hapus foto grup?"
+
+msgid "&Message"
+msgstr "&Kirim pesan"
+
+msgid "&Voice call"
+msgstr "Panggilan &suara"
+
+msgid "&Edit contact…"
+msgstr "&Edit kontak…"
+
+msgid "&Save as contact…"
+msgstr "Simpan sebagai &kontak…"
+
+msgid "Edit contact"
+msgstr "Edit kontak"
+
+msgid "More &options…"
+msgstr "&Opsi lainnya…"
+
+msgid "This group's chat is not here"
+msgstr "Chat grup ini tidak ada di sini"
+
+msgid "only admins can send messages"
+msgstr "hanya admin yang bisa mengirim pesan"
+
+msgid "all members can send messages"
+msgstr "semua anggota bisa mengirim pesan"
+
+msgid "only admins can edit the group's info"
+msgstr "hanya admin yang bisa mengubah info grup"
+
+msgid "all members can edit the group's info"
+msgstr "semua anggota bisa mengubah info grup"
+
+msgid "all members can add others"
+msgstr "semua anggota bisa menambahkan orang lain"
+
+msgid "only admins can add others"
+msgstr "hanya admin yang bisa menambahkan orang lain"
+
+msgid "all members can invite with a link"
+msgstr "semua anggota bisa mengundang dengan tautan"
+
+msgid "only admins can invite with a link"
+msgstr "hanya admin yang bisa mengundang dengan tautan"
+
+msgid "admins approve new members"
+msgstr "anggota baru harus disetujui admin"
+
+msgid "new members need no approval"
+msgstr "anggota baru tidak perlu persetujuan"
+
+msgid "disappearing messages off"
+msgstr "pesan sementara dimatikan"
+
+msgid "You joined the group"
+msgstr "Anda bergabung ke grup"
+
+msgid "{names} joined the group"
+msgstr "{names} bergabung ke grup"
+
+msgid "You added {names}"
+msgstr "Anda menambahkan {names}"
+
+msgid "{name} added you"
+msgstr "{name} menambahkan Anda"
+
+msgid "You were added to the group"
+msgstr "Anda ditambahkan ke grup"
+
+msgid "{name} added {names}"
+msgstr "{name} menambahkan {names}"
+
+msgid "Added to the group: {names}"
+msgstr "Ditambahkan ke grup: {names}"
+
+msgid "You removed {names}"
+msgstr "Anda mengeluarkan {names}"
+
+msgid "{name} removed you"
+msgstr "{name} mengeluarkan Anda"
+
+msgid "You were removed from the group"
+msgstr "Anda dikeluarkan dari grup"
+
+msgid "{name} removed {names}"
+msgstr "{name} mengeluarkan {names}"
+
+msgid "Removed from the group: {names}"
+msgstr "Dikeluarkan dari grup: {names}"
+
+msgid "You are now an admin"
+msgstr "Anda sekarang admin"
+
+msgid "Now an admin: {names}"
+msgstr "Sekarang menjadi admin: {names}"
+
+msgid "You are no longer an admin"
+msgstr "Anda bukan admin lagi"
+
+msgid "No longer an admin: {names}"
+msgstr "Bukan admin lagi: {names}"
+
+msgid "Someone"
+msgstr "Seseorang"
+
+msgid "You changed a group setting: {setting}"
+msgstr "Anda mengubah pengaturan grup: {setting}"
+
+msgid "{name} changed a group setting: {setting}"
+msgstr "{name} mengubah pengaturan grup: {setting}"
+
+msgid "You changed the group name to \"{title}\""
+msgstr "Anda mengubah nama grup menjadi \"{title}\""
+
+msgid "{name} changed the group name to \"{title}\""
+msgstr "{name} mengubah nama grup menjadi \"{title}\""
+
+msgid "You changed the group description"
+msgstr "Anda mengubah deskripsi grup"
+
+msgid "{name} changed the group description"
+msgstr "{name} mengubah deskripsi grup"
+
+msgid "You removed the group photo"
+msgstr "Anda menghapus foto grup"
+
+msgid "{name} removed the group photo"
+msgstr "{name} menghapus foto grup"
+
+msgid "You changed the group photo"
+msgstr "Anda mengubah foto grup"
+
+msgid "{name} changed the group photo"
+msgstr "{name} mengubah foto grup"
+
+msgid "You created the group \"{title}\""
+msgstr "Anda membuat grup \"{title}\""
+
+msgid "{name} created the group \"{title}\""
+msgstr "{name} membuat grup \"{title}\""
+
+msgid "You reset the group's invite link"
+msgstr "Anda mengatur ulang tautan undangan grup"
+
+msgid "{name} reset the group's invite link"
+msgstr "{name} mengatur ulang tautan undangan grup"
+
+msgid "The group was changed"
+msgstr "Grup ini diubah"
+
+msgid "WhatsApp did not answer: this may be out of date"
+msgstr "WhatsApp tidak menjawab: ini mungkin bukan yang terbaru"
+
+msgid "&Description (may be out of date):"
+msgstr "&Deskripsi (mungkin bukan yang terbaru):"
+
+msgid "Community &description:"
+msgstr "&Deskripsi komunitas:"
+
+msgid "You changed the community description"
+msgstr "Anda mengubah deskripsi komunitas"
+
+msgid "{name} changed the community description"
+msgstr "{name} mengubah deskripsi komunitas"
+
+msgid "{name} withdrew or declined a request to join"
+msgstr "{name} membatalkan atau menolak permintaan bergabung"
+
+msgid "You withdrew or declined a request to join"
+msgstr "Anda membatalkan atau menolak permintaan bergabung"
+
+msgid "only admins can send earlier messages to new members"
+msgstr "hanya admin yang bisa mengirim pesan sebelumnya ke anggota baru"
+
+msgid "all members can send earlier messages to new members"
+msgstr "semua anggota bisa mengirim pesan sebelumnya ke anggota baru"
+
+msgid "the questions for people who want to join"
+msgstr "pertanyaan untuk orang yang ingin bergabung"
+
+msgid "messages forwarded many times are allowed"
+msgstr "pesan yang sering diteruskan diizinkan"
+
+msgid "messages forwarded many times are not allowed"
+msgstr "pesan yang sering diteruskan tidak diizinkan"
+
+msgid "members can report messages to the admins"
+msgstr "anggota bisa melaporkan pesan ke admin"
+
+msgid "members cannot report messages to the admins"
+msgstr "anggota tidak bisa melaporkan pesan ke admin"
+
+msgid "the group is hidden in the community"
+msgstr "grup disembunyikan di komunitas"
+
+msgid "the usual reactions"
+msgstr "reaksi yang biasa"
+
+msgid "other reactions to choose from"
+msgstr "pilihan reaksi yang lain"
+
+msgid "It is still being sent. WhatsApp sends it when it can, so do not send it again"
+msgstr "Masih dikirim. WhatsApp mengirimnya begitu bisa, jadi jangan dikirim lagi"
+
+msgid "&Check all"
+msgstr "&Centang semua"
+
+msgid "You asked to join the group"
+msgstr "Anda meminta bergabung ke grup"
+
+msgid "{name} asked to join the group"
+msgstr "{name} meminta bergabung ke grup"
+
+msgid "You asked to add {names}"
+msgstr "Anda meminta agar {names} ditambahkan"
+
+msgid "{name} asked to add {names}"
+msgstr "{name} meminta agar {names} ditambahkan"
+
+msgid "You blocked this contact. Unblock them to send messages"
+msgstr "Anda memblokir kontak ini. Buka blokirnya untuk mengirim pesan"
+
+msgid "This message is no longer in the chat"
+msgstr "Pesan ini sudah tidak ada di chat"
+
+msgid "{count} were no longer waiting"
+msgstr "{count} sudah tidak menunggu"
+
+msgid "Nobody is waiting to join"
+msgstr "Tidak ada yang menunggu untuk bergabung"
+
+msgid "you"
+msgstr "Anda"
+
+msgid "&Join requests…"
+msgstr "Permintaan &bergabung…"
+
+msgid "Decline {count} requests?"
+msgstr "Tolak {count} permintaan?"
+
+msgid "WhatsApp did not say who is waiting to join. Try again"
+msgstr "WhatsApp tidak memberi tahu siapa yang menunggu untuk bergabung. Coba lagi"
+
+msgid "&Requests (Space checks):"
+msgstr "&Permintaan (Spasi mencentang):"
+
+msgid "Requests to join"
+msgstr "Permintaan bergabung"
+
+msgid "Requests to join {name}"
+msgstr "Permintaan bergabung ke {name}"
+
+msgid "&Approve"
+msgstr "&Setujui"
+
+msgid "&Decline"
+msgstr "&Tolak"
+
+msgid "{count} approved"
+msgstr "{count} disetujui"
+
+msgid "{count} declined"
+msgstr "{count} ditolak"
+
+msgid "{count} checked"
+msgstr "{count} dicentang"
+
+msgid "not approved, the group is full: {names}"
+msgstr "tidak disetujui karena grup penuh: {names}"
+
+msgid "WhatsApp refused: {names}"
+msgstr "WhatsApp menolak: {names}"
+
+msgid "{name} wants to add them"
+msgstr "{name} ingin menambahkannya"
+
+msgid "Only the group's admins can answer requests to join"
+msgstr "Hanya admin grup yang bisa menjawab permintaan bergabung"
+
+msgid "Many people are joining the group at once"
+msgstr "Banyak orang bergabung ke grup sekaligus"
+
+msgid "New community members are no longer added here: the group is full"
+msgstr "Anggota baru komunitas tidak lagi ditambahkan ke sini: grup penuh"
+
+msgid "{count} chats could not be changed"
+msgstr "{count} chat tidak bisa diubah"
+
+msgid "WhatsApp did not do this: {action}"
+msgstr "WhatsApp tidak melakukannya: {action}"
+
+msgid "WhatsApp did not send it: it does not allow you to write in this chat"
+msgstr "WhatsApp tidak mengirimnya: Anda tidak diizinkan menulis di chat ini"
+
+msgid "WhatsApp did not send it: you wrote to as many new people as WhatsApp allows for now"
+msgstr "WhatsApp tidak mengirimnya: Anda sudah mencapai batas mengirim pesan ke orang baru untuk saat ini"
+
+msgid "WhatsApp did not send it: its server did not answer. Check the internet connection"
+msgstr "WhatsApp tidak mengirimnya: servernya tidak menjawab. Periksa koneksi internet"
+
+msgid "WhatsApp did not answer in time. Try again"
+msgstr "WhatsApp tidak menjawab tepat waktu. Coba lagi"
+
+msgid "WhatsApp cannot send this file that way. Attach it again as a document"
+msgstr "WhatsApp tidak bisa mengirim file ini dengan cara itu. Lampirkan lagi sebagai dokumen"
+
+msgid "{count} files not sent. Enter in the message box shows them"
+msgstr "{count} file belum terkirim. Enter di kotak pesan menampilkannya"
+
+msgid "{sent} of {count} sent. The rest waits in {chat}"
+msgstr "{sent} dari {count} terkirim. Sisanya menunggu di {chat}"
+
+msgid "Read out who &joins and leaves groups, and changes to them:"
+msgstr "Bacakan siapa yang &bergabung dan keluar dari grup, dan perubahan grup:"
+
+msgid "All groups that are not muted"
+msgstr "Semua grup yang tidak dibisukan"
+
+msgid "Recording stopped: the microphone is gone"
+msgstr "Rekaman berhenti: mikrofon terlepas"
+
+msgid "Not known"
+msgstr "Tidak diketahui"
+
+msgid "This call has already ended"
+msgstr "Panggilan ini sudah berakhir"
+
+msgid "This line is about the group. It cannot be replied or reacted to"
+msgstr "Baris ini tentang grup. Tidak bisa dibalas atau diberi reaksi"
+
 #. Translators: Said while a file is sent, at 25, 50 and 75 percent.
 msgid "Sending {name}, {percent} percent"
 msgstr "Mengirim {name}, {percent} persen"
@@ -3358,3 +3808,15 @@ msgstr "Tidak ada unduhan atau kiriman yang sedang berjalan"
 #. Translators: In the keyboard shortcuts list.
 msgid "How far downloads and uploads are"
 msgstr "Sudah sampai mana unduhan dan kiriman file"
+
+#. Translators: Said when a voice note that could not be sent before is lost, as after the hidden browser stopped.
+msgid "The voice note that was not sent is gone"
+msgstr "Voice note yang belum terkirim sudah hilang"
+
+#. Translators: Said in a chat with a voice note whose sending failed before.
+msgid "A voice note was not sent"
+msgstr "Ada voice note yang belum terkirim"
+
+#. Translators: Reported when sending a voice note failed after the user went to another chat. It is kept in the chat it is for, named {chat}.
+msgid "The voice note waits in {chat}"
+msgstr "Voice note-nya menunggu di {chat}"

@@ -127,6 +127,9 @@ background for new messages and calls.
 - At the top is the chat's name, with what WhatsApp shows under it: online, last seen, or
   disappearing messages. When someone starts typing or recording, NVDA says so; in groups it says
   who. Press the name for the contact's or group's info.
+- **Contact info** also has buttons to message, call, and save someone as a contact or change their name.
+  **More options** there copies their name, number or username, lists media, mutes, blocks and more, and Enter on
+  a group in common opens it. It is also in the menu of a chat in the chat list.
 - Beside the name are **Voice call** (Ctrl+Shift+C) and **More options**. From the messages,
   Shift+Tab reaches More options, then Voice call, then the name.
 - The **Messages** list (Alt+M) starts where you stopped reading, at the first unread message, or at
@@ -138,7 +141,8 @@ background for new messages and calls.
   messages and audio, documents, links or polls, older ones included. What is found is listed below
   it, newest first: Enter goes to that message in the chat. Enter in the search box looks for the text
   in older messages too. Escape ends the search.
-- Notices such as "Anas added Qisti" are read in WhatsApp's words. Photos and videos that can be
+- What happens in a group is in its messages too, such as "Anas added Qisti" or "Budi joined the group". In the open
+  group it is also read out; the settings can turn that off, or on for every group. Photos and videos that can be
   viewed once say to open them on your phone, since WhatsApp Web cannot.
 
 **More options** holds what WhatsApp's chat menu and chat info hold:
@@ -148,25 +152,37 @@ background for new messages and calls.
 - in a group, start a group voice call or join the one going on;
 - notifications for this chat, archive, mute, pin, mark as read or unread, favorites (when your
   account has them), and disappearing messages (off, 24 hours, 7 days, 90 days);
-- for a group's admins, **Manage group**: name, description, who may send or edit, approving new
-  members, the invite link (copy or reset), adding members, and each member's menu to make them an
-  admin or remove them;
+- in a group, **Manage group**, also a button in the group's info: its name, description and photo, for
+  every member unless the admins keep that to themselves; and for admins who may send or edit, approving
+  new members, the requests to join, the invite link (copy or reset), adding members, and each member's
+  menu to make them an admin or remove them;
+- in **Join requests** there, Space checks people, and **Approve** or **Decline** answers for all that are
+  checked. A new request is read out as a message is, and Enter on it in the chat opens the same list;
 - block or unblock, report, clear chat, exit group or delete chat, each asked before it is done.
 
 ### Writing and sending
 
 - Write in **Type a message** (Alt+E) and press **Enter** to send. Type @ in a group to mention
-  someone: Up and Down Arrow choose, Enter picks. Type : and part of an emoji's English name, such as
+  someone: Up and Down Arrow choose, Enter picks. **@all**, first in that list, mentions everyone in the
+  group at once; in larger groups WhatsApp keeps it for the admins. Type : and part of an emoji's English name, such as
   :grin or :fire, for emoji: Left and Right Arrow choose, Enter picks.
 - **Shift+Enter** starts a new line. **Ctrl+B**, **Ctrl+I** and **Ctrl+Shift+X** make the selected text
   bold, italic or struck through, as in WhatsApp; pressed again, they take it off. Messages are read
   without the formatting marks; Alt+C shows them as written.
-- To answer one message, select it and press **Alt+R**; Escape cancels the reply.
+- To answer one message, select it and press **Alt+R**, then write or record a voice note; Escape cancels
+  the reply.
 - **Attach** (Alt+A) opens WhatsApp's attach menu: **Document**, **Photos and videos**, **Audio**,
   **Contact**, **Poll**, in a group **Event**, and **Sticker**. Files chosen with Document go as
   documents, even photos; with the others they go as photos, videos or audio. You can also copy files
   in File Explorer, or take a picture with Print Screen, and press **Ctrl+V** in the message box; a picture goes
-  as a photo. What you type becomes the caption.
+  as a photo.
+- The files you choose or paste are shown before they are sent, as in WhatsApp: a list with each file's
+  name, kind, size, and its length, picture size or number of pages, and a box for the **caption** of the
+  one selected. What you had already typed in the message box is the first caption. **Enter** sends,
+  Shift+Enter starts a new line, and **Ctrl+Tab** goes to the next file. In the list, Enter opens the file to
+  check it and Delete removes it. **Send as a document** keeps a photo's or video's full quality, **Add
+  files** or Ctrl+V adds more, and **Discard** (Escape) sends nothing: it asks first if you wrote a caption
+  or chose several files. When sending fails, Enter in the message box shows the files not sent again.
 - While you write, the other person sees "typing…", as in WhatsApp.
 - **Translating**, only when you ask: **Ctrl+T** on a message reads it in your language (press it twice
   to show the translation to read line by line). **Ctrl+T** in the message box puts what you wrote
@@ -193,9 +209,9 @@ play stereo voice notes.
 
 | Key | What it does |
 |---|---|
-| Enter | Play a voice message or a video's sound (Enter again pauses, and again goes on; Escape stops); open a photo or document; vote in a poll; an event's details. On a link to a video, such as on YouTube or TikTok, the video's sound plays here, as WhatsApp plays these in a chat: Enter again pauses and goes on, Left and Right go back and on 5 seconds, Escape stops. Enter on another video plays that one instead. On a message with several video links, Enter asks which to play. While anything plays, a player comes after the message box's buttons (Tab from **Record voice note**): **Pause or play**, **Back 10 seconds**, **Forward 10 seconds**, **Stop** and **Volume**, the voice notes volume of the settings. Voice messages right after each other play one after another, and the cursor follows. On a voice message, Tab reaches its position slider: Left and Right go back and on 5 seconds, Page Up and Page Down 30. Tab again reaches the **Speed** button. Shift+Tab from the message box goes straight to the messages. |
+| Enter | Play a voice message or a video's sound (Enter again pauses, and again goes on; Escape stops); open a photo or document; vote in a poll; an event's details. On a text message, show its whole text in a read-only box, to read by character, word or line, with buttons to **Reply** and **Copy all**; Escape closes it. On a link to a video, such as on YouTube or TikTok, the video's sound plays here, as WhatsApp plays these in a chat: Enter again pauses and goes on, Left and Right go back and on 5 seconds, Escape stops. Enter on another video plays that one instead. On a message with several video links, Enter asks which to play. While anything plays, a player comes after the message box's buttons (Tab from **Record voice note**): **Pause or play**, **Back 10 seconds**, **Forward 10 seconds**, **Stop** and **Volume**, the voice notes volume of the settings. Voice messages right after each other play one after another, and the cursor follows. On a voice message, Tab reaches its position slider: Left and Right go back and on 5 seconds, Page Up and Page Down 30. Tab again reaches the **Speed** button. Shift+Tab from the message box goes straight to the messages. |
 | Ctrl+S | Voice messages at 1x, 1.5x, 2x or 2.5x, as the **Speed** button beside the slider does. |
-| Alt+C | Show the message's text alone, to read it by character, word or line. |
+| Alt+C | The same box for any message with text, such as a photo's caption or a message with a link to a video. |
 | Ctrl+C | Copy the message's text. |
 | Alt+Y | React with an emoji. |
 | Alt+R | Reply to it. |
@@ -205,7 +221,7 @@ play stereo voice notes.
 | Alt+I | For your own message: who received, read and played it, and when. |
 | Alt+P | Meta AI describes the photo, and the description is read out. The photo is sent to your chat with Meta AI with a question, as you could in WhatsApp, and stays there with the answer. The question is in the add-on's settings, where you can write your own. |
 | Delete | Delete it, for you or for everyone. |
-| Applications | Its menu: also star, edit, pin for 24 hours, 7 days or 30 days, reply privately in a group, see who reacted, and answer an event. |
+| Applications | Its menu: also star, edit, pin for 24 hours, 7 days or 30 days, reply privately in a group, see who reacted, answer an event, and **People mentioned** in a group: each one's private chat, profile and name to copy. |
 
 ### Selecting several messages or chats
 

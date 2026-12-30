@@ -33,6 +33,8 @@ gerekir. Örneğin Chrome, Brave veya Microsoft Edge kullanabilirsiniz.
 | Ctrl+N | Yeni sohbet: bir kişinin adını veya ülke koduyla herhangi bir numarayı yazın. Kişilerinizde olmayan numara "kişilerinizde değil" olarak ilk sırada çıkar. Aynı pencerede ve **Yeni** düğmesinin menüsünde **Yeni kişi** de vardır. |
 | Ctrl+F | Açık sohbette arama: yazdıkça mesajları bulur. Yanındaki **Göster** seçimi yalnızca fotoğrafları, videoları, sesli mesajları, belgeleri, bağlantıları veya anketleri gösterir. Escape aramayı kapatır. |
 | Enter (bağlantıda) | YouTube veya TikTok gibi bir video bağlantısının sesini burada oynatır: Birden çok video bağlantısında Enter hangisinin oynatılacağını sorar. Enter duraklatır, sol ve sağ ok 5 saniye geri ve ileri alır, Escape durdurur. Tab ile her bağlantıyı tarayıcıda açan düğmelere ulaşılır (Alt+L). Bir şey çalarken mesaj kutusunun düğmelerinden sonra oynatıcı düğmeleri çıkar: duraklat veya oynat, 10 saniye geri, 10 saniye ileri, durdur ve ses düzeyi. |
+| Enter (metin mesajında) | Mesajın tamamını salt okunur bir kutuda gösterir; harf harf, kelime kelime veya satır satır okuyabilirsiniz. Alt+C bunu metni olan her mesajda yapar. |
+| Ctrl+V (mesaj kutusunda) | Kopyalanan dosyaları veya resmi ekler. Eklenen dosyalar gönderilmeden önce ayrıntılarıyla gösterilir: her birine açıklama yazabilir, Enter ile gönderebilir, Escape ile vazgeçebilirsiniz. |
 | Alt+F | Mesajı bir veya daha fazla sohbete iletir; mesajın menüsündeki **İlet** de aynısını yapar (Uygulama tuşu). WhatsApp'ın izin verdiği her mesaj, sizinki de başkasınınki de: aramalar, bildirimler ve silinen mesajlar iletilmez. |
 | Alt+1, Alt+2, Alt+3, Alt+4 | Sırayla mesajlara, ilk okunmamış mesaja, sohbet listesine ve sabitlenmiş mesaja gider. |
 | Uygulama tuşu | Seçili sohbetin veya mesajın menüsünü açar. |
@@ -57,6 +59,11 @@ ve ipuçları**, **Sesler ve ses düzeyleri** (ses düzeyleri kaydırıcıdır: 
 Down yüzde 10 değiştirir), **Mikrofon, hoparlör ve sesli mesajlar** ile **Çeviri ve Meta AI**. Bu
 kutulardaki **Tamam** değişikliklerinizi tutar, **İptal** geri alır; hepsini NVDA'nın **Tamam** veya
 **Uygula** düğmesi kaydeder.
+
+Bir grupta olanlar, örneğin katılan ve ayrılanlar, grubun mesajları arasında yer alır; açık grupta
+hemen seslendirilir. **Seslendirme ve ipuçları** altında bunu tüm gruplar için açabilir veya
+kapatabilirsiniz. Yöneticiler **Grubu yönet** altındaki **Katılma istekleri** listesinde kişileri
+Boşluk ile işaretleyip onaylayabilir veya reddedebilir; sohbetteki istekte Enter da bu listeyi açar.
 
 Aramalar veya başka bir özellik çalışmazsa Ctrl+8 bölümündeki **WhatsApp özelliklerini denetle**
 öğesini çalıştırabilirsiniz. Bu araç, eklentinin kullandığı WhatsApp Web özelliklerini kontrol eder.

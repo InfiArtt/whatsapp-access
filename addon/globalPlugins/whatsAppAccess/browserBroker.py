@@ -552,12 +552,14 @@ def stopBroker(state: BrokerState, dataDir: str, transport: NamedPipeTransport |
 		transport.shutdown()
 	elif isBroker(state.brokerPid, state.executable):
 		try:
-			other, _ = connect(state, timeout=3)
+			# The broker lets go of the last connection first, which a busy page makes slow. Without being asked it
+			# would not close the browser, and the browser would be ended the hard way below.
+			other, _ = connect(state, timeout=10)
 			other.shutdown()
 		except OSError:
 			pass
-	# Browser.close, then up to five seconds for the browser to exit by itself, then taskkill.
-	if not waitUntilGone(state.brokerPid, state.executable, 12):
+	# Browser.close, then up to twelve seconds for the browser to exit by itself, then taskkill.
+	if not waitUntilGone(state.brokerPid, state.executable, 22):
 		killTree(state.brokerPid)
 		waitUntilGone(state.brokerPid, state.executable, 5)
 	forgetState(dataDir, state)

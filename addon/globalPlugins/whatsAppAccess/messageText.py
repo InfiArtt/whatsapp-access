@@ -21,6 +21,45 @@ def nameSearchKey(text: str) -> str:
 	return unicodedata.normalize("NFC", text).casefold().replace("i\u0307", "i").replace("ı", "i")
 
 
+# "@all" among the people to mention, as pageBridge.js knows it. WhatsApp reads "@all" in every language.
+EVERYONE_ID = "@all"
+
+
+def mentionText(person: dict) -> str:
+	"""The name an @mention of this person writes in the message box."""
+	return person.get("mention") or person.get("name", "")
+
+
+def _mentionMatches(person: dict, typed: str) -> bool:
+	"""Whether any word of the person's contact name or WhatsApp name starts with what was typed."""
+	if not typed:
+		return True
+	# The name as a mention writes it, without the words saying someone is not a contact.
+	name = mentionText(person)
+	words = nameSearchKey(f"{name} {person.get('pushname', '')}").split()
+	return any(word.startswith(typed) for word in words) or nameSearchKey(name).startswith(typed)
+
+
+def mentionMatches(people: list[dict], typed: str, withEveryone: bool, limit: int) -> list[dict]:
+	"""Who to offer for "@" and what was typed after it, already as nameSearchKey gives it.
+
+	"@all" comes first, but after the people while only part of it is typed: "@al" may well be for Alice.
+	"""
+	matches = [person for person in people if _mentionMatches(person, typed)][:limit]
+	if not withEveryone:
+		return matches
+	# Translators: What a user may type after "@" to find "@all", besides "all" itself. One word.
+	word = _("everyone")
+	# Translators: "@all" among the people to mention in a group.
+	name = _("all, everyone in the group")
+	everyone = {"id": EVERYONE_ID, "name": name, "mention": "all", "pushname": word}
+	if typed in ("", "all", nameSearchKey(word)):
+		return [everyone, *matches][:limit]
+	if _mentionMatches(everyone, typed):
+		return [*matches[: limit - 1], everyone]
+	return matches
+
+
 def aboutLine(text: str) -> str:
 	# Translators: The About text in a WhatsApp contact's profile.
 	return _("About: {text}").format(text=text or "-")
@@ -74,7 +113,17 @@ def messageTime(message: dict) -> int | float:
 
 def isChatNotice(message: dict) -> bool:
 	"""A timeline entry that does not count as an incoming chat message."""
-	return message.get("type") in ("call_log", "group_departure")
+	return message.get("type") == "call_log" or isGroupNotice(message)
+
+
+def isJoinRequest(message: dict) -> bool:
+	"""A line about someone who wants to come into the group, which its admins answer."""
+	return message.get("notice") in ("membership_approval_request", "created_membership_requests")
+
+
+def isGroupNotice(message: dict) -> bool:
+	"""A line about the group rather than a message in it: who came or left, or what was changed."""
+	return message.get("type") in ("group_departure", "group_notice")
 
 
 def _shorten(text: str, limit: int) -> str:
@@ -134,9 +183,284 @@ def plainText(text: str) -> str:
 	return head + rest
 
 
+def _groupSetting(kind: str, value: str) -> str:
+	"""What a setting of a group is now, or "" for a notice that is not about a setting."""
+	isOn = value == "on"
+	if kind == "announce":
+		if isOn:
+			# Translators: A group's setting, said in its messages after someone changed it.
+			return _("only admins can send messages")
+		# Translators: A group's setting, said in its messages after someone changed it.
+		return _("all members can send messages")
+	if kind == "restrict":
+		if isOn:
+			# Translators: A group's setting, said in its messages after someone changed it.
+			return _("only admins can edit the group's info")
+		# Translators: A group's setting, said in its messages after someone changed it.
+		return _("all members can edit the group's info")
+	if kind == "member_add_mode":
+		if isOn:
+			# Translators: A group's setting, said in its messages after someone changed it.
+			return _("all members can add others")
+		# Translators: A group's setting, said in its messages after someone changed it.
+		return _("only admins can add others")
+	if kind == "member_link_mode":
+		if isOn:
+			# Translators: A group's setting, said in its messages after someone changed it.
+			return _("all members can invite with a link")
+		# Translators: A group's setting, said in its messages after someone changed it.
+		return _("only admins can invite with a link")
+	if kind == "membership_approval_mode":
+		if isOn:
+			# Translators: A group's setting, said in its messages after someone changed it.
+			return _("admins approve new members")
+		# Translators: A group's setting, said in its messages after someone changed it.
+		return _("new members need no approval")
+	if kind == "member_share_group_history_mode":
+		if "admin" in value:
+			# Translators: A group's setting, said in its messages after someone changed it.
+			return _("only admins can send earlier messages to new members")
+		# Translators: A group's setting, said in its messages after someone changed it.
+		return _("all members can send earlier messages to new members")
+	if kind == "allow_admin_reports":
+		if isOn:
+			# Translators: A group's setting, said in its messages after someone changed it.
+			return _("members can report messages to the admins")
+		# Translators: A group's setting, said in its messages after someone changed it.
+		return _("members cannot report messages to the admins")
+	if kind == "no_frequently_forwarded":
+		if isOn:
+			# Translators: A group's setting, said in its messages after someone changed it.
+			return _("messages forwarded many times are not allowed")
+		# Translators: A group's setting, said in its messages after someone changed it.
+		return _("messages forwarded many times are allowed")
+	if kind == "hidden_group":
+		# Translators: A community's group setting, said in its messages after someone changed it.
+		return _("the group is hidden in the community")
+	if kind == "membership_form":
+		# Translators: A group's setting, said in its messages after someone changed the questions people answer
+		# when they ask to join.
+		return _("the questions for people who want to join")
+	if kind == "group_default_reactions":
+		if value == "reset":
+			# Translators: A group's setting, said in its messages after someone changed it.
+			return _("the usual reactions")
+		# Translators: A group's setting, said in its messages after someone changed it.
+		return _("other reactions to choose from")
+	if kind == "ephemeral":
+		seconds = int(value) if value.isdecimal() else 0
+		if seconds:
+			return disappearingText(seconds)
+		# Translators: A group's setting, said in its messages after someone turned disappearing messages off.
+		return _("disappearing messages off")
+	return ""
+
+
+def _membersNotice(kind: str, message: dict) -> str:
+	"""A notice about people who came into a group, were taken out, or became admins, or "" for another one."""
+	byMe, name = message.get("byMe"), message.get("sender") or ""
+	withMe = bool(message.get("withMe"))
+	people = message.get("people") or []
+	if not people and not withMe:
+		return ""
+	if people and withMe:
+		# Translators: The user among others who were added to a group, removed from it or made admins, in the
+		# place of their name, such as "Budi added you, Sari".
+		people = [_("you"), *people]
+	names = ", ".join(people)
+	# Told about the user alone, the user is spoken to.
+	withMe = withMe and len(people) < 2
+	if kind == "invite" or (kind == "add" and message.get("joined")):
+		if withMe:
+			# Translators: In a group's messages, when the user came in with an invite link.
+			return _("You joined the group")
+		# Translators: In a group's messages, when someone came in with an invite link.
+		return _("{names} joined the group").format(names=names)
+	if kind == "add":
+		if byMe:
+			# Translators: In a group's messages, when the user added people to it.
+			return _("You added {names}").format(names=names)
+		if withMe:
+			if name:
+				# Translators: In a group's messages, when someone added the user to it.
+				return _("{name} added you").format(name=name)
+			# Translators: In a group's messages, when the user was added and WhatsApp does not say by whom.
+			return _("You were added to the group")
+		if name:
+			# Translators: In a group's messages, when someone added others to it.
+			return _("{name} added {names}").format(name=name, names=names)
+		# Translators: In a group's messages, when people were added and WhatsApp does not say by whom.
+		return _("Added to the group: {names}").format(names=names)
+	if kind == "remove":
+		if byMe:
+			# Translators: In a group's messages, when the user removed people from it.
+			return _("You removed {names}").format(names=names)
+		if withMe:
+			if name:
+				# Translators: In a group's messages, when someone removed the user from it.
+				return _("{name} removed you").format(name=name)
+			# Translators: In a group's messages, when the user was removed and WhatsApp does not say by whom.
+			return _("You were removed from the group")
+		if name:
+			# Translators: In a group's messages, when someone removed others from it.
+			return _("{name} removed {names}").format(name=name, names=names)
+		# Translators: In a group's messages, when people were removed and WhatsApp does not say by whom.
+		return _("Removed from the group: {names}").format(names=names)
+	if kind == "promote":
+		if withMe:
+			# Translators: In a group's messages, when the user was made an admin.
+			return _("You are now an admin")
+		# Translators: In a group's messages, when others were made admins.
+		return _("Now an admin: {names}").format(names=names)
+	if kind == "demote":
+		if withMe:
+			# Translators: In a group's messages, when the user is not an admin any more.
+			return _("You are no longer an admin")
+		# Translators: In a group's messages, when others are not admins any more.
+		return _("No longer an admin: {names}").format(names=names)
+	return ""
+
+
+def _requestNotice(kind: str, message: dict) -> str:
+	"""A notice about people who want to come into a group, or "" for another one."""
+	byMe = message.get("byMe")
+	# Translators: Who changed something about a group, when WhatsApp does not say who.
+	name = message.get("sender") or _("Someone")
+	names = ", ".join(message.get("people") or [])
+	if kind == "created_membership_requests" and names:
+		if byMe:
+			# Translators: In a group's messages, when the user asked its admins to let others in.
+			return _("You asked to add {names}").format(names=names)
+		# Translators: In a group's messages, when a member asked its admins to let others in.
+		return _("{name} asked to add {names}").format(name=name, names=names)
+	if kind in ("membership_approval_request", "created_membership_requests"):
+		if byMe:
+			# Translators: In a group's messages, when the user asked to join.
+			return _("You asked to join the group")
+		# Translators: In a group's messages, when someone asked to join and waits for an admin's answer.
+		return _("{name} asked to join the group").format(name=name)
+	if kind == "revoked_membership_requests":
+		if byMe:
+			# Translators: In a group's messages, when the user took back or declined someone's request to join.
+			return _("You withdrew or declined a request to join")
+		# Translators: In a group's messages, when someone took back their request to join or an admin declined
+		# it; WhatsApp does not say which.
+		return _("{name} withdrew or declined a request to join").format(name=name)
+	if kind == "join_flood_notification":
+		# Translators: In a group's messages, when very many people ask to join or join at once.
+		return _("Many people are joining the group at once")
+	if kind == "general_chat_auto_add_disabled":
+		# Translators: In a community's general chat, when it is full, so new members do not come in by
+		# themselves any more.
+		return _("New community members are no longer added here: the group is full")
+	return ""
+
+
+def groupNoticeText(message: dict) -> str:
+	"""What WhatsApp writes in a group's messages when something about the group changes."""
+	kind, value = message.get("notice") or "", message.get("value") or ""
+	byMe = message.get("byMe")
+	# Translators: Who changed something about a group, when WhatsApp does not say who.
+	name = message.get("sender") or _("Someone")
+	members = _membersNotice(kind, message) or _requestNotice(kind, message)
+	if members:
+		return members
+	setting = _groupSetting(kind, value)
+	if setting:
+		if byMe:
+			# Translators: In a group's messages, when the user changed a setting of it; {setting} is what it is
+			# now, such as "only admins can send messages".
+			return _("You changed a group setting: {setting}").format(setting=setting)
+		# Translators: In a group's messages, when someone changed a setting of it; {setting} is what it is now,
+		# such as "only admins can send messages".
+		return _("{name} changed a group setting: {setting}").format(name=name, setting=setting)
+	if kind == "subject":
+		if byMe:
+			# Translators: In a group's messages, when the user changed its name.
+			return _('You changed the group name to "{title}"').format(title=value)
+		# Translators: In a group's messages, when someone changed its name.
+		return _('{name} changed the group name to "{title}"').format(name=name, title=value)
+	if kind == "description":
+		if byMe:
+			# Translators: In a group's messages, when the user changed its description.
+			return _("You changed the group description")
+		# Translators: In a group's messages, when someone changed its description.
+		return _("{name} changed the group description").format(name=name)
+	if kind == "parent_group_description":
+		if byMe:
+			# Translators: In a community's announcement group, when the user changed the community's description.
+			return _("You changed the community description")
+		# Translators: In a community's announcement group, when someone changed the community's description.
+		return _("{name} changed the community description").format(name=name)
+	if kind == "picture" and value == "remove":
+		if byMe:
+			# Translators: In a group's messages, when the user removed its photo.
+			return _("You removed the group photo")
+		# Translators: In a group's messages, when someone removed its photo.
+		return _("{name} removed the group photo").format(name=name)
+	if kind == "picture":
+		if byMe:
+			# Translators: In a group's messages, when the user changed its photo.
+			return _("You changed the group photo")
+		# Translators: In a group's messages, when someone changed its photo.
+		return _("{name} changed the group photo").format(name=name)
+	if kind == "create":
+		if byMe:
+			# Translators: In a group's messages, when the user made the group.
+			return _('You created the group "{title}"').format(title=value)
+		# Translators: In a group's messages, when someone made the group.
+		return _('{name} created the group "{title}"').format(name=name, title=value)
+	if kind == "revoke_invite":
+		if byMe:
+			# Translators: In a group's messages, when the user replaced its invite link with a new one.
+			return _("You reset the group's invite link")
+		# Translators: In a group's messages, when someone replaced its invite link with a new one.
+		return _("{name} reset the group's invite link").format(name=name)
+	# The rest in WhatsApp's own words. Translators: A change to a group that the add-on has no words for.
+	return plainText(message.get("text") or "") or _("The group was changed")
+
+
+def joinRequestLine(request: dict, now: float | None = None) -> str:
+	"""One person who asked to join a group: their name, who asked for them, and when."""
+	parts = [request.get("name", "")]
+	if request.get("addedBy"):
+		# Translators: In the list of requests to join a group: the member who wants this person added.
+		parts.append(_("{name} wants to add them").format(name=request["addedBy"]))
+	if request.get("t"):
+		parts.append(timeText(request["t"], now))
+	return ", ".join(parts)
+
+
+def joinAnswerText(result: dict, approve: bool) -> str:
+	"""What came of approving or declining requests to join."""
+	parts = []
+	done, failed = result.get("done") or 0, result.get("failed") or []
+	if done:
+		parts.append(
+			# Translators: Reported after an admin let people into a group, with how many.
+			_("{count} approved").format(count=done)
+			if approve
+			# Translators: Reported after an admin declined people who asked to join a group, with how many.
+			else _("{count} declined").format(count=done)
+		)
+	if result.get("gone"):
+		# Translators: Reported when some people were not waiting to join any more, as another admin answered.
+		parts.append(_("{count} were no longer waiting").format(count=result["gone"]))
+	if failed:
+		if approve and result.get("code") in (412, 500):
+			# Translators: Reported when WhatsApp did not let people into a group because it is full, with names.
+			parts.append(_("not approved, the group is full: {names}").format(names=", ".join(failed)))
+		else:
+			# Translators: Reported when WhatsApp refused to approve or decline requests to join, with names.
+			parts.append(_("WhatsApp refused: {names}").format(names=", ".join(failed)))
+	return ", ".join(parts)
+
+
 def content(message: dict) -> str:
 	"""What a message says or holds, without who sent it."""
 	kind = message.get("type", "")
+	if kind == "group_notice":
+		return groupNoticeText(message)
 	if kind == "group_departure":
 		if message.get("sender"):
 			# Translators: In a group's message list, when a member leaves the group.
@@ -355,12 +679,12 @@ def messageLine(message: dict, isGroup: bool, now: float | None = None) -> str:
 
 	isGroup is kept for callers; the sender is named in every chat, as the user asked.
 	"""
-	if message.get("type") == "group_departure":
+	if isGroupNotice(message):
 		return ", ".join(filter(None, (content(message), timeText(messageTime(message), now))))
 	parts = [f"{sender(message)}: {content(message)}"]
 	quoted = message.get("quoted")
 	if quoted:
-		quotedText = _shorten(quoted.get("text") or content({"type": quoted.get("type", "")}), QUOTE_CHARS)
+		quotedText = _shorten(quoted.get("text") or content(quoted), QUOTE_CHARS)
 		# Translators: After a message that answers an earlier one: who wrote the earlier one, and its start
 		# in quotation marks, such as: quoting Anas: "Ada yang tahu cara pasang add-on?"
 		parts.append(_('quoting {sender}: "{text}"').format(sender=sender(quoted), text=quotedText))
@@ -529,6 +853,9 @@ def announcement(
 	without content only who it is from.
 	"""
 	said = shortened(content(message))
+	if isChatNotice(message):
+		# Translators: Something that happened in a group that is not open, such as "Family: Budi joined the group".
+		return said if inOpenChat else _("{chat}: {message}").format(chat=chatTitle, message=said)
 	if inOpenChat:
 		return f"{sender(message)}: {said}"
 	if not withContent:
@@ -746,10 +1073,14 @@ VIDEO_SITES = {
 
 def videoSiteName(url: str) -> str:
 	"""The name of the video site a web address is on, such as "TikTok"; "" for any other address."""
-	parts = urllib.parse.urlsplit(url if "://" in url else "https://" + url)
+	try:
+		parts = urllib.parse.urlsplit(url if "://" in url else "https://" + url)
+		host = (parts.hostname or "").lower()
+	except ValueError:
+		# Such as "https://[your-site].com", which is no address.
+		return ""
 	if parts.scheme.lower() not in ("http", "https"):
 		return ""
-	host = (parts.hostname or "").lower()
 	return next((name for site, name in VIDEO_SITES.items() if host == site or host.endswith("." + site)), "")
 
 
@@ -789,6 +1120,21 @@ def receiptLines(receipts: dict, isGroup: bool) -> list[str]:
 		if state:
 			lines.append(state)
 	return lines
+
+
+def mergeMessages(shown: list[dict], latest: list[dict]) -> list[dict]:
+	"""The messages of a chat after reading them again, oldest first.
+
+	Those in both are brought up to date in place, as one may be being edited or replied to. Those only in
+	shown stay, such as one that came while the chat was read, or older ones loaded since.
+	"""
+	byId = {m.get("id"): m for m in latest}
+	for message in shown:
+		new = byId.pop(message.get("id"), None)
+		if new is not None and new is not message:
+			message.clear()
+			message.update(new)
+	return sorted([*shown, *byId.values()], key=messageTime) if byId else list(shown)
 
 
 def firstUnreadId(messages: list[dict], unread: int) -> str | None:
@@ -865,6 +1211,9 @@ def copiedText(messages: list[dict]) -> str:
 	for message in messages:
 		when = time.localtime(message.get("t") or 0)
 		stamp = f"{time.strftime('%H:%M', when)}, {when.tm_mday}/{when.tm_mon}/{when.tm_year}"
+		if isGroupNotice(message):
+			lines.append(f"[{stamp}] {content(message)}")
+			continue
 		text = message.get("text") or message.get("caption") or content(message)
 		lines.append(f"[{stamp}] {sender(message)}: {text}")
 	return "\n".join(lines)

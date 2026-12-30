@@ -14,10 +14,16 @@ import ui
 import wx
 from logHandler import log
 
-from . import messageText, sounds, volumes
+from . import listLines, messageText, sounds, volumes
 from .configSpec import CONFIG_SECTION
 from .localization import gettext as _
 from .whatsApp import WhatsAppError, WhatsAppSession
+
+# After a window goes away NVDA stops speaking and says where the focus went: what is to be heard comes after.
+FOCUS_SETTLES_MS = 300
+
+# Joining a call may take this long before WhatsApp has the call.
+JOIN_SECONDS = 60
 
 
 def callKind(call: dict) -> str:
@@ -57,6 +63,12 @@ def callStatus(call: dict, connectedAt: float | None) -> str:
 	return f"{who}, {callKind(call)}, {state}"
 
 
+def relabel(control: wx.Window, label: str) -> None:
+	"""Give a control its label, only when it changes: Windows tells NVDA of each one set, even the same."""
+	if control.GetLabel() != label:
+		control.SetLabel(label)
+
+
 class CallWindow(wx.Dialog):
 	"""Answer or decline a call, then mute and hang up. Escape only hides it; the call goes on."""
 
@@ -74,7 +86,6 @@ class CallWindow(wx.Dialog):
 		self._onClosed = onClosed
 		self.call: dict | None = None
 		self.connectedAt: float | None = None
-		self.declined = False
 		self._askingDevices = False
 		sizer = wx.BoxSizer(wx.VERTICAL)
 		# Translators: The label of the box in the call window that says who is calling and how it goes.
@@ -120,6 +131,8 @@ class CallWindow(wx.Dialog):
 		self.peopleList = wx.ListBox(self, style=wx.LB_SINGLE, size=(420, 200))
 		self.peopleList.Bind(wx.EVT_CONTEXT_MENU, lambda evt: self._personMenu())
 		self._people: list[dict] = []
+		# What the list of people shows: each person's id and their line.
+		self._peopleLines: list[tuple[str, str]] = []
 		sizer.Add(self.peopleLabel, 0, wx.LEFT | wx.RIGHT, 8)
 		sizer.Add(self.peopleList, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 		self.SetSizerAndFit(sizer)
@@ -184,13 +197,7 @@ class CallWindow(wx.Dialog):
 			self._run(self.session.answerCall)
 
 	def hangUp(self) -> None:
-		if not self.call or self.call.get("ended"):
-			return
-		if self.call.get("incoming") and self.call.get("ringing") and not self.call.get("connected"):
-			self.declined = True
-			self._run(self.session.declineCall)
-		else:
-			self._run(self.session.endCall)
+		self.announcer.hangUp()
 
 	def toggleMute(self) -> None:
 		self.announcer.toggleMute()
@@ -200,20 +207,29 @@ class CallWindow(wx.Dialog):
 	def update(self, call: dict, connectedAt: float | None) -> None:
 		self.call = call
 		self.connectedAt = connectedAt
+		if self.IsShown():
+			self.draw()
+
+	def draw(self) -> None:
+		"""Show the call as it is now. While the window is hidden nothing is drawn, until it is shown again."""
 		self._refresh()
 		self._updateButtons()
 
 	def _tick(self) -> None:
 		if not self:
 			return
-		self._refresh()
+		if self.IsShown():
+			self._refresh()
 		self.timer = wx.CallLater(1000, self._tick)
 
 	def _refresh(self) -> None:
 		if self.call:
 			text = callStatus(self.call, self.connectedAt)
 			if self.statusBox.GetValue() != text:
-				self.statusBox.SetValue(text)
+				# The time changes each second: whoever reads the box keeps their place in it.
+				position = self.statusBox.GetInsertionPoint()
+				self.statusBox.ChangeValue(text)
+				self.statusBox.SetInsertionPoint(min(position, len(text)))
 
 	def _updateButtons(self) -> None:
 		focused = wx.Window.FindFocus()
@@ -222,20 +238,23 @@ class CallWindow(wx.Dialog):
 		call = self.call or {}
 		ringingIn = bool(call.get("incoming") and call.get("ringing") and not call.get("connected"))
 		active = not call.get("ended") and not ringingIn
-		self.muteButton.SetLabel(
+		size = self._buttonSizes()
+		relabel(
+			self.muteButton,
 			# Translators: A button that turns the microphone back on during a call.
 			_("Unmute (Ctrl+M)")
 			if self.announcer.muted
 			# Translators: A button that turns the microphone off during a call.
-			else _("Mute (Ctrl+M)")
+			else _("Mute (Ctrl+M)"),
 		)
 		inGroup = active and bool(call.get("connected")) and bool(call.get("group"))
-		self.handButton.SetLabel(
+		relabel(
+			self.handButton,
 			# Translators: A button in a group call: lowers the user's raised hand.
 			_("Lower hand (Ctrl+H)")
 			if call.get("myHand")
 			# Translators: A button in a group call: raises the user's hand, as WhatsApp's button does.
-			else _("Raise hand (Ctrl+H)")
+			else _("Raise hand (Ctrl+H)"),
 		)
 		for button, show in (
 			(self.answerButton, ringingIn),
@@ -248,26 +267,45 @@ class CallWindow(wx.Dialog):
 			(self.peopleLabel, inGroup),
 			(self.peopleList, inGroup),
 		):
-			button.Show(show)
+			if button.IsShown() != show:
+				button.Show(show)
 		if inGroup:
 			self._fillPeople(call.get("participants") or [])
-		self.Layout()
-		self.Fit()
+		if self._buttonSizes() != size:
+			self.Layout()
+			self.Fit()
 		if focused is not None and not focused.IsShown():
 			# The button that had focus went away, as Answer once the call connects: focus moves on to
 			# what is there now, instead of to nowhere.
 			self.focusAction()
 
+	def _buttonSizes(self) -> list[tuple[bool, str]]:
+		"""What the window's layout depends on: which controls are there, and what they say."""
+		return [
+			(child.IsShown(), child.GetLabel()) for child in self.GetChildren() if child is not self.statusBox
+		]
+
 	def _fillPeople(self, people: list[dict]) -> None:
+		"""Show who is in the call. Only the lines that changed are touched, and the selection stays on the same
+		person: in a big call someone mutes or joins all the time, and NVDA hears of every line set."""
 		# Those in the call first, then those invited who have not joined.
 		people = sorted(people, key=lambda p: (not p.get("connected"), not p.get("hand"), p.get("name", "")))
+		box = self.peopleList
+		selection = box.GetSelection()
+		selectedId = self._people[selection]["id"] if 0 <= selection < len(self._people) else None
+		wanted = [p["id"] for p in people]
+		old, self._peopleLines = (
+			self._peopleLines,
+			[(p["id"], messageText.participantLine(p)) for p in people],
+		)
+		listLines.update(box, old, self._peopleLines)
 		self._people = people
-		lines = [messageText.participantLine(p) for p in people]
-		if self.peopleList.GetItems() != lines:
-			selection = self.peopleList.GetSelection()
-			self.peopleList.Set(lines)
-			if lines:
-				self.peopleList.SetSelection(min(max(selection, 0), len(lines) - 1))
+		if people:
+			index = (
+				wanted.index(selectedId) if selectedId in wanted else min(max(selection, 0), len(people) - 1)
+			)
+			if box.GetSelection() != index:
+				box.SetSelection(index)
 
 	def _personMenu(self) -> None:
 		index = self.peopleList.GetSelection()
@@ -356,6 +394,18 @@ class CallAnnouncer:
 		self.muted = False
 		# What the user asked the microphone to become, until WhatsApp confirms it.
 		self._expectedMute: bool | None = None
+		# Whether WhatsApp is being asked to mute or unmute now.
+		self._muting = False
+		# Whether the user declined the call that rings, or last rang.
+		self._declined = False
+		# Until when a new call is one the user asked to join, not one that rings.
+		self._joiningUntil = 0.0
+		# The call that rang: it rings once, however WhatsApp gets there.
+		self._rang: str | None = None
+		# The id of the call WhatsApp is being asked to end, until it answers.
+		self._hangingUp: str | None = None
+		# When the user hung up and the call window went away.
+		self._hungUpAt = 0.0
 		# Told when the call starts, changes or ends, so the WhatsApp window can show it.
 		self.onChange: Callable[[], None] | None = None
 
@@ -417,8 +467,14 @@ class CallAnnouncer:
 		"""Ctrl+M: microphone off or on again, from the call window or the WhatsApp window."""
 		if not self.inCall:
 			return
-		target = not self.muted
-		self._expectedMute = target
+		# Pressed again before WhatsApp answered, it takes back what was asked rather than asking it twice.
+		self._expectedMute = not (self.muted if self._expectedMute is None else self._expectedMute)
+		if not self._muting:
+			self._sendMute(self._expectedMute)
+
+	def _sendMute(self, target: bool) -> None:
+		"""Turn the microphone off or on. One at a time, so the last one asked for is what stays."""
+		self._muting = True
 
 		def work() -> None:
 			try:
@@ -430,6 +486,7 @@ class CallAnnouncer:
 			wx.CallAfter(done, bool(muted))
 
 		def failed(error: WhatsAppError) -> None:
+			self._muting = False
 			# Otherwise "Someone in the call muted your microphone" would stay silent for the rest of the call.
 			self._expectedMute = None
 			ui.message(
@@ -439,8 +496,12 @@ class CallAnnouncer:
 			)
 
 		def done(muted: bool) -> None:
-			self._expectedMute = None
+			self._muting = False
 			self.muted = muted
+			if self._expectedMute is not None and self._expectedMute != target and self.inCall:
+				self._sendMute(self._expectedMute)
+				return
+			self._expectedMute = None
 			sounds.play(sounds.MIC_OFF if muted else sounds.MIC_ON)
 			if self.window:
 				self.window._updateButtons()
@@ -495,11 +556,16 @@ class CallAnnouncer:
 				self._ended(before)
 			self.call = None
 			self.muted = False
+			self._rang = None
 			self._closeSoon()
 			self._changed()
 			return
 		new = call.get("id") != before.get("id")
-		if new and call.get("connected") and not call.get("ended"):
+		# WhatsApp counts a call the user joins as one that came in; it does not ring.
+		joining = new and not ringing and time.monotonic() < self._joiningUntil
+		if new:
+			self._joiningUntil = 0.0
+		if new and call.get("connected") and not call.get("ended") and not joining:
 			# First heard of already connected: a call that went on while NVDA restarted.
 			self._pickUp(call)
 			return
@@ -507,23 +573,21 @@ class CallAnnouncer:
 			self.connectedAt = None
 			self.muted = False
 			self._expectedMute = None
-			if self.window is not None:
-				# A window kept open for the last call's end must not say "Declined" for this one.
-				self.window.declined = False
-			if call.get("incoming"):
-				sounds.startRing(config.conf[CONFIG_SECTION]["ringSound"])
-				# Translators: Read out when someone calls the user: the kind of call and who.
-				message = _("Incoming {kind} from {name}").format(
-					kind=callKind(call), name=call.get("name", "")
-				)
-				if self.hints():
-					# Translators: A hint after an incoming call is announced.
-					message += ". " + _("NVDA+Alt+A answers, NVDA+Alt+H declines")
-				ui.message(message)
-			else:
+			self._declined = False
+		if ringing and self._rang != call.get("id"):
+			self._rang = call.get("id")
+			sounds.startRing(config.conf[CONFIG_SECTION]["ringSound"])
+			# Translators: Read out when someone calls the user: the kind of call and who.
+			message = _("Incoming {kind} from {name}").format(kind=callKind(call), name=call.get("name", ""))
+			if self.hints():
+				# Translators: A hint after an incoming call is announced.
+				message += ". " + _("NVDA+Alt+A answers, NVDA+Alt+H declines")
+			ui.message(message)
+		if new:
+			if not call.get("incoming"):
 				# Translators: Reported when the user's call to someone starts ringing.
 				ui.message(_("Calling {name}…").format(name=call.get("name", "")))
-			self._showWindow(focus=not call.get("incoming"))
+			self._showWindow(focus=joining or not call.get("incoming"))
 		if call.get("connected") and not before.get("connected"):
 			self.connectedAt = time.monotonic()
 			sounds.play(sounds.SENT)
@@ -548,8 +612,6 @@ class CallAnnouncer:
 				# Translators: Said when someone else in the call turned the user's microphone off.
 				ui.message(_("Someone in the call muted your microphone"))
 			self.muted = muted
-			if self.window:
-				self.window._updateButtons()
 		# Joins, leaves and raised hands in a group call, with a small sound each; not the people
 		# already there when the user joined.
 		if call.get("group") and call.get("connected") and before.get("connected") and not new:
@@ -558,6 +620,10 @@ class CallAnnouncer:
 		if self.window:
 			self.window.update(call, self.connectedAt)
 		self._changed()
+
+	def joining(self, isJoining: bool = True) -> None:
+		"""The user asks to join a call: the next one is theirs. False when joining failed."""
+		self._joiningUntil = time.monotonic() + JOIN_SECONDS if isJoining else 0.0
 
 	def resume(self, call: dict | None) -> None:
 		"""After the add-on connected again to the browser the broker kept while NVDA restarted: take up the
@@ -571,8 +637,7 @@ class CallAnnouncer:
 		self.muted = bool(call.get("muted"))
 		self._expectedMute = None
 		self.connectedAt = time.monotonic() - messageText.callElapsed(call.get("since"), time.time())
-		if self.window is not None:
-			self.window.declined = False
+		self._declined = False
 		ui.message(
 			# Translators: Said when NVDA restarted, or reloaded its add-ons, during a WhatsApp call that went
 			# on meanwhile. {name} is who the call is with, or the group's name.
@@ -614,22 +679,29 @@ class CallAnnouncer:
 	def _ended(self, call: dict) -> None:
 		sounds.play(sounds.DISCARD)
 		if self.connectedAt:
-			ui.message(
-				# Translators: Reported when a call ends, with how long it lasted.
-				_("Call ended, {duration}").format(
-					duration=messageText.duration(time.monotonic() - self.connectedAt)
-				)
+			# Translators: Reported when a call ends, with how long it lasted.
+			message = _("Call ended, {duration}").format(
+				duration=messageText.duration(time.monotonic() - self.connectedAt)
 			)
-		elif call.get("incoming") and self.window is not None and self.window.declined:
+		elif call.get("incoming") and self._declined:
 			# Translators: Reported after the user declined an incoming call.
-			ui.message(_("Declined"))
+			message = _("Declined")
 		elif call.get("incoming"):
 			# Translators: Reported when an incoming call stops ringing without being answered here.
-			ui.message(_("Call ended"))
+			message = _("Call ended")
 		else:
 			# Translators: Reported when the person the user called did not answer.
-			ui.message(_("No answer"))
+			message = _("No answer")
+		self._sayOnceSettled(message)
 		self.connectedAt = None
+
+	def _sayOnceSettled(self, message: str) -> None:
+		"""Say something about the call, not before NVDA has said where the focus went from its window."""
+		wait = FOCUS_SETTLES_MS - int((time.monotonic() - self._hungUpAt) * 1000)
+		if wait > 0:
+			wx.CallLater(wait, ui.message, message)
+		else:
+			ui.message(message)
 
 	def _showWindow(self, focus: bool) -> None:
 		import gui
@@ -638,6 +710,8 @@ class CallAnnouncer:
 			self.window = CallWindow(gui.mainFrame, self.session, self._windowClosed, self)
 		if self.call:
 			self.window.update(self.call, self.connectedAt)
+			# Also while it is hidden: it is shown next, and must not say what was true before.
+			self.window.draw()
 		if not focus:
 			# A ringing call must not take the user away from what they are doing; the announcement and
 			# NVDA+Alt+A are enough. The window is there when they look for it.
@@ -676,13 +750,49 @@ class CallAnnouncer:
 		return True
 
 	def hangUp(self) -> bool:
-		"""NVDA+Alt+H: decline a ringing call or end the current one."""
+		"""NVDA+Alt+H and the window's buttons: decline a ringing call or end the current one.
+
+		The window goes away at once, while WhatsApp ends the call. That it ended is said when WhatsApp says
+		so and not before: until then the other side may still hear the user.
+		"""
 		call = self.call
 		if not call or call.get("ended"):
 			return False
-		if self.window is None:
-			self._showWindow(focus=False)
-		self.window.hangUp()
+		callId = str(call.get("id") or "")
+		if self._hangingUp == callId:
+			return True
+		self._hangingUp = callId
+		self._declined = bool(call.get("incoming") and call.get("ringing") and not call.get("connected"))
+		end = self.session.declineCall if self._declined else self.session.endCall
+		wasShown = bool(self.window and self.window.IsShown())
+		if wasShown:
+			self._hungUpAt = time.monotonic()
+			self.window.Hide()
+
+		def work() -> None:
+			try:
+				end()
+			except Exception as e:  # noqa: BLE001 - reported to the user
+				if not isinstance(e, WhatsAppError):
+					log.exception("WhatsApp Access: call")
+				wx.CallAfter(done, getattr(e, "code", "") or type(e).__name__)
+				return
+			wx.CallAfter(done, "")
+
+		def done(error: str) -> None:
+			if self._hangingUp == callId:
+				self._hangingUp = None
+			now = self.call
+			if not error or not now or now.get("ended") or str(now.get("id") or "") != callId:
+				return
+			# The call goes on: its window comes back, to try again.
+			self._declined = False
+			self._showWindow(focus=wasShown)
+			self._hungUpAt = time.monotonic()
+			# Translators: Reported when a call action failed.
+			self._sayOnceSettled(_("The call did not respond. {detail}").format(detail=error))
+
+		threading.Thread(target=work, name="whatsAppAccess.hangUp", daemon=True).start()
 		return True
 
 

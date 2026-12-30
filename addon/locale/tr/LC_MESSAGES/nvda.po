@@ -117,8 +117,8 @@ msgstr "WhatsApp Web {browser} tarayıcısında açık değil. web.whatsapp.com 
 msgid "The microphone could not be used ({reason}). Check that WhatsApp Web may use the microphone in {browser}, and that no other program is holding it."
 msgstr "Mikrofon kullanılamadı ({reason}). {browser} tarayıcısında WhatsApp Web'in mikrofon izni olduğundan ve mikrofonu başka bir programın kullanmadığından emin olun."
 
-msgid "WhatsApp did not send it ({reason})."
-msgstr "WhatsApp gönderemedi ({reason})."
+msgid "WhatsApp did not send it ({reason}). If this goes on, close WhatsApp fully with NVDA+Alt+Backspace, then open it again"
+msgstr "WhatsApp gönderemedi ({reason}). Bu devam ederse WhatsApp'ı NVDA+Alt+Backspace ile tamamen kapatıp yeniden açın"
 
 msgid "WhatsApp"
 msgstr "WhatsApp"
@@ -576,9 +576,6 @@ msgstr "{count} dosya gönderiliyor…"
 msgid "This file is larger than {size} MB. Send it from WhatsApp on your phone."
 msgstr "Bu dosya {size} MB sınırını aşıyor. Telefonunuzdaki WhatsApp'tan gönderin."
 
-msgid "Type a caption if you like. Enter sends, Escape removes the files"
-msgstr "İsterseniz bir açıklama yazın. Enter gönderir, Escape ekleri kaldırır"
-
 msgid "audio"
 msgstr "ses"
 
@@ -590,9 +587,6 @@ msgstr "fotoğraf"
 
 msgid "video"
 msgstr "video"
-
-msgid "{count} attached: {files}"
-msgstr "{count} ek eklendi: {files}"
 
 msgid "{count} sent"
 msgstr "{count} dosya gönderildi"
@@ -1160,6 +1154,9 @@ msgstr "{section}, açık bölüm"
 
 msgid "&Download"
 msgstr "&İndir"
+
+msgid "The sound of this status could not be played. Press Enter to try again."
+msgstr "Bu durumun sesi oynatılamadı. Yeniden denemek için Enter'a basın."
 
 msgid "This status is only text"
 msgstr "Bu durum yalnızca metin içeriyor"
@@ -2316,9 +2313,6 @@ msgstr "Yapıştır. Kopyalanan dosyalar ve Print Screen gibi resimler eklenir"
 msgid "Cancel reply or edit"
 msgstr "Yanıtı veya düzenlemeyi iptal et"
 
-msgid "Play or pause a voice message; open a photo, video or document"
-msgstr "Sesli mesajı oynat veya duraklat. Fotoğrafı, videoyu veya belgeyi aç"
-
 msgid "Voice message speed: 1x, 1.5x, 2x, 2.5x"
 msgstr "Sesli mesaj hızı: 1, 1,5, 2 veya 2,5 kat"
 
@@ -2510,9 +2504,6 @@ msgstr "Bu dosya artık indirilemiyor. Telefonunuzdaki WhatsApp'tan açın."
 
 msgid "The file could not be saved ({reason})."
 msgstr "Dosya kaydedilemedi ({reason})."
-
-msgid "{sent} of {count} sent; Enter sends the rest"
-msgstr "{count} dosyadan {sent} tanesi gönderildi. Enter kalanları gönderir"
 
 msgid "WhatsApp has changed, so these are off until the add-on is updated: {features}"
 msgstr "WhatsApp'taki değişiklikler nedeniyle eklenti güncellenene kadar şu özellikler devre dışı: {features}"
@@ -3077,6 +3068,468 @@ msgstr "{addon} kurulu değil"
 msgid "Pasted picture {time}"
 msgstr "Yapıştırılan resim {time}"
 
+msgid "unknown person"
+msgstr "bilinmeyen kişi"
+
+msgid "Send as a &document"
+msgstr "&Belge olarak gönder"
+
+msgid "&Add files…"
+msgstr "&Dosya ekle…"
+
+msgid "&Remove this file"
+msgstr "Bu dosyayı &kaldır"
+
+msgid "D&iscard"
+msgstr "&Vazgeç"
+
+msgid "Caption for {file}:"
+msgstr "{file} için açıklama:"
+
+msgid "Only one file"
+msgstr "Yalnızca bir dosya var"
+
+msgid "Files of this kind can run programs, so it is not opened here"
+msgstr "Bu tür dosyalar program çalıştırabilir, bu yüzden burada açılmaz"
+
+msgid "{name} was not found. Remove it, then send the others"
+msgstr "{name} bulunamadı. Listeden kaldırıp diğerlerini gönderin"
+
+msgid "{name} is larger than {size} MB. Remove it, and send it from your phone"
+msgstr "{name} {size} MB'tan büyük. Listeden kaldırıp telefonunuzdan gönderin"
+
+msgid "&Files:"
+msgstr "D&osyalar:"
+
+msgid "{file}, {position} of {count}"
+msgstr "{file}, {position} / {count}"
+
+msgid "Removed. {file}"
+msgstr "Kaldırıldı. {file}"
+
+msgid "Discard these files and what you wrote? Nothing has been sent."
+msgstr "Bu dosyalardan ve yazdıklarınızdan vazgeçilsin mi? Hiçbir şey gönderilmedi."
+
+msgid "Discard files"
+msgstr "Dosyalardan vazgeç"
+
+msgid "Send to {chat}"
+msgstr "Gönder: {chat}"
+
+msgid "{added} added, {count} files"
+msgstr "{added} eklendi, {count} dosya"
+
+msgid "{size} GB"
+msgstr "{size} GB"
+
+msgid "not found"
+msgstr "bulunamadı"
+
+msgid "1 page"
+msgstr "1 sayfa"
+
+msgid "{size} bytes"
+msgstr "{size} bayt"
+
+msgid "{size} KB"
+msgstr "{size} KB"
+
+msgid "{size} MB"
+msgstr "{size} MB"
+
+msgid "{file}, caption: {caption}"
+msgstr "{file}, açıklama: {caption}"
+
+msgid "{width} by {height}"
+msgstr "{width} x {height}"
+
+msgid "{count} pages"
+msgstr "{count} sayfa"
+
+msgid "People &mentioned"
+msgstr "&Bahsedilen kişiler"
+
+msgid "&Copy all"
+msgstr "&Tümünü kopyala"
+
+msgid "{sent} of {count} sent. Enter in the message box shows the rest"
+msgstr "{count} dosyadan {sent} tanesi gönderildi. Mesaj kutusunda Enter kalanları gösterir"
+
+msgid "Read a text message; play a voice message; open a photo or document"
+msgstr "Metin mesajını okur; sesli mesajı oynatır; fotoğrafı veya belgeyi açar"
+
+msgid "Files to send"
+msgstr "Gönderilecek dosyalar"
+
+msgid "Send; in the list of files, open the file"
+msgstr "Gönderir; dosya listesinde dosyayı açar"
+
+msgid "Next or previous file"
+msgstr "Sonraki veya önceki dosya"
+
+msgid "Add the copied files or picture"
+msgstr "Kopyalanan dosyaları veya resmi ekler"
+
+msgid "In the list of files, remove the file"
+msgstr "Dosya listesinde dosyayı kaldırır"
+
+msgid "Discard the files"
+msgstr "Dosyalardan vazgeçer"
+
+msgid "all, or {count} people"
+msgstr "herkes veya {count} kişi"
+
+msgid "@all in a file's caption notifies nobody. Send it as a message of its own"
+msgstr "Dosya açıklamasındaki @all kimseye bildirim göndermez. Onu ayrı bir mesaj olarak gönderin"
+
+msgid "everyone"
+msgstr "herkes"
+
+msgid "all, everyone in the group"
+msgstr "all, gruptaki herkes"
+
+msgid "Change group p&hoto…"
+msgstr "Grup &fotoğrafını değiştir…"
+
+msgid "Remo&ve group photo"
+msgstr "Grup fotoğrafını ka&ldır"
+
+msgid "Choose a group photo"
+msgstr "Grup fotoğrafı seçin"
+
+msgid "Remove the group's photo?"
+msgstr "Grup fotoğrafı kaldırılsın mı?"
+
+msgid "&Message"
+msgstr "&Mesaj"
+
+msgid "&Voice call"
+msgstr "&Sesli arama"
+
+msgid "&Edit contact…"
+msgstr "Kişiyi &düzenle…"
+
+msgid "&Save as contact…"
+msgstr "&Kişi olarak kaydet…"
+
+msgid "Edit contact"
+msgstr "Kişiyi düzenle"
+
+msgid "More &options…"
+msgstr "Diğer s&eçenekler…"
+
+msgid "This group's chat is not here"
+msgstr "Bu grubun sohbeti burada yok"
+
+msgid "only admins can send messages"
+msgstr "yalnızca yöneticiler mesaj gönderebilir"
+
+msgid "all members can send messages"
+msgstr "tüm üyeler mesaj gönderebilir"
+
+msgid "only admins can edit the group's info"
+msgstr "grup bilgilerini yalnızca yöneticiler düzenleyebilir"
+
+msgid "all members can edit the group's info"
+msgstr "grup bilgilerini tüm üyeler düzenleyebilir"
+
+msgid "all members can add others"
+msgstr "tüm üyeler başkalarını ekleyebilir"
+
+msgid "only admins can add others"
+msgstr "başkalarını yalnızca yöneticiler ekleyebilir"
+
+msgid "all members can invite with a link"
+msgstr "tüm üyeler bağlantıyla davet edebilir"
+
+msgid "only admins can invite with a link"
+msgstr "yalnızca yöneticiler bağlantıyla davet edebilir"
+
+msgid "admins approve new members"
+msgstr "yeni üyeleri yöneticiler onaylar"
+
+msgid "new members need no approval"
+msgstr "yeni üyeler için onay gerekmez"
+
+msgid "disappearing messages off"
+msgstr "süreli mesajlar kapalı"
+
+msgid "You joined the group"
+msgstr "Gruba katıldınız"
+
+msgid "{names} joined the group"
+msgstr "Gruba katıldı: {names}"
+
+msgid "You added {names}"
+msgstr "Eklediğiniz kişiler: {names}"
+
+msgid "{name} added you"
+msgstr "{name} sizi ekledi"
+
+msgid "You were added to the group"
+msgstr "Gruba eklendiniz"
+
+msgid "{name} added {names}"
+msgstr "{name} şu kişileri ekledi: {names}"
+
+msgid "Added to the group: {names}"
+msgstr "Gruba eklendi: {names}"
+
+msgid "You removed {names}"
+msgstr "Çıkardığınız kişiler: {names}"
+
+msgid "{name} removed you"
+msgstr "{name} sizi çıkardı"
+
+msgid "You were removed from the group"
+msgstr "Gruptan çıkarıldınız"
+
+msgid "{name} removed {names}"
+msgstr "{name} şu kişileri çıkardı: {names}"
+
+msgid "Removed from the group: {names}"
+msgstr "Gruptan çıkarıldı: {names}"
+
+msgid "You are now an admin"
+msgstr "Artık yöneticisiniz"
+
+msgid "Now an admin: {names}"
+msgstr "Artık yönetici: {names}"
+
+msgid "You are no longer an admin"
+msgstr "Artık yönetici değilsiniz"
+
+msgid "No longer an admin: {names}"
+msgstr "Artık yönetici değil: {names}"
+
+msgid "Someone"
+msgstr "Birisi"
+
+msgid "You changed a group setting: {setting}"
+msgstr "Bir grup ayarını değiştirdiniz: {setting}"
+
+msgid "{name} changed a group setting: {setting}"
+msgstr "{name} bir grup ayarını değiştirdi: {setting}"
+
+msgid "You changed the group name to \"{title}\""
+msgstr "Grup adını \"{title}\" olarak değiştirdiniz"
+
+msgid "{name} changed the group name to \"{title}\""
+msgstr "{name}, grup adını \"{title}\" olarak değiştirdi"
+
+msgid "You changed the group description"
+msgstr "Grup açıklamasını değiştirdiniz"
+
+msgid "{name} changed the group description"
+msgstr "{name} grup açıklamasını değiştirdi"
+
+msgid "You removed the group photo"
+msgstr "Grup fotoğrafını kaldırdınız"
+
+msgid "{name} removed the group photo"
+msgstr "{name} grup fotoğrafını kaldırdı"
+
+msgid "You changed the group photo"
+msgstr "Grup fotoğrafını değiştirdiniz"
+
+msgid "{name} changed the group photo"
+msgstr "{name} grup fotoğrafını değiştirdi"
+
+msgid "You created the group \"{title}\""
+msgstr "\"{title}\" grubunu oluşturdunuz"
+
+msgid "{name} created the group \"{title}\""
+msgstr "{name}, \"{title}\" grubunu oluşturdu"
+
+msgid "You reset the group's invite link"
+msgstr "Grubun davet bağlantısını sıfırladınız"
+
+msgid "{name} reset the group's invite link"
+msgstr "{name} grubun davet bağlantısını sıfırladı"
+
+msgid "The group was changed"
+msgstr "Grup değiştirildi"
+
+msgid "WhatsApp did not answer: this may be out of date"
+msgstr "WhatsApp yanıt vermedi: bu bilgiler güncel olmayabilir"
+
+msgid "&Description (may be out of date):"
+msgstr "&Açıklama (güncel olmayabilir):"
+
+msgid "Community &description:"
+msgstr "Topluluk &açıklaması:"
+
+msgid "You changed the community description"
+msgstr "Topluluk açıklamasını değiştirdiniz"
+
+msgid "{name} changed the community description"
+msgstr "{name} topluluk açıklamasını değiştirdi"
+
+msgid "{name} withdrew or declined a request to join"
+msgstr "{name} bir katılma isteğini geri çekti veya reddetti"
+
+msgid "You withdrew or declined a request to join"
+msgstr "Bir katılma isteğini geri çektiniz veya reddettiniz"
+
+msgid "only admins can send earlier messages to new members"
+msgstr "yeni üyelere önceki mesajları yalnızca yöneticiler gönderebilir"
+
+msgid "all members can send earlier messages to new members"
+msgstr "yeni üyelere önceki mesajları tüm üyeler gönderebilir"
+
+msgid "the questions for people who want to join"
+msgstr "katılmak isteyenlere sorulan sorular"
+
+msgid "messages forwarded many times are allowed"
+msgstr "birçok kez iletilen mesajlara izin veriliyor"
+
+msgid "messages forwarded many times are not allowed"
+msgstr "birçok kez iletilen mesajlara izin verilmiyor"
+
+msgid "members can report messages to the admins"
+msgstr "üyeler mesajları yöneticilere bildirebilir"
+
+msgid "members cannot report messages to the admins"
+msgstr "üyeler mesajları yöneticilere bildiremez"
+
+msgid "the group is hidden in the community"
+msgstr "grup toplulukta gizli"
+
+msgid "the usual reactions"
+msgstr "varsayılan ifadeler"
+
+msgid "other reactions to choose from"
+msgstr "seçilebilecek başka ifadeler"
+
+msgid "It is still being sent. WhatsApp sends it when it can, so do not send it again"
+msgstr "Hâlâ gönderiliyor. WhatsApp mümkün olduğunda gönderecek, tekrar göndermeyin"
+
+msgid "&Check all"
+msgstr "&Tümünü işaretle"
+
+msgid "You asked to join the group"
+msgstr "Gruba katılmak istediniz"
+
+msgid "{name} asked to join the group"
+msgstr "{name} gruba katılmak istiyor"
+
+msgid "You asked to add {names}"
+msgstr "Şu kişilerin eklenmesini istediniz: {names}"
+
+msgid "{name} asked to add {names}"
+msgstr "{name} şu kişilerin eklenmesini istiyor: {names}"
+
+msgid "You blocked this contact. Unblock them to send messages"
+msgstr "Bu kişiyi engellediniz. Mesaj göndermek için engelini kaldırın"
+
+msgid "This message is no longer in the chat"
+msgstr "Bu mesaj artık sohbette yok"
+
+msgid "{count} were no longer waiting"
+msgstr "{count} kişi artık beklemiyordu"
+
+msgid "Nobody is waiting to join"
+msgstr "Katılmayı bekleyen kimse yok"
+
+msgid "you"
+msgstr "siz"
+
+msgid "&Join requests…"
+msgstr "Katılma &istekleri…"
+
+msgid "Decline {count} requests?"
+msgstr "{count} istek reddedilsin mi?"
+
+msgid "WhatsApp did not say who is waiting to join. Try again"
+msgstr "WhatsApp kimlerin katılmayı beklediğini bildirmedi. Tekrar deneyin"
+
+msgid "&Requests (Space checks):"
+msgstr "İ&stekler (Boşluk işaretler):"
+
+msgid "Requests to join"
+msgstr "Katılma istekleri"
+
+msgid "Requests to join {name}"
+msgstr "{name} için katılma istekleri"
+
+msgid "&Approve"
+msgstr "&Onayla"
+
+msgid "&Decline"
+msgstr "&Reddet"
+
+msgid "{count} approved"
+msgstr "{count} onaylandı"
+
+msgid "{count} declined"
+msgstr "{count} reddedildi"
+
+msgid "{count} checked"
+msgstr "{count} işaretlendi"
+
+msgid "not approved, the group is full: {names}"
+msgstr "grup dolu olduğu için onaylanmadı: {names}"
+
+msgid "WhatsApp refused: {names}"
+msgstr "WhatsApp kabul etmedi: {names}"
+
+msgid "{name} wants to add them"
+msgstr "{name} eklemek istiyor"
+
+msgid "Only the group's admins can answer requests to join"
+msgstr "Katılma isteklerini yalnızca grup yöneticileri yanıtlayabilir"
+
+msgid "Many people are joining the group at once"
+msgstr "Aynı anda birçok kişi gruba katılıyor"
+
+msgid "New community members are no longer added here: the group is full"
+msgstr "Yeni topluluk üyeleri artık buraya eklenmiyor: grup dolu"
+
+msgid "{count} chats could not be changed"
+msgstr "{count} sohbet değiştirilemedi"
+
+msgid "WhatsApp did not do this: {action}"
+msgstr "WhatsApp bunu yapmadı: {action}"
+
+msgid "WhatsApp did not send it: it does not allow you to write in this chat"
+msgstr "WhatsApp göndermedi: bu sohbete yazmanıza izin vermiyor"
+
+msgid "WhatsApp did not send it: you wrote to as many new people as WhatsApp allows for now"
+msgstr "WhatsApp göndermedi: şimdilik yazabileceğiniz yeni kişi sınırına ulaştınız"
+
+msgid "WhatsApp did not send it: its server did not answer. Check the internet connection"
+msgstr "WhatsApp göndermedi: sunucusu yanıt vermedi. İnternet bağlantısını kontrol edin"
+
+msgid "WhatsApp did not answer in time. Try again"
+msgstr "WhatsApp zamanında yanıt vermedi. Tekrar deneyin"
+
+msgid "WhatsApp cannot send this file that way. Attach it again as a document"
+msgstr "WhatsApp bu dosyayı bu şekilde gönderemiyor. Belge olarak yeniden ekleyin"
+
+msgid "{count} files not sent. Enter in the message box shows them"
+msgstr "{count} dosya gönderilmedi. Mesaj kutusunda Enter bunları gösterir"
+
+msgid "{sent} of {count} sent. The rest waits in {chat}"
+msgstr "{count} dosyadan {sent} tanesi gönderildi. Kalanlar {chat} sohbetinde bekliyor"
+
+msgid "Read out who &joins and leaves groups, and changes to them:"
+msgstr "Gruplara &katılan ve ayrılanları, gruptaki değişiklikleri seslendir:"
+
+msgid "All groups that are not muted"
+msgstr "Sessize alınmamış tüm gruplar"
+
+msgid "Recording stopped: the microphone is gone"
+msgstr "Kayıt durdu: mikrofon bağlantısı kesildi"
+
+msgid "Not known"
+msgstr "Bilinmiyor"
+
+msgid "This call has already ended"
+msgstr "Bu arama zaten sona erdi"
+
+msgid "This line is about the group. It cannot be replied or reacted to"
+msgstr "Bu satır grupla ilgili. Yanıtlanamaz ve ifade bırakılamaz"
+
 #. Translators: Said while a file is sent, at 25, 50 and 75 percent.
 msgid "Sending {name}, {percent} percent"
 msgstr "{name} gönderiliyor, yüzde {percent}"
@@ -3112,3 +3565,15 @@ msgstr "Süren indirme veya gönderme yok"
 #. Translators: In the keyboard shortcuts list.
 msgid "How far downloads and uploads are"
 msgstr "İndirme ve göndermelerin ne kadar ilerlediği"
+
+#. Translators: Said when a voice note that could not be sent before is lost, as after the hidden browser stopped.
+msgid "The voice note that was not sent is gone"
+msgstr "Gönderilmeyen sesli mesaj artık yok"
+
+#. Translators: Said in a chat with a voice note whose sending failed before.
+msgid "A voice note was not sent"
+msgstr "Gönderilmemiş bir sesli mesaj var"
+
+#. Translators: Reported when sending a voice note failed after the user went to another chat. It is kept in the chat it is for, named {chat}.
+msgid "The voice note waits in {chat}"
+msgstr "Sesli mesaj {chat} sohbetinde bekliyor"

@@ -21,6 +21,37 @@ def test_group_member_about_stays_in_the_same_row():
     assert messageText.memberAboutLine("İlk satır\nİkinci satır") == "About: İlk satır İkinci satır"
 
 
+PEOPLE = [{"id": "1", "name": "Alfian"}, {"id": "2", "name": "Budi", "pushname": "Sam"}]
+
+
+@pytest.mark.parametrize(
+    ("typed", "offered"),
+    [
+        ("", ["@all", "1", "2"]),
+        ("all", ["@all"]),
+        ("everyone", ["@all"]),
+        # Half typed, it may well be someone's name: people come first, so nobody mentions all by habit.
+        ("al", ["1", "@all"]),
+        ("sam", ["2"]),
+        ("zz", []),
+    ],
+)
+def test_all_is_offered_among_the_people_to_mention(typed, offered):
+    assert [p["id"] for p in messageText.mentionMatches(PEOPLE, typed, True, 20)] == offered
+    withoutAll = [personId for personId in offered if personId != "@all"]
+    assert [p["id"] for p in messageText.mentionMatches(PEOPLE, typed, False, 20)] == withoutAll
+
+
+def test_all_keeps_its_place_when_many_people_match():
+    many = [{"id": str(n), "name": f"Al {n}"} for n in range(30)]
+    for typed, place in (("", 0), ("al", 19)):
+        offered = messageText.mentionMatches(many, typed, True, 20)
+        assert len(offered) == 20
+        assert offered[place]["id"] == messageText.EVERYONE_ID
+    # What it writes is what WhatsApp looks for in the text, in every language.
+    assert messageText.mentionText(offered[place]) == "all"
+
+
 def test_the_profile_about_is_one_line():
     assert messageText.oneLineAbout("Busy\r\nat work ") == "Busy at work"
     assert messageText.oneLineAbout(None) == ""
@@ -45,6 +76,15 @@ def test_group_departure_is_read_as_a_notice_without_a_sender_prefix():
     notice = {"type": "group_departure", "t": TODAY_0815, "sender": "Işık"}
     assert messageText.messageLine(notice, isGroup=True, now=NOW) == "Işık left the group, 08:15"
     assert messageText.content({"type": "group_departure"}) == "A member left the group"
+
+
+def test_a_change_to_a_group_is_a_notice_and_not_a_message():
+    notice = {"type": "group_notice", "notice": "description", "t": TODAY_0815, "byMe": True}
+    assert (
+        messageText.messageLine(notice, isGroup=True, now=NOW) == "You changed the group description, 08:15"
+    )
+    assert messageText.isChatNotice(notice)
+    assert messageText.firstUnreadId([{"id": "chat", "type": "chat"}, {"id": "n", **notice}], 1) == "chat"
 
 
 def test_call_logs_and_group_departures_do_not_move_the_first_unread_message():
@@ -689,3 +729,81 @@ def test_how_long_a_call_taken_up_again_has_lasted():
     for since in (None, 0, "x", now + 50):
         assert messageText.callElapsed(since, now) == 0
     assert messageText.callElapsed(1, now) == messageText.MAX_CALL_SECONDS
+
+
+def test_messages_read_again_are_updated_in_place_and_keep_their_order():
+    edited = {"id": "2", "t": 20, "text": "old", "aiWriting": True}
+    shown = [{"id": "1", "t": 10}, edited, {"id": "4", "t": 40, "text": "came meanwhile"}]
+    latest = [{"id": "2", "t": 20, "text": "new"}, {"id": "3", "t": 30}]
+    merged = messageText.mergeMessages(shown, latest)
+    assert [m["id"] for m in merged] == ["1", "2", "3", "4"]
+    # The same object, which may be being edited, without what no longer holds.
+    assert merged[1] is edited
+    assert edited == {"id": "2", "t": 20, "text": "new"}
+
+
+def test_messages_read_again_with_nothing_new_stay_as_they_are():
+    # Same second: the order they were shown in stays.
+    shown = [{"id": "b", "t": 5}, {"id": "a", "t": 5}]
+    assert [m["id"] for m in messageText.mergeMessages(shown, [{"id": "a", "t": 5}])] == ["b", "a"]
+    assert messageText.mergeMessages(shown, []) == shown
+
+
+def test_a_changed_community_description_is_a_notice_of_its_own():
+    notice = {"type": "group_notice", "notice": "parent_group_description", "t": TODAY_0815}
+    byMe = messageText.messageLine({**notice, "byMe": True}, isGroup=True, now=NOW)
+    assert byMe == "You changed the community description, 08:15"
+    line = messageText.messageLine({**notice, "sender": "Budi"}, isGroup=True, now=NOW)
+    assert line == "Budi changed the community description, 08:15"
+
+
+def test_requests_to_join_are_told_from_other_changes():
+    asked = {
+        "type": "group_notice",
+        "notice": "membership_approval_request",
+        "sender": "Budi",
+        "t": TODAY_0815,
+    }
+    assert messageText.isJoinRequest(asked)
+    assert not messageText.isJoinRequest({**asked, "notice": "add"})
+    assert messageText.announcement(asked, "Family", True, False) == "Family: Budi asked to join the group"
+    assert messageText.announcement(asked, "Family", True, True) == "Budi asked to join the group"
+
+
+def test_a_notice_about_the_user_and_others_names_the_others():
+    notice = {"type": "group_notice", "notice": "add", "sender": "Budi", "withMe": True}
+    assert messageText.content({**notice, "people": []}) == "Budi added you"
+    assert messageText.content({**notice, "people": ["Sari"]}) == "Budi added you, Sari"
+
+
+def test_the_list_of_requests_says_who_wants_them_added_and_when():
+    line = messageText.joinRequestLine({"name": "Sari", "addedBy": "Wati", "t": TODAY_0815}, now=NOW)
+    assert line == "Sari, Wati wants to add them, 08:15"
+
+
+def test_what_came_of_requests_to_join():
+    result = {"done": 2, "gone": 1, "failed": ["Sari"], "code": 412}
+    assert messageText.joinAnswerText(result, True) == (
+        "2 approved, 1 were no longer waiting, not approved, the group is full: Sari"
+    )
+    assert messageText.joinAnswerText({"done": 1}, False) == "1 declined"
+    assert messageText.joinAnswerText({"failed": ["Sari"], "code": 403}, False) == "WhatsApp refused: Sari"
+
+
+def test_a_link_that_is_no_address_is_no_video():
+    assert messageText.videoSiteName("https://[your-site].com/watch") == ""
+    assert messageText.videoLinksIn("see https://[your-site].com and https://youtu.be/x") == [
+        "https://youtu.be/x"
+    ]
+
+
+def test_a_quoted_voice_message_says_how_long_it_is():
+    message = {
+        "type": "chat",
+        "text": "ok",
+        "sender": "Budi",
+        "t": TODAY_0815,
+        "quoted": {"type": "ptt", "text": "", "duration": 65, "sender": "Sari"},
+    }
+    line = messageText.messageLine(message, True, now=NOW)
+    assert 'quoting Sari: "Voice message, 1 min 5 sec"' in line

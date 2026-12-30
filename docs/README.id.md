@@ -127,6 +127,10 @@ pesan baru dan panggilan.
 - Di bagian atas ada nama chat, dengan apa yang ditampilkan WhatsApp di bawahnya: online, terakhir
   dilihat, atau pesan sementara. Saat seseorang mulai mengetik atau merekam, NVDA mengucapkannya; di
   grup, NVDA menyebut siapa. Tekan namanya untuk info kontak atau grup.
+- **Info kontak** juga punya tombol untuk mengirim pesan, menelepon, dan menyimpan seseorang sebagai kontak
+  atau mengganti namanya. **Opsi lainnya** di sana menyalin nama, nomor, atau nama penggunanya, menampilkan
+  media, membisukan, memblokir, dan lainnya, dan Enter pada grup yang sama membukanya. Info ini juga ada di
+  menu chat di daftar chat.
 - Di sebelah nama ada **Panggilan suara** (Ctrl+Shift+C) dan **Opsi lainnya**. Dari daftar pesan,
   Shift+Tab sampai ke Opsi lainnya, lalu Panggilan suara, lalu nama.
 - Daftar **Pesan** (Alt+M) dimulai di tempat Anda berhenti membaca, di pesan pertama yang belum
@@ -138,7 +142,9 @@ pesan baru dan panggilan.
   pesan suara dan audio, dokumen, tautan, atau polling, termasuk yang lebih lama. Hasilnya tercantum di
   bawahnya, yang terbaru dulu: Enter menuju pesan itu di chat. Enter di kotak pencarian juga mencari
   teks itu di pesan yang lebih lama. Escape mengakhiri pencarian.
-- Pemberitahuan seperti "Anas menambahkan Qisti" dibacakan dengan kata-kata WhatsApp. Foto dan video
+- Apa yang terjadi di grup juga ada di antara pesannya, seperti "Anas menambahkan Qisti" atau "Budi bergabung
+  ke grup". Di grup yang sedang terbuka, itu juga langsung dibacakan; di pengaturan bisa dimatikan, atau
+  dinyalakan untuk semua grup. Foto dan video
   sekali lihat menyebut agar dibuka di ponsel, karena WhatsApp Web tidak bisa membukanya.
 
 **Opsi lainnya** berisi apa yang ada di menu chat dan info chat WhatsApp:
@@ -149,16 +155,21 @@ pesan baru dan panggilan.
 - di grup, memulai panggilan suara grup atau bergabung ke panggilan yang sedang berlangsung;
 - notifikasi untuk chat ini, arsipkan, bisukan, sematkan, tandai sudah atau belum dibaca, favorit
   (kalau akun Anda punya), dan pesan sementara (mati, 24 jam, 7 hari, 90 hari);
-- untuk admin grup, **Kelola grup**: nama, deskripsi, siapa yang boleh mengirim atau mengubah info,
-  persetujuan anggota baru, tautan undangan (salin atau atur ulang), menambah anggota, dan menu tiap
-  anggota untuk menjadikannya admin atau mengeluarkannya;
+- di grup, **Kelola grup**, juga tombol di info grup: nama, deskripsi, dan foto grup, untuk semua anggota
+  kecuali admin membatasinya; dan untuk admin, siapa yang boleh mengirim atau mengubah info,
+  persetujuan anggota baru, permintaan bergabung, tautan undangan (salin atau atur ulang), menambah
+  anggota, dan menu tiap anggota untuk menjadikannya admin atau mengeluarkannya;
+- di **Permintaan bergabung** di sana, Spasi mencentang orangnya, lalu **Setujui** atau **Tolak** berlaku
+  untuk semua yang dicentang. Permintaan baru dibacakan seperti pesan, dan Enter padanya di chat membuka
+  daftar yang sama;
 - blokir atau buka blokir, laporkan, bersihkan chat, keluar dari grup atau hapus chat, masing-masing
   ditanyakan dulu.
 
 ### Menulis dan mengirim
 
 - Tulis di **Ketik pesan** (Alt+E) lalu tekan **Enter** untuk mengirim. Ketik @ di grup untuk
-  menyebut seseorang: panah atas dan bawah memilih, Enter mengambilnya. Ketik : dan awal nama emoji
+  menyebut seseorang: panah atas dan bawah memilih, Enter mengambilnya. **@all**, yang pertama di daftar
+  itu, menyebut semua orang di grup sekaligus; di grup besar WhatsApp hanya mengizinkannya untuk admin. Ketik : dan awal nama emoji
   dalam bahasa Inggris, seperti :grin atau :fire, untuk emoji: panah kiri dan kanan memilih, Enter
   mengambilnya.
 - **Shift+Enter** membuat baris baru. **Ctrl+B**, **Ctrl+I**, dan **Ctrl+Shift+X** membuat teks yang
@@ -169,8 +180,15 @@ pesan baru dan panggilan.
   **Audio**, **Kontak**, **Polling**, di grup **Acara**, dan **Stiker**. File yang dipilih lewat
   Dokumen dikirim sebagai dokumen, termasuk foto; lewat yang lain dikirim sebagai foto, video, atau
   audio. Anda juga bisa menyalin file di File Explorer, atau mengambil gambar layar dengan Print Screen, lalu
-  menekan **Ctrl+V** di kotak pesan; gambar dikirim sebagai foto. Yang
-  Anda ketik menjadi keterangannya.
+  menekan **Ctrl+V** di kotak pesan; gambar dikirim sebagai foto.
+- File yang Anda pilih atau tempel ditampilkan dulu sebelum dikirim, seperti di WhatsApp: daftar berisi
+  nama, jenis, dan ukuran tiap file, beserta durasi, ukuran gambar, atau jumlah halamannya, dan kotak
+  **keterangan** untuk file yang dipilih. Yang sudah Anda ketik di kotak pesan menjadi keterangan pertama.
+  **Enter** mengirim, Shift+Enter membuat baris baru, dan **Ctrl+Tab** pindah ke file berikutnya. Di
+  daftarnya, Enter membuka file untuk dicek dan Delete menghapusnya dari kiriman. **Kirim sebagai dokumen**
+  menjaga kualitas penuh foto atau video, **Tambah file** atau Ctrl+V menambah file lagi, dan **Buang**
+  (Escape) tidak mengirim apa pun: Anda ditanya dulu kalau sudah menulis keterangan atau memilih beberapa
+  file. Kalau pengiriman gagal, Enter di kotak pesan menampilkan lagi file yang belum terkirim.
 - Selama Anda menulis, lawan bicara melihat "mengetik…", seperti di WhatsApp.
 - **Menerjemahkan**, hanya saat Anda minta: **Ctrl+T** di sebuah pesan membacakannya dalam bahasa Anda
   (tekan dua kali untuk menampilkan terjemahannya dan membacanya baris demi baris). **Ctrl+T** di kotak
@@ -196,9 +214,9 @@ dinyalakan di sana untuk mikrofon dua kanal, tetapi WhatsApp di iPhone tidak mem
 
 | Tombol | Fungsinya |
 |---|---|
-| Enter | Memutar pesan suara atau suara video (Enter lagi menjeda, lalu melanjutkan; Escape menghentikan); membuka foto atau dokumen; memilih di polling; detail acara. Di tautan ke video, seperti di YouTube atau TikTok, suara videonya diputar di sini, seperti WhatsApp memutarnya di chat: Enter lagi menjeda dan melanjutkan, panah kiri dan kanan mundur dan maju 5 detik, Escape menghentikan. Enter di video lain langsung memutar video itu. Di pesan dengan beberapa tautan video, Enter menanyakan mana yang diputar. Selama sesuatu diputar, pemutar muncul setelah tombol-tombol kotak pesan (Tab dari **Rekam voice note**): **Jeda atau putar**, **Mundur 10 detik**, **Maju 10 detik**, **Hentikan**, dan **Volume**, yaitu volume voice note di pengaturan. Pesan suara yang berurutan diputar beruntun, dan kursor ikut pindah. Di pesan suara, Tab menuju slider posisinya: panah kiri dan kanan mundur dan maju 5 detik, Page Up dan Page Down 30 detik. Tab lagi menuju tombol **Kecepatan**. Shift+Tab dari kotak pesan langsung ke daftar pesan. |
+| Enter | Memutar pesan suara atau suara video (Enter lagi menjeda, lalu melanjutkan; Escape menghentikan); membuka foto atau dokumen; memilih di polling; detail acara. Di pesan teks, menampilkan seluruh teksnya di kotak baca-saja, untuk dibaca per huruf, kata, atau baris, dengan tombol **Balas** dan **Salin semua**; Escape menutupnya. Di tautan ke video, seperti di YouTube atau TikTok, suara videonya diputar di sini, seperti WhatsApp memutarnya di chat: Enter lagi menjeda dan melanjutkan, panah kiri dan kanan mundur dan maju 5 detik, Escape menghentikan. Enter di video lain langsung memutar video itu. Di pesan dengan beberapa tautan video, Enter menanyakan mana yang diputar. Selama sesuatu diputar, pemutar muncul setelah tombol-tombol kotak pesan (Tab dari **Rekam voice note**): **Jeda atau putar**, **Mundur 10 detik**, **Maju 10 detik**, **Hentikan**, dan **Volume**, yaitu volume voice note di pengaturan. Pesan suara yang berurutan diputar beruntun, dan kursor ikut pindah. Di pesan suara, Tab menuju slider posisinya: panah kiri dan kanan mundur dan maju 5 detik, Page Up dan Page Down 30 detik. Tab lagi menuju tombol **Kecepatan**. Shift+Tab dari kotak pesan langsung ke daftar pesan. |
 | Ctrl+S | Pesan suara 1x, 1,5x, 2x, atau 2,5x, sama seperti tombol **Kecepatan** di sebelah slider. |
-| Alt+C | Menampilkan teks pesan saja, untuk dibaca per huruf, kata, atau baris. |
+| Alt+C | Kotak yang sama untuk semua pesan yang punya teks, seperti keterangan foto atau pesan dengan tautan video. |
 | Ctrl+C | Menyalin teks pesan. |
 | Alt+Y | Memberi reaksi emoji. |
 | Alt+R | Membalasnya. |
@@ -208,7 +226,7 @@ dinyalakan di sana untuk mikrofon dua kanal, tetapi WhatsApp di iPhone tidak mem
 | Alt+I | Untuk pesan Anda: siapa yang menerima, membaca, dan memutarnya, dan kapan. |
 | Alt+P | Meta AI mendeskripsikan foto, lalu deskripsinya dibacakan. Foto dikirim ke chat Anda dengan Meta AI beserta pertanyaannya, seperti yang bisa Anda lakukan di WhatsApp, dan tetap tersimpan di sana bersama jawabannya. Pertanyaannya ada di pengaturan add-on, dan Anda bisa menulis pertanyaan sendiri. |
 | Delete | Menghapusnya, untuk Anda atau untuk semua orang. |
-| Applications | Menunya: juga bintangi, edit, sematkan 24 jam, 7 hari, atau 30 hari, balas secara pribadi di grup, lihat siapa yang bereaksi, dan jawab acara. |
+| Applications | Menunya: juga bintangi, edit, sematkan 24 jam, 7 hari, atau 30 hari, balas secara pribadi di grup, lihat siapa yang bereaksi, jawab acara, dan **Orang yang disebut** di grup: chat pribadi, profil, dan nama masing-masing untuk disalin. |
 
 ### Memilih beberapa pesan atau chat
 

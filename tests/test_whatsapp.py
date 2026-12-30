@@ -759,6 +759,204 @@ def test_a_video_takes_the_place_of_the_one_before_and_is_not_closed_by_it():
     session.close()
 
 
+def hidden_session(browser, **kwargs):
+    target = cdp.DebuggableBrowser(
+        cdp.Browser("Brave", None, "brave.exe", ""), browser.port, "/devtools/browser/x"
+    )
+    session = whatsApp.WhatsAppSession(findBrowsers=lambda: [target], **kwargs)
+    hidden = whatsApp.HiddenOptions("Mozilla/5.0", {"brands": []}, "https://web.whatsapp.com/")
+    assert session.connect(target, hidden) == "ready"
+    return session
+
+
+def expressions_of(browser):
+    return [m["params"]["expression"] for m in browser.received if m["method"] == "Runtime.evaluate"]
+
+
+def test_the_hidden_browser_gets_blank_pictures_instead_of_downloading_them():
+    answered = threading.Event()
+    browser = page({"window.__waAccess.install()": True, **LINKED})
+    original = browser.handler
+
+    def handler(message):
+        if message["method"] == "Fetch.fulfillRequest":
+            answered.set()
+        return original(message)
+
+    browser.handler = handler
+    session = hidden_session(browser)
+    methods = [m["method"] for m in browser.received]
+    # Before WhatsApp opens, and only pictures: messages' media is fetched by the add-on's own code.
+    assert methods.index("Fetch.enable") < methods.index("Page.navigate")
+    enabled = browser.received[methods.index("Fetch.enable")]["params"]
+    assert enabled == {"patterns": [{"urlPattern": "https://*", "resourceType": "Image"}]}
+    browser.send({"method": "Fetch.requestPaused", "params": {"requestId": "R1"}, "sessionId": "S1"})
+    assert answered.wait(5)
+    answer = next(m for m in browser.received if m["method"] == "Fetch.fulfillRequest")
+    assert answer["sessionId"] == "S1"
+    assert answer["params"]["requestId"] == "R1"
+    assert answer["params"]["responseCode"] == 200
+    assert base64.b64decode(answer["params"]["body"]).startswith(b"GIF89a")
+    assert "window.__waAccess.setLowData(true)" in expressions_of(browser)
+    session.close()
+
+
+def test_the_users_own_browser_keeps_its_pictures_and_downloads():
+    browser = page({"window.__waAccess.install()": True, **LINKED})
+    session = session_for(browser)
+    assert "Fetch.enable" not in [m["method"] for m in browser.received]
+    assert not [e for e in expressions_of(browser) if "setLowData" in e]
+    session.close()
+
+
+@pytest.mark.parametrize(("reopened", "trimmed"), [(False, True), (True, False)])
+def test_memory_is_given_back_after_the_window_closes_unless_it_opens_again(monkeypatch, reopened, trimmed):
+    monkeypatch.setattr(whatsApp, "IDLE_TRIM_DELAY_SECONDS", 0.3)
+    collected = threading.Event()
+    browser = page({"window.__waAccess.install()": True, **LINKED})
+    original = browser.handler
+
+    def handler(message):
+        if message["method"] == "HeapProfiler.collectGarbage":
+            collected.set()
+        return original(message)
+
+    browser.handler = handler
+    session = session_for(browser)
+    session.setWindowOpen(True)
+    session.setWindowOpen(False)
+    if reopened:
+        session.setWindowOpen(True)
+    assert collected.wait(1.5) is trimmed
+    assert ("window.__waAccess.releaseCaches()" in expressions_of(browser)) is trimmed
+    session.close()
+
+
+def test_a_slow_page_is_waited_for_while_parts_of_it_arrive():
+    assert whatsApp.stillLoadingPage(waited=61, sinceProgress=5)
+    # Nothing arrives any more, or it takes too long altogether.
+    assert not whatsApp.stillLoadingPage(waited=130, sinceProgress=whatsApp.PAGE_STALLED_SECONDS)
+    assert not whatsApp.stillLoadingPage(whatsApp.LOADING_CHATS_TIMEOUT_SECONDS, sinceProgress=1)
+
+
+def test_memory_is_given_back_by_growth_and_in_use_only_when_it_is_a_lot():
+    megabyte = 1024 * 1024
+    assert whatsApp.needsTrim(200 * megabyte, trimmedAt=150 * megabyte, idle=True)
+    # A big account at rest is left alone; it holds nothing that could be given back.
+    assert not whatsApp.needsTrim(400 * megabyte, trimmedAt=390 * megabyte, idle=True)
+    # At the window or in a call, a pause is felt: only when it is really a lot.
+    assert not whatsApp.needsTrim(250 * megabyte, trimmedAt=100 * megabyte, idle=False)
+    assert whatsApp.needsTrim(350 * megabyte, trimmedAt=200 * megabyte, idle=False)
+    # An account that is always over the limit does not pause every few minutes of a call for nothing.
+    assert not whatsApp.needsTrim(350 * megabyte, trimmedAt=340 * megabyte, idle=False)
+
+
+def test_a_message_still_on_its_way_is_not_a_failed_one(monkeypatch):
+    session = session_for(page({"window.__waAccess.install()": True, **LINKED}))
+
+    def tooLong(function, *args, timeout=0):
+        raise whatsApp.WhatsAppError("timedOut", "")
+
+    monkeypatch.setattr(session, "_bridge", tooLong)
+    with pytest.raises(whatsApp.WhatsAppError) as error:
+        session.sendText("1@c.us", "halo")
+    # WhatsApp goes on trying: sending it again would send it twice.
+    assert error.value.code == "sendPending"
+    with pytest.raises(whatsApp.WhatsAppError) as error:
+        session.loadEarlier("1@c.us", "m1", 5)
+    assert error.value.code == "timedOut"
+    session.close()
+
+
+def test_a_large_file_is_waited_for_longer():
+    assert whatsApp.uploadSeconds(0) == 300
+    assert whatsApp.uploadSeconds(60_000_000) == 1300
+
+
+def test_a_setting_whatsapp_no_longer_takes_does_not_keep_the_add_on_from_connecting():
+    session = session_for(
+        page(
+            {
+                "window.__waAccess.install()": True,
+                **LINKED,
+                "window.__waAccess.setCallAudio(": Exception("Error: noModule"),
+            }
+        )
+    )
+    assert session.connected and session.linked
+    session.close()
+
+
+def test_a_frame_in_the_page_does_not_end_a_call_but_a_new_page_does(monkeypatch):
+    events = []
+    session = session_for(page({"window.__waAccess.install()": True, **LINKED}), onEvent=events.append)
+    events.clear()
+    session._inCall = True
+    session._reinstall(False)
+    assert [e["type"] for e in events] == ["chatsChanged"]
+    events.clear()
+    session._reinstall(True)
+    assert events == [
+        {"type": "call", "call": None},
+        {"type": "pageReloaded", "ready": True},
+        {"type": "chatsChanged"},
+    ]
+    session.close()
+
+
+def test_the_hidden_browser_is_asked_to_keep_the_login_when_the_disk_fills_up():
+    """Without the permission it says no, and may remove WhatsApp's databases: the phone has to be linked again."""
+    kept = "window.__waAccess.keepStorage("
+    browser = page({"window.__waAccess.install()": True, **LINKED, kept: True})
+    session = hidden_session(browser)
+    methods = [m["method"] for m in browser.received]
+    granted = methods.index("Browser.grantPermissions")
+    assert "durableStorage" in browser.received[granted]["params"]["permissions"]
+    # Before WhatsApp loads, which asks for it once.
+    assert granted < methods.index("Page.navigate")
+    assert any(e.startswith(kept) for e in expressions_of(browser))
+    session.close()
+
+
+def test_the_users_own_browser_is_not_asked_to_keep_anything():
+    browser = page({"window.__waAccess.install()": True, **LINKED})
+    session = session_for(browser)
+    assert not any("keepStorage" in e for e in expressions_of(browser))
+    assert "Browser.grantPermissions" not in [m["method"] for m in browser.received]
+    session.close()
+
+
+def test_whatsapp_passing_its_login_page_does_not_ask_to_link_again(monkeypatch):
+    monkeypatch.setattr(whatsApp.time, "sleep", lambda seconds: None)
+    states = [{"socket": "LOGIN_PAGE", "needsLink": True, "ready": False, "account": True}] * 3
+    states.append(LINKED["window.__waAccess.authState()"])
+    browser = page({"window.__waAccess.install()": True, **LINKED})
+    original = browser.handler
+
+    def handler(message):
+        expression = message["params"].get("expression", "")
+        if expression == "window.__waAccess.authState()" and len(states) > 1:
+            return {"result": {"type": "object", "value": states.pop(0)}}
+        return original(message)
+
+    browser.handler = handler
+    session = session_for(browser)
+    assert session.linked
+    session.close()
+
+
+def test_a_login_that_is_gone_is_told_at_once_and_one_that_stays_away_after_a_while(monkeypatch):
+    gone = {"socket": "UNPAIRED", "needsLink": True, "ready": False, "account": False}
+    for account, settles in ((False, 1000), (True, 0)):
+        monkeypatch.setattr(whatsApp, "LINK_SETTLES_SECONDS", settles)
+        browser = page(
+            {**LINKED, "window.__waAccess.authState()": {**gone, "account": account}},
+        )
+        session = session_for(browser)
+        assert session.connected and not session.linked
+        session.close()
+
+
 def test_a_download_tells_its_progress(tmp_path, monkeypatch):
     monkeypatch.setattr(whatsApp, "PROGRESS_SECONDS", 0.01)
     told = threading.Event()

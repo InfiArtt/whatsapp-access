@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 from conftest import PACKAGE_DIR
+from whatsAppAccess import messageText
 
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
@@ -165,7 +166,8 @@ const fs = require("fs");
 const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
 // Each function from "\tfunction name(" to the tab and brace that close it.
 const take = (name) => {
-    const start = source.indexOf("\tfunction " + name + "(");
+    const plain = source.indexOf("\tfunction " + name + "(");
+    const start = plain >= 0 ? plain : source.indexOf("\tasync function " + name + "(");
     return source.slice(start, source.indexOf("\n\t}\n", start) + 4);
 };
 const wid = (text) => {
@@ -180,17 +182,42 @@ const Contact = { get: (id) => {
 const req = (module) => ({
     WAWebApiContact: { getPhoneNumber: (id) => (phones[String(id)] ? wid(phones[String(id)]) : null) },
     WAWebWidFactory: { createWid: wid },
+    WAWebSendMessageEditAction: { sendMessageEdit: (m, text, options) => edited.push([text, options]) },
 })[module];
-const collections = () => ({ Contact });
-const code = "const VERIFIED_HIGH = 2; let showNumbers = " + JSON.stringify(showNumbers) + ";" +
+const messages = {};
+const groups = { "120363001@g.us": "Keluarga" };
+const msgs = { getModelsArray: () => [{ author: wid("90300@lid"), notifyName: "Rina" }] };
+const Chat = { get: (id) => (groups[String(id)] ? { title: groups[String(id)] } : String(id) === "chat@g.us" ? { msgs } : undefined) };
+const collections = () => ({ Contact, Chat });
+const edited = [];
+const code = "const VERIFIED_HIGH = 2; const getMsg = (id) => messages[id]; const myIdSet = () => new Set(['50000@lid']); const chatTitle = (c) => c.title;" +
+    "let unknownPerson = 'unknown person'; let showNumbers = " + JSON.stringify(showNumbers) + ";" +
     "let notContact = " + JSON.stringify(notContact) + ";" +
-    ["phoneWidOf", "contactOf", "personName", "contactName", "withMentionNames", "senderName"].map(take).join("\n") +
-    "; return { contactName, withMentionNames, senderName };";
-const f = new Function("req", "collections", code)(req, collections);
+    ["phoneWidOf", "contactUsername", "contactOf", "personName", "contactName", "widOf", "nameInChat", "mentionedName",
+        "knownByNumber", "mentionLabels", "withMentionNames", "mentionedPeople", "senderName", "replaceMentions",
+    ].concat("editText").map(take).join("\n") +
+    "; return { contactName, withMentionNames, mentionedPeople, senderName, editText };";
+const f = new Function("req", "collections", "messages", code)(req, collections, messages);
 const out = {};
 for (const [key, call] of Object.entries(ask)) {
     if (call.contactName) out[key] = f.contactName(call.contactName);
-    if (call.mention) out[key] = f.withMentionNames({ mentionedJidList: call.mention[1].map(wid) }, call.mention[0]);
+    if (call.mention) {
+        const m = {
+            id: { remote: "chat@g.us" },
+            body: call.mention[0],
+            // As ids or as plain text: quotes hold them as text.
+            mentionedJidList: call.asText ? call.mention[1] : call.mention[1].map(wid),
+            groupMentions: call.groups,
+        };
+        out[key] = f.withMentionNames(m, m.body);
+        if (call.people) out[key] = f.mentionedPeople(m);
+        if (call.edit) {
+            messages.m = m;
+            f.editText("m", call.edit);
+            const [text, options] = edited.pop();
+            out[key] = [text, (options.mentionedJidList || []).map(String)];
+        }
+    }
     if (call.sender) out[key] = f.senderName({ id: { fromMe: false }, author: call.sender[0] && wid(call.sender[0]), notifyName: call.sender[1] });
 }
 process.stdout.write(JSON.stringify(out));
@@ -204,6 +231,9 @@ CONTACTS = {
     "900@lid": {"pushname": "Budi"},
     "62812@c.us": {"name": "Andi"},
     "901@lid": {},
+    "50000@lid": {"pushname": "Rafli"},
+    "120192817391212@lid": {"pushname": "Dewi"},
+    "77001@lid": {"name": "Andi"},
 }
 PHONES = {"900@lid": "6281234567890@c.us", "901@lid": "62812@c.us"}
 
@@ -389,9 +419,10 @@ const req = (name) => modules[name];
 const getMsg = (id) => Object.assign({ key: id, id: { fromMe: !!messages[id].fromMe } }, messages[id]);
 const getChat = (id) => id;
 const reactionsOf = () => [];
-const code = ["messageActions", "messagesActions", "forward"].map(take).join("\n") +
+const code = ["chatToSendTo", "messageActions", "messagesActions", "forward"].map(take).join("\n") +
     "; return { messagesActions, forward };";
-const bridge = new Function("req", "getMsg", "getChat", "reactionsOf", code)(req, getMsg, getChat, reactionsOf);
+const bridge = new Function("req", "getMsg", "getChat", "reactionsOf", "withMentionNames", code)(
+    req, getMsg, getChat, reactionsOf, (m, text) => text);
 (async () => {
     const actions = bridge.messagesActions(ids);
     let result;
@@ -455,6 +486,60 @@ def test_messages_that_cannot_be_forwarded_are_refused():
 )
 def test_mentions_replace_whole_numbers_only(text, sent):
     assert names({"x": {"mention": [text, ["62812@c.us"]]}}) == {"x": sent}
+
+
+MENTIONED = [
+    # By the hidden id, which is no phone number.
+    ("halo @120192817391212", ["120192817391212@lid"], "halo @~Dewi"),
+    # Listed by one id and written with the other.
+    ("halo @62812", ["901@lid"], "halo @Andi"),
+    # Quotes and replies come without the list; someone WhatsApp knows is named all the same.
+    ("kutipan @120192817391212", [], "kutipan @~Dewi"),
+    # No contact, but they wrote in this chat.
+    ("halo @90300", ["90300@lid"], "halo @~Rina"),
+    # Nobody WhatsApp can name: words rather than an id that means nothing.
+    ("halo @120192817391999", ["120192817391999@lid"], "halo @unknown person"),
+    # The user is not "~" to themselves.
+    ("halo @50000", ["50000@lid"], "halo @Rafli"),
+    # Groups, with and without the server after the number.
+    ("lihat @120363001@g.us.", [], "lihat @Keluarga."),
+    ("lihat @120363001", [], "lihat @Keluarga"),
+    # Two people with the same name stay apart.
+    ("@62812 dan @77001", ["62812@c.us", "77001@lid"], "@Andi dan @Andi 2"),
+    # Not mentions: an address, and a number nobody has.
+    ("a@120192817391212 @99999999", [], "a@120192817391212 @99999999"),
+]
+
+
+# One run of Node for them all: starting it is what takes the time.
+@pytest.mark.parametrize("asText", [False, True])
+def test_mentions_are_shown_with_names(asText):
+    ask = {text: {"mention": [text, listed], "asText": asText} for text, listed, _shown in MENTIONED}
+    assert names(ask, showNumbers=False) == {text: shown for text, _listed, shown in MENTIONED}
+
+
+def test_a_group_mentioned_is_named_as_the_message_names_it():
+    ask = {
+        "mention": ["@120363999@g.us", []],
+        "groups": [{"groupJid": "120363999@g.us", "groupSubject": "RT 05"}],
+    }
+    assert names({"x": ask}) == {"x": "@RT 05"}
+
+
+def test_the_people_mentioned_are_listed_without_the_user():
+    ask = {"mention": ["", ["50000@lid", "62812@c.us", "62812@c.us"]], "people": True}
+    assert names({"x": ask}) == {"x": [{"id": "62812@c.us", "name": "Andi"}]}
+
+
+def test_editing_a_message_keeps_its_mentions():
+    edits = {
+        "hai @Andi dan @Andi 2!": ["hai @62812 dan @77001!", ["62812@c.us", "77001@lid"]],
+        # Someone taken out of the text is not mentioned any more.
+        "hai @Andi 2": ["hai @77001", ["77001@lid"]],
+        "hai semua": ["hai semua", []],
+    }
+    mention = ["@62812 dan @77001", ["62812@c.us", "77001@lid"]]
+    assert names({text: {"mention": mention, "edit": text} for text in edits}) == edits
 
 
 RECORDING_HELPER = r"""
@@ -653,8 +738,13 @@ const [path, modules] = JSON.parse(process.argv[2]);
 const location = { pathname: path };
 const req = (name) => modules[name];
 const ready = () => false;
-const f = new Function("location", "req", "ready", take("linkingApi") + take("authState") + "; return authState;")(location, req, ready);
-process.stdout.write(JSON.stringify(f()));
+let noted = null;
+const localStorage = { getItem: (key) => (key === "WALid" ? noted : null) };
+const f = new Function("location", "req", "ready", "localStorage",
+    take("linkingApi") + take("hasAccount") + take("authState") + "; return authState;")(location, req, ready, localStorage);
+const first = f();
+noted = "x";
+process.stdout.write(JSON.stringify([first, f().account]));
 """
 
 
@@ -678,7 +768,9 @@ def test_waiting_to_be_linked_is_recognised_on_both_login_pages(path, modules, n
         encoding="utf-8",
         check=True,
     )
-    assert json.loads(result.stdout)["needsLink"] is needsLink
+    state, accountOnceNoted = json.loads(result.stdout)
+    assert state["needsLink"] is needsLink
+    assert state["account"] is False and accountOnceNoted is True
 
 
 CHANNELS_HELPER = r"""
@@ -844,16 +936,141 @@ def test_synced_call_logs_and_admin_departures_in_the_conversation(admin):
         timeout=10,
     )
     data = json.loads(result.stdout)
-    assert data["newest"] == (["left", "latest"] if admin else ["older", "latest"])
+    # Someone taken out is in WhatsApp's messages for everyone; that line is not one of the 2 asked for.
+    assert data["newest"] == (["left", "kicked", "latest"] if admin else ["older", "kicked", "latest"])
     assert data["earlier"] == (["call", "older"] if admin else ["call"])
     assert data["preview"] == "latest"
     assert data["original"] == ["older", "latest", "left", "kicked", "call"]
-    if admin:
-        assert len(data["notices"]) == 1
-        assert data["notices"][0]["type"] == "group_departure"
-        assert data["notices"][0]["sender"] == "Member"
-    else:
-        assert data["notices"] == []
+    kinds = [notice["type"] for notice in data["notices"]]
+    assert kinds == (["group_departure", "group_notice"] if admin else ["group_notice"])
+    assert all(notice["sender"] == "Member" for notice in data["notices"])
+
+
+GROUP_NOTICES_HELPER = r"""
+const fs = require("fs");
+const wid = (value) => ({ user: value.split("@")[0], server: value.split("@")[1], toString: () => value, _serialized: value });
+const remote = wid("test@g.us");
+const names = { "1@c.us": "Budi", "2@c.us": "Sari" };
+const now = Math.floor(Date.now() / 1000);
+let list = [];
+const notice = (id, subtype, details = {}) => ({
+    id: { _serialized: id, remote, fromMe: false }, type: "gp2", isNotification: true, t: now, subtype,
+    author: wid("me@c.us"), recipients: [], ...details,
+});
+const chat = {
+    id: remote, name: "Test group", msgs: { get length() { return list.length; }, getModelsArray: () => list },
+    groupMetadata: { participants: { iAmAdmin: () => true } },
+};
+const listeners = new Map();
+// As WhatsApp's own text: what is not plain text in it is a piece of the page, which String() drops.
+const phrase = (...parts) => ({ getContents: () => parts, toString: () => parts.filter((p) => typeof p === "string").join("") });
+const words = {
+    modify: phrase(phrase({ props: { contactId: wid("1@c.us") } }), " changed their phone number"),
+    delete: phrase("This group was ended"),
+};
+const modules = {
+    WAWebCollections: {
+        Chat: { get: () => chat, getModelsArray: () => [chat] },
+        Msg: { on: (name, callback) => listeners.set(name, callback) },
+        Contact: { get: (id) => ({ name: names[String(id)], id }) },
+    },
+    WAWebWidFactory: { createWid: wid },
+    WAWebUserPrefsMeUser: { getMaybeMePnUser: () => wid("me@c.us") },
+    WAWebFormatMsgText: ({ msg }) => words[msg.subtype] || "",
+    "WAWebViewMode.flow": { ViewModeType: { VISIBLE: "VISIBLE" }, ViewModeSurface: { CHAT: "CHAT" } },
+    // WhatsApp shows more than those it marks VISIBLE.
+    WAWebViewModeUtils: {
+        isViewModeVisibleInSurface: (surface, mode) => surface === "CHAT" && ["VISIBLE", "GROUP_MEMBER_UPDATES"].includes(mode),
+    },
+};
+const events = [];
+globalThis.window = {
+    require(name) {
+        if (!modules[name]) throw new Error("Unavailable module: " + name);
+        return modules[name];
+    },
+    __waAccessEvent: (event) => events.push(JSON.parse(event)),
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const bridge = window.__waAccess;
+(async () => {
+    list = [
+        notice("add", "add", { recipients: [wid("1@c.us"), wid("2@c.us")] }),
+        notice("me", "add", { author: wid("1@c.us"), recipients: [wid("me@c.us")] }),
+        notice("joined", "add", { author: wid("2@c.us"), recipients: [wid("2@c.us")] }),
+        notice("subject", "subject", { body: "Keluarga" }),
+        notice("description", "description", { body: "the new description" }),
+        notice("announce", "announce", { body: "on", templateParams: ["on"] }),
+        notice("ephemeral", "ephemeral", { author: wid("1@c.us"), templateParams: ["604800"] }),
+        notice("number", "modify"),
+        notice("ended", "delete"),
+        // Without words for it, or kept for WhatsApp itself, there is no line.
+        notice("unknown", "something_new"),
+        notice("internal", "add", { viewMode: "HIDDEN", recipients: [wid("1@c.us")] }),
+        notice("member update", "invite", { viewMode: "GROUP_MEMBER_UPDATES", recipients: [wid("1@c.us")] }),
+        notice("community", "linked_group_join", { recipients: [wid("2@c.us")] }),
+        notice("request", "membership_approval_request", { author: wid("1@c.us") }),
+        notice("request for", "created_membership_requests", { author: wid("1@c.us"), templateParams: ["1@c.us", "2@c.us"] }),
+        notice("withdrawn", "revoked_membership_requests", { author: wid("2@c.us") }),
+        notice("both", "remove", { author: wid("1@c.us"), recipients: [wid("me@c.us"), wid("2@c.us")] }),
+    ];
+    const shown = await bridge.messages("test@g.us", 50);
+    // However many notices there are, the messages asked for are reached.
+    const text = (id) => ({ id: { _serialized: id, remote, fromMe: false }, type: "chat", body: id, t: now });
+    list = [text("a"), text("b"), ...Array.from({ length: 30 }, (_, i) => notice("n" + i, "description")), text("c")];
+    const reached = (await bridge.messages("test@g.us", 2)).map((m) => m.id);
+    bridge.install();
+    listeners.get("add")(notice("changed now", "description"));
+    listeners.get("add")(notice("left", "leave", { recipients: [wid("1@c.us")] }));
+    listeners.get("add")(notice("from history", "description", { t: now - 86400 }));
+    bridge.unhook();
+    process.stdout.write(JSON.stringify({ shown, reached, live: events.filter((e) => e.type === "message").map((e) => e.message.id) }));
+})();
+"""
+
+
+def test_changes_to_a_group_are_in_its_messages():
+    result = subprocess.run(
+        [NODE, "-e", GROUP_NOTICES_HELPER, str(PACKAGE_DIR / "pageBridge.js")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=10,
+    )
+    data = json.loads(result.stdout)
+    assert {m["type"] for m in data["shown"]} == {"group_notice"}
+    assert [messageText.content(m) for m in data["shown"]] == [
+        "You added Budi, Sari",
+        "Budi added you",
+        "Sari joined the group",
+        'You changed the group name to "Keluarga"',
+        "You changed the group description",
+        "You changed a group setting: only admins can send messages",
+        "Budi changed a group setting: disappearing messages, 7 days",
+        "Budi changed their phone number",
+        "This group was ended",
+        "Budi joined the group",
+        "Sari joined the group",
+        "Budi asked to join the group",
+        "Budi asked to add Sari",
+        "Sari withdrew or declined a request to join",
+        "Budi removed you, Sari",
+    ]
+    assert data["reached"] == ["b", *(f"n{i}" for i in range(30)), "c"]
+    # Changed by the user just now, which WhatsApp does not call new; not one loaded from long ago.
+    assert data["live"] == ["changed now", "left"]
+
+
+def test_every_notice_the_page_leaves_to_the_add_on_has_words():
+    source = (PACKAGE_DIR / "pageBridge.js").read_text(encoding="utf-8")
+    listed = source.split("const WORDED_NOTICES = new Set([")[1].split("]")[0]
+    kinds = json.loads("[" + listed.strip().rstrip(",") + "]")
+    assert len(kinds) == 28
+    for kind in kinds:
+        for who in ({"byMe": True}, {"sender": "Budi"}, {}):
+            notice = {"type": "group_notice", "notice": kind, "people": ["Sari"], "value": "on", **who}
+            assert messageText.content(notice) != "The group was changed", kind
 
 
 CHAT_STATUS_HELPER = r"""
@@ -1235,7 +1452,10 @@ def test_group_member_profile_and_menus_use_only_the_actual_username_without_ope
     assert profile["title"] == "Member"
     assert profile["pushname"] == "Display name"
     assert profile["about"] == "Visible About"
-    assert profile["commonGroups"] == ["group"]
+    assert profile["commonGroups"] == [{"id": "group@g.us", "title": "group"}]
+    assert profile["isMe"] is False
+    # There is no chat with them yet, and looking at their profile makes none.
+    assert profile["chat"] is None
     assert profile["phone"] == ""
     assert all(details.get("username") == displayed for details in data["result"].values())
 
@@ -1386,6 +1606,1068 @@ def test_whatsapp_stays_available_while_the_user_is_at_the_window():
         check=True,
     )
     assert json.loads(result.stdout) == [True, True, 1, False, False]
+
+
+LOW_DATA_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const start = source.indexOf("\tconst AUTO_DOWNLOADS");
+const end = source.indexOf("\t// Typing, forwarding, message info");
+let saved = 0;
+const prefs = {
+    getAutoDownloadPhotos: () => true,
+    getAutoDownloadAudio: () => true,
+    getAutoDownloadVideos: () => false,
+    setAutoDownloadPhotos: () => { saved++; },
+};
+let released = 0;
+const modules = {
+    WAWebUserPrefsGeneral: prefs,
+    WAWebGetters: { clearAllGetterCaches: () => { released++; } },
+    WAWebMemoryPressureCacheRegistry: { getMemoryPressureCaches: () => [{ release: () => { released++; } }] },
+};
+const req = (name) => { if (!modules[name]) throw new Error("gone"); return modules[name]; };
+const [setLowData, releaseCaches] =
+    new Function("req", source.slice(start, end) + "; return [setLowData, releaseCaches];")(req);
+const read = () => [prefs.getAutoDownloadPhotos(), prefs.getAutoDownloadAudio(), prefs.getAutoDownloadVideos()];
+const out = { before: read() };
+setLowData(true);
+setLowData(true);
+out.on = read();
+setLowData(false);
+out.off = read();
+out.added = "getAutoDownloadDocuments" in prefs;
+out.saved = saved;
+out.released = [releaseCaches(), released];
+delete modules.WAWebGetters;
+delete modules.WAWebUserPrefsGeneral;
+out.gone = [setLowData(true), releaseCaches()];
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def test_whatsapps_own_downloads_are_off_in_the_page_only():
+    """The user's saved setting, which WhatsApp syncs, is neither changed nor lost."""
+    result = subprocess.run(
+        [NODE, "-e", LOW_DATA_HELPER, str(PACKAGE_DIR / "pageBridge.js")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    assert json.loads(result.stdout) == {
+        "before": [True, True, False],
+        "on": [False, False, False],
+        "off": [True, True, False],
+        "added": False,
+        "saved": 0,
+        "released": [True, 2],
+        # WhatsApp changed them: nothing breaks.
+        "gone": [False, False],
+    }
+
+
+ACTIONS_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const take = (head) => {
+    const start = source.indexOf("\t" + head + "(");
+    const end = source.indexOf("\n\t}\n", start) + 4;
+    return source.slice(start, end);
+};
+const [gating, pinned] = JSON.parse(process.argv[2]);
+const calls = [];
+const wid = { toString: () => "chat" };
+const pins = Array.from({ length: pinned }, (_, i) => ({ chatId: "chat", parentMsgKey: "pin" + i }));
+const loaded = new Set();
+const modules = {
+    "WAWebProtobufsE2E.pb": { Message$PinInChatMessage$Type: { PIN_FOR_ALL: "pin", UNPIN_FOR_ALL: "unpin" } },
+    WAWebSendPinMessageAction: { sendPinInChatMsg: async (o) => calls.push([o.pinType, o.msg.key]) },
+    WAWebMsgActionCapability: { canPinMsg: () => true },
+    WAWebPinInChatCollection: { PinInChatCollection: { getModelsArray: () => pins }, isPinValid: () => true },
+    WAWebPinMsgGatingUtils: gating === "older"
+        ? { getMaxPins: () => 3 }
+        : { getMaxPinsForChat: (chat, count) => (calls.push(["max", String(chat), count]), 3) },
+    JSResourceForInteraction: (name) => ({ load: async () => { loaded.add(name); } }),
+};
+const req = (name) => {
+    if (name === "WAWebRevokeStatusAction" && loaded.has("WAWebStatusDrawerFlow.react")) {
+        return { sendStatusRevokeMsgAction: async (status, msg) => calls.push(["revoke", status, msg.key]) };
+    }
+    if (!(name in modules)) {
+        throw new Error("Unavailable module: " + name);
+    }
+    return modules[name];
+};
+const collections = () => ({
+    Msg: { get: (key) => ({ key, t: Number(key.slice(3)) }) },
+    Status: { getMyStatus: () => "mine" },
+});
+const getMsg = (key) => ({ key, id: { remote: wid } });
+const actions = new Function(
+    "req", "collections", "getMsg", "PIN_DURATIONS",
+    ["async function loadBundle", "async function pinMessage", "function maxPins", "function pinnedOf",
+        "async function deleteMyStatus"].map(take).join("") + "; return { pinMessage, deleteMyStatus };"
+)(req, collections, getMsg, { week: "SevenDays" });
+(gating === "status" ? actions.deleteMyStatus("new") : actions.pinMessage("new", "week"))
+    .then(() => process.stdout.write(JSON.stringify(calls)));
+"""
+
+
+def _action(kind, pinned=0):
+    result = subprocess.run(
+        [NODE, "-e", ACTIONS_HELPER, str(PACKAGE_DIR / "pageBridge.js"), json.dumps([kind, pinned])],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def test_pinning_asks_for_the_limit_of_the_chat_with_the_new_pin_counted():
+    assert _action("newer", 2) == [["max", "chat", 3], ["pin", "new"]]
+    # Full: the oldest makes room first.
+    assert _action("newer", 3) == [["max", "chat", 4], ["unpin", "pin0"], ["pin", "new"]]
+
+
+def test_pinning_still_works_with_the_one_limit_of_older_builds():
+    assert _action("older", 3) == [["unpin", "pin0"], ["pin", "new"]]
+
+
+def test_deleting_a_status_loads_the_part_of_whatsapp_that_does_it():
+    assert _action("status") == [["revoke", "mine", "new"]]
+
+
+VOICE_REPLY_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const start = source.indexOf("\tasync function sendRecording(");
+const body = source.slice(start, source.indexOf("\n\t}\n", start) + 4);
+const [quotedId, noteId] = [process.argv[2], process.argv[3]];
+const calls = [];
+const req = (name) => ({
+    WAWebMediaOpaqueData: { createFromData: async (file) => file },
+    WAWebPrepRawMedia: {
+        prepRawMedia: (data, options) => ({
+            waitForPrep: async () => ({}),
+            sendToChat: async (sent) => {
+                calls.push([options.isPtt, sent.chat, sent.options.quotedMsg || null]);
+                return { messageSendResult: "OK" };
+            },
+        }),
+    },
+})[name];
+const getMsg = (id) => {
+    if (id === "gone") {
+        throw new Error("noMessage");
+    }
+    return "message " + id;
+};
+const bridge = new Function(
+    "req", "getMsg", "chatOrStatus", "sendIn",
+    "let recorded = { file: { type: 'audio/ogg' }, waveform: [] }; const failedRecordings = new Map();" + body +
+        "; return { sendRecording, hasFailedRecording: (id) => failedRecordings.has(id), " +
+        "kept: () => recorded !== null, another: () => { recorded = { file: { type: 'another' }, waveform: [] }; } };"
+)(req, getMsg, (id) => id, (chat, send) => send(chat));
+(async () => {
+    await bridge.sendRecording("chat", quotedId, noteId).catch((e) => calls.push(e.message));
+    const out = [calls, bridge.kept()];
+    if (noteId) {
+        out.push(bridge.hasFailedRecording(noteId));
+        // The user records another one, then sends the first again.
+        bridge.another();
+        await bridge.sendRecording("chat", "", noteId);
+        out.push(bridge.hasFailedRecording(noteId), bridge.kept());
+    }
+    process.stdout.write(JSON.stringify(out));
+})();
+"""
+
+
+def _sendRecording(quotedId, *noteId):
+    result = subprocess.run(
+        [NODE, "-e", VOICE_REPLY_HELPER, str(PACKAGE_DIR / "pageBridge.js"), quotedId, *noteId],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def test_a_voice_note_replies_to_the_chosen_message():
+    assert _sendRecording("chosen") == [[[True, "chat", "message chosen"]], False]
+
+
+def test_a_voice_note_without_a_reply_quotes_nothing():
+    assert _sendRecording("") == [[[True, "chat", None]], False]
+
+
+def test_a_voice_note_is_kept_when_the_message_it_replies_to_is_gone():
+    assert _sendRecording("gone") == [["noMessage"], True]
+
+
+def test_a_voice_note_that_failed_is_kept_beside_the_next_one_until_it_is_sent():
+    calls, _kept, waits, stillWaits, otherKept = _sendRecording("gone", "note")
+    assert calls == ["noMessage", [True, "chat", None]]
+    assert (waits, stillWaits, otherKept) == (True, False, True)
+
+
+# The real functions, with downloads that end when the test says, or when they are stopped.
+PLAY_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const between = (from, to) => source.slice(source.indexOf(from), source.indexOf(to));
+const body = between("\tlet player = null;", "\t// Where the sound playing is") +
+    between("\tconst MAX_AUDIO_PLAY_BYTES", "\tasync function playRecording");
+const log = [];
+const downloads = {};
+class Audio {
+    constructor(url) { this.url = url; this.paused = true; }
+    async play() { this.paused = false; log.push("play " + this.url); }
+    pause() { this.paused = true; log.push("pause " + this.url); }
+}
+const downloadMedia = (m, limit, signal) => new Promise((resolve, reject) => {
+    log.push("download " + m.id);
+    downloads[m.id] = { resolve: (mb) => resolve({ id: m.id, size: (mb || 1) * 1024 * 1024 }), reject };
+    signal.addEventListener("abort", () => {
+        log.push("abort " + m.id);
+        // "late" had already arrived when it was stopped.
+        if (m.id !== "late") reject(new Error("AbortError"));
+    });
+});
+const bridge = new Function(
+    "Audio", "URL", "callAudio", "deviceIdFor", "emit", "getMsg", "downloadMedia", "MAX_FILE_BYTES",
+    body + "; return { stopAudio, playMessage, startStatus, statusStarted, prepareStatus, forgetStatuses };"
+)(Audio, { createObjectURL: (b) => b.id, revokeObjectURL: () => {} }, {}, null, () => {},
+    (id) => ({ id, type: "video" }), downloadMedia, 200 * 1024 * 1024);
+(async () => {
+    const result = await new Function("bridge", "downloads", "log", "return (async () => {" + process.argv[2] + "})()")(
+        bridge, downloads, log);
+    process.stdout.write(JSON.stringify([result, log]));
+})();
+"""
+
+
+def _play(steps):
+    result = subprocess.run(
+        [NODE, "-e", PLAY_HELPER, str(PACKAGE_DIR / "pageBridge.js"), steps],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def test_the_next_status_stops_the_download_of_the_one_before():
+    result, log = _play("""
+        bridge.startStatus("a");
+        const first = bridge.statusStarted("a");
+        bridge.startStatus("b");
+        downloads.b.resolve();
+        return [await first, await bridge.statusStarted("b")];
+    """)
+    assert result == [False, True]
+    assert log == ["download a", "abort a", "download b", "play b"]
+
+
+def test_a_sound_stopped_while_loading_does_not_play_later():
+    result, log = _play("""
+        const playing = bridge.playMessage("late");
+        const wasPlaying = bridge.stopAudio();
+        downloads.late.resolve();
+        return [wasPlaying, await playing, bridge.stopAudio()];
+    """)
+    assert result == [True, False, False]
+    assert log == ["download late", "abort late"]
+
+
+def test_a_failed_download_is_told_and_another_can_play():
+    result, log = _play("""
+        bridge.startStatus("a");
+        downloads.a.reject(new Error("mediaGone:404"));
+        const error = await bridge.statusStarted("a").catch((e) => e.message);
+        bridge.startStatus("a");
+        downloads.a.resolve();
+        return [error, await bridge.statusStarted("a")];
+    """)
+    assert result == ["mediaGone:404", True]
+    assert log == ["download a", "download a", "play a"]
+
+
+def test_the_next_status_plays_at_once_when_it_was_downloaded_ahead():
+    result, log = _play("""
+        bridge.startStatus("a");
+        const early = bridge.prepareStatus("b");
+        downloads.a.resolve();
+        await bridge.statusStarted("a");
+        bridge.prepareStatus("b");
+        downloads.b.resolve();
+        await new Promise((r) => setTimeout(r));
+        bridge.stopAudio();
+        bridge.startStatus("b");
+        return [early, await bridge.statusStarted("b")];
+    """)
+    # Not while the one shown is still on its way.
+    assert result == [False, True]
+    assert log == ["download a", "play a", "download b", "pause a", "play b"]
+
+
+def test_a_status_half_downloaded_ahead_goes_on_where_it_was():
+    result, log = _play("""
+        bridge.prepareStatus("b");
+        bridge.stopAudio();
+        bridge.startStatus("b");
+        downloads.b.resolve();
+        return await bridge.statusStarted("b");
+    """)
+    assert result is True
+    assert log == ["download b", "play b"]
+
+
+def test_a_status_half_downloaded_ahead_stops_when_it_is_passed():
+    result, log = _play("""
+        bridge.prepareStatus("b");
+        bridge.startStatus("b");
+        const passed = bridge.statusStarted("b");
+        bridge.startStatus("c");
+        downloads.c.resolve();
+        return [await passed, await bridge.statusStarted("c")];
+    """)
+    assert result == [False, True]
+    assert log == ["download b", "abort b", "download c", "play c"]
+
+
+def test_another_status_takes_the_connection_from_the_one_ahead():
+    _result, log = _play("""
+        bridge.prepareStatus("b");
+        bridge.startStatus("x");
+        downloads.x.resolve();
+        await bridge.statusStarted("x");
+    """)
+    assert log == ["download b", "abort b", "download x", "play x"]
+
+
+@pytest.mark.parametrize("shownFirst", [False, True])
+def test_a_status_too_large_to_have_ahead_is_downloaded_when_shown(shownFirst):
+    fail = """
+        downloads.b.reject(new Error("mediaGone:tooLarge"));
+        await new Promise((r) => setTimeout(r));
+    """
+    show = 'bridge.startStatus("b");'
+    result, log = _play(
+        'bridge.prepareStatus("b");'
+        + (show + fail if shownFirst else fail + show)
+        + 'downloads.b.resolve(40); return await bridge.statusStarted("b");'
+    )
+    assert result is True
+    assert log == ["download b", "download b", "play b"]
+
+
+SHOW = """
+    const show = async (id, mb) => {
+        bridge.startStatus(id);
+        if (downloads[id]) downloads[id].resolve(mb);
+        await bridge.statusStarted(id);
+    };
+"""
+
+
+@pytest.mark.parametrize(
+    ("sizes", "again"),
+    [
+        # Only the last three are kept, and no more than 32 MB of them.
+        ({"a": 1, "b": 1, "c": 1, "d": 1}, ["a"]),
+        ({"a": 1, "b": 20, "c": 20}, ["a", "b"]),
+        ({"a": 1, "b": 100}, ["a", "b"]),
+    ],
+)
+def test_only_a_few_statuses_are_kept(sizes, again):
+    shown = "".join(f'await show("{name}", {mb});' for name, mb in sizes.items())
+    for name in sizes:
+        _result, log = _play(SHOW + shown + f'log.length = 0; await show("{name}", 1);')
+        assert (f"download {name}" in log) == (name in again), name
+
+
+def test_closing_the_statuses_forgets_them():
+    _result, log = _play(
+        SHOW
+        + """
+        await show("a", 1);
+        bridge.prepareStatus("b");
+        bridge.stopAudio();
+        bridge.forgetStatuses();
+        log.length = 0;
+        await show("a", 1);
+    """
+    )
+    assert log == ["download a", "play a"]
+
+
+GROUP_HELPER = r"""
+const fs = require("fs");
+const [action, options] = JSON.parse(process.argv[2]);
+const wid = (value) => {
+    const [user, server] = value.split("@");
+    return { user, server, toString: () => value };
+};
+const people = Array.from({ length: options.size || 3 }, (_, n) => ({ id: wid(100 + n + "@lid") }));
+const calls = [];
+const server = { desc: "Rules", descId: "new", restrict: !!options.restrict, ...options.server };
+// WhatsApp's server, asked in two ways; options.fails names the one that does not work.
+const answer = async (way, id) => {
+    if (id === "community@g.us" && options.community) return { ...community };
+    if (id !== "group@g.us") throw new Error("wrong group");
+    if (options.server === "error" || options.server === "left" || options.fails === way) throw new Error("offline");
+    if (options.server === "silent" || options.silent === way) return new Promise(() => {});
+    return { ...server };
+};
+// What the server has of the community the group is the announcement group of.
+const community = { desc: "Community now", descId: "c-new", subject: "Our community" };
+const keptCommunity = {
+    id: wid("community@g.us"), subject: "Our community", desc: "Community before", descId: "c-old",
+    set(values) { Object.assign(this, values); },
+};
+const group = {
+    id: wid("group@g.us"),
+    groupMetadata: {
+        ...(options.community ? { defaultSubgroup: true, parentGroup: wid("community@g.us") } : {}),
+        desc: options.old || "Rules",
+        descId: "old",
+        set(values) { Object.assign(this, values); },
+        restrict: !!options.restrict,
+        canSetSubject: () => !options.restrict || !!options.admin,
+        canSetDescription: () => !options.restrict || !!options.admin,
+        canSetGroupProperty: () => !!options.admin,
+        participants: {
+            length: people.length,
+            getModelsArray: () => people,
+            iAmMember: () => true,
+            iAmAdmin: () => !!options.admin,
+            iAmRestrictedMember: () => !!options.restrict && !options.admin,
+            canAdd: () => !!options.admin,
+        },
+    },
+};
+const modules = {
+    WAWebCollections: {
+        Chat: { get: () => group },
+        Contact: { get: (id) => ({ id, name: "P" + id.user }) },
+        ...(options.community === "kept" ? { WAWebGroupMetadataCollection: { get: () => keptCommunity } } : {}),
+    },
+    WAWebUserPrefsMeUser: {},
+    WAWebWidFactory: { createWid: wid },
+    WAWebABProps: { getABPropConfigValue: (name) => (name === "admin_only_mention_everyone_group_size" ? 33 : 0) },
+    WAWebSendTextMsgChatAction: {
+        sendTextMsgToChat: async (chat, text, sent) => {
+            calls.push([text, !!sent.maybeNonJidMentioned, (sent.mentionedJidList || []).map(String)]);
+            return { messageSendResult: "OK" };
+        },
+    },
+    WAWebMexFetchGroupInfoJob: { mexGetGroupInfo: async (question) => ({ groupInfo: await answer("question", question.groupId) }) },
+    WAWebGroupQueryGroupJob: {
+        queryGroupJob: async (id, reason) => {
+            if (options.server === "left") return { status: "not_member" };
+            return { status: "success", groupInfo: await answer("job", String(id)) };
+        },
+    },
+    WAWebGroupModifyInfoJob: {
+        setGroupDescription: async (args) => {
+            calls.push(["saved", args.desc, args.prevDescId, ...(options.community ? [String(args.groupWid)] : [])]);
+            Object.assign(options.community ? community : server, { desc: args.desc, descId: args.newDescId });
+        },
+    },
+    WAWebGroupQueryBridge: { updateSubject: (id, subject) => { group.name = subject; } },
+    WAWebProfilePicThumbCollection: { ProfilePicThumbCollection: { gadd: (id) => "photo of " + id } },
+    WAWebProfilePicThumbAction: { deleteProfilePic: async (thumb) => calls.push(thumb) },
+};
+if (!options.older) {
+    modules.WAWebNonJidMentionUtils = { hasMentionAll: () => true };
+}
+globalThis.window = {
+    require(name) {
+        if (!(name in modules)) throw new Error("Unavailable module: " + name);
+        return modules[name];
+    },
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const bridge = window.__waAccess;
+(async () => {
+    let result = null;
+    if (action === "choices") {
+        const choices = bridge.mentionChoices("group@g.us");
+        result = [choices.people.length, choices.everyone];
+    } else if (action === "send") {
+        await bridge.sendText("group@g.us", options.text, "", options.mentions);
+        result = calls;
+    } else if (action === "info") {
+        const { abilities } = await bridge.contactInfo("group@g.us");
+        const keys = ["canSetSubject", "canSetDescription", "canSetPhoto", "canSetSettings"];
+        result = [abilities.description, ...keys.map((key) => abilities[key])];
+    } else if (action === "manage") {
+        const real = globalThis.setTimeout;
+        // The wait for a silent WhatsApp, without waiting for it here.
+        globalThis.setTimeout = (f, ms, ...args) => real(f, ms / 100, ...args);
+        const now = await bridge.groupAbilities("group@g.us");
+        const info = await bridge.contactInfo("group@g.us");
+        await bridge.setGroupInfo("group@g.us", "description", "Changed");
+        const after = await bridge.groupAbilities("group@g.us");
+        result = [now.description, now.upToDate, now.announce, now.title, info.description, after.description, calls];
+    } else {
+        await bridge.setProfilePhoto(null, "group@g.us");
+        result = calls;
+    }
+    process.stdout.write(JSON.stringify(result));
+})();
+"""
+
+
+def _group(action, **options):
+    result = subprocess.run(
+        [NODE, "-e", GROUP_HELPER, str(PACKAGE_DIR / "pageBridge.js"), json.dumps([action, options])],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def test_all_is_offered_as_whatsapp_allows_it():
+    assert _group("choices", size=32) == [32, True]
+    # From the size WhatsApp sets, only for admins.
+    assert _group("choices", size=33) == [33, False]
+    assert _group("choices", size=33, admin=True) == [33, True]
+    assert _group("choices", size=3, older=True) == [3, False]
+
+
+def test_all_is_sent_as_one_mention_of_everyone():
+    everyone = {"id": "@all", "name": "all"}
+    person = {"id": "101@lid", "name": "P101"}
+    assert _group("send", text="@all and @P101", mentions=[everyone, person]) == [
+        ["@all and @101", True, ["101@lid"]]
+    ]
+    # Typed without choosing it, or nobody mentioned: a plain message.
+    assert _group("send", text="@all hello", mentions=[]) == [["@all hello", False, []]]
+
+
+def test_the_group_info_says_what_the_user_may_change():
+    assert _group("info") == ["Rules", True, True, True, False]
+    assert _group("info", restrict=True) == ["Rules", False, False, False, False]
+    assert _group("info", restrict=True, admin=True) == ["Rules", True, True, True, True]
+
+
+@pytest.mark.parametrize(
+    "ways", [{}, {"fails": "question"}, {"fails": "job"}, {"silent": "question"}, {"silent": "job"}]
+)
+def test_manage_group_shows_the_description_the_group_has_now(ways):
+    # Changed many times while this computer was not told: the newest is shown, and replaced when saving, also
+    # when only one of the ways to ask WhatsApp works.
+    server = {"desc": "Newest", "announce": True, "subject": "Family"}
+    assert _group("manage", old="Years old", server=server, **ways) == [
+        *("Newest", True, True, "Family", "Newest", "Changed"),
+        [["saved", "Changed", "new"]],
+    ]
+
+
+@pytest.mark.parametrize("community", ["kept", "unknown"])
+def test_an_announcement_group_shows_and_saves_the_communitys_description(community):
+    # The announcement group's own description stays as it was when the community was made.
+    shown = _group("manage", old="First version", server={"desc": "First version"}, community=community)
+    assert shown[:2] + shown[4:] == [
+        *("Community now", True, "Community now", "Changed"),
+        [["saved", "Changed", "c-new", "community@g.us"]],
+    ]
+
+
+def test_manage_group_shows_no_description_when_it_was_removed():
+    assert _group("manage", old="Years old", server={"desc": None})[:2] == ["", True]
+
+
+@pytest.mark.parametrize("server", ["error", "silent", "left"])
+def test_manage_group_says_when_the_description_may_be_old(server):
+    assert _group("manage", old="Years old", server=server)[:2] == ["Years old", False]
+
+
+def test_a_groups_photo_is_removed_from_the_group_not_the_user():
+    assert _group("photo") == ["photo of group@g.us"]
+
+
+CALL_HELPER = r"""
+const fs = require("fs");
+const [mode] = JSON.parse(process.argv[2]);
+const wid = (value) => ({ user: value.split("@")[0], server: value.split("@")[1], toString: () => value });
+class Emitter {
+    listeners = new Map();
+    on(event, f) { this.listeners.set(event, [...(this.listeners.get(event) || []), f]); }
+    off(event, f) { this.listeners.set(event, (this.listeners.get(event) || []).filter((g) => g !== f)); }
+    trigger(event) { for (const f of this.listeners.get(event) || []) f(); }
+    count() { return [...this.listeners.values()].flat().length; }
+}
+let reads = 0;
+const calls = new Emitter();
+calls.activeCall = null;
+const contact = { id: wid("1@c.us"), name: "Budi" };
+const collection = { on() {}, off() {}, get: () => null, getModelsArray: () => [] };
+const modules = {
+    WAWebCollections: { Msg: collection, Chat: collection, Contact: { get: () => contact } },
+    WAWebCallCollection: calls,
+    WAWebVoipCallStateUtils: {
+        isCallRinging: (s) => s === "ringing",
+        isCallIncoming: () => false,
+        isCallConnecting: () => false,
+        isCallConnected: (s) => s === "active",
+        isCallTerminal: (s) => s === "ended",
+    },
+    WAWebUserPrefsMeUser: {},
+};
+const checks = [];
+globalThis.setInterval = (f, ms) => (checks.push([f, ms]), checks.length);
+globalThis.clearInterval = () => {};
+globalThis.CSSStyleSheet = class { replaceSync(text) { this.text = text; } };
+globalThis.document = { adoptedStyleSheets: ["WhatsApp's own"] };
+globalThis.window = {
+    require(name) {
+        if (!modules[name]) throw new Error("Unexpected module: " + name);
+        return modules[name];
+    },
+};
+const events = [];
+window.__waAccessEvent = (text) => events.push(JSON.parse(text));
+let source = fs.readFileSync(process.argv[1], "utf8");
+// Only the calls: the rest of WhatsApp is not here.
+source = source.replace("window.__waAccess = {", "window.__calls = { hookCalls, unhook, setLowData };\n\twindow.__waAccess = {");
+eval(source);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const said = () => events.splice(0).filter((e) => e.type === "call").map((e) => e.call && [e.call.state, e.call.muted]);
+const drawn = () => document.adoptedStyleSheets.length === 1;
+(async () => {
+    const result = {};
+    if (mode === "hidden") window.__calls.setLowData(true);
+    window.__calls.hookCalls();
+    const [check, every] = checks[0];
+    result.every = every;
+    const call = new Emitter();
+    Object.assign(call, { id: "c", peerJid: contact.id, outgoing: true, selfMicMuted: false, state: "ringing" });
+    call.getState = () => (reads++, call.state);
+    check();
+    result.idle = [reads, said()];
+    // It starts, connects and is muted with WhatsApp's own events, with no check in between.
+    calls.activeCall = call;
+    calls.trigger("change:activeCall");
+    await sleep(80);
+    result.started = [said(), drawn()];
+    call.state = "active";
+    call.selfMicMuted = true;
+    call.trigger("change:state");
+    call.trigger("change:selfMicMuted");
+    reads = 0;
+    await sleep(80);
+    result.connected = [said(), reads];
+    // How loud people are, many times a second, costs nothing.
+    reads = 0;
+    for (let i = 0; i < 50; i++) call.trigger("change:peerAudioLevel");
+    await sleep(80);
+    result.loud = reads;
+    // A change WhatsApp tells nobody of is found by the check.
+    call.selfMicMuted = false;
+    check();
+    result.checked = said();
+    call.state = "ended";
+    call.trigger("change:state");
+    await sleep(80);
+    result.ended = [said(), drawn()];
+    calls.activeCall = null;
+    calls.trigger("change:activeCall");
+    await sleep(80);
+    result.over = [said(), call.count(), drawn()];
+    calls.activeCall = call;
+    call.state = "active";
+    check();
+    window.__calls.unhook();
+    result.unhooked = [call.count(), calls.count(), drawn()];
+    process.stdout.write(JSON.stringify(result));
+})();
+"""
+
+
+@pytest.mark.parametrize("mode", ["hidden", "own browser"])
+def test_a_call_is_followed_by_whatsapps_events_and_not_drawn_where_nobody_looks(mode):
+    result = subprocess.run(
+        [NODE, "-e", CALL_HELPER, str(PACKAGE_DIR / "pageBridge.js"), json.dumps([mode])],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=20,
+    )
+    assert json.loads(result.stdout) == {
+        "every": 1000,
+        "idle": [0, []],
+        "started": [[["ringing", False]], mode != "hidden"],
+        # Two changes at once are read and reported once.
+        "connected": [[["active", True]], 1],
+        "loud": 0,
+        "checked": [["active", False]],
+        "ended": [[["ended", False]], True],
+        "over": [[None], 0, True],
+        "unhooked": [0, 0, True],
+    }
+
+
+# WhatsApp as it is after moving chats from phone numbers to lids: a chat in memory whose row is not in the
+# database cannot be sent to, and WhatsApp's own lookup finds or makes the chat that can.
+MOVED_CHAT_HELPER = r"""
+const fs = require("fs");
+const [chatId, what, mode] = JSON.parse(process.argv[2]);
+const wid = (value) => {
+    const [user, server] = value.split("@");
+    return { user, server, _serialized: value, toString: () => value };
+};
+const LIDS = { "62812@c.us": "900@lid", "62813@c.us": "901@lid" };
+const PHONES = Object.fromEntries(Object.entries(LIDS).map(([phone, lid]) => [lid, phone]));
+const chat = (id) => ({ id: wid(id), formattedTitle: "Budi" });
+const chats = new Map(["62812@c.us", "62813@c.us", "group@g.us"].map((id) => [id, chat(id)]));
+const rows = new Set(mode === "in-database" ? ["62812@c.us"] : []);
+const lookups = [], sent = [], events = [];
+const send = async (to, text) => {
+    const id = String(to.id);
+    if (id.endsWith("@c.us") && !rows.has(id)) throw new Error("Lid is missing in chat table");
+    sent.push([id, text]);
+    return { messageSendResult: "OK" };
+};
+const modules = {
+    WAWebCollections: { Chat: { get: (id) => chats.get(String(id)) }, Contact: { get: () => null } },
+    WAWebWidFactory: { createWid: wid },
+    WAWebUserPrefsMeUser: {},
+    WAWebApiContact: {
+        getCurrentLid: (id) => LIDS[String(id)] && wid(LIDS[String(id)]),
+        getPhoneNumber: (id) => PHONES[String(id)] && wid(PHONES[String(id)]),
+    },
+    WAWebFindChatAction: {
+        findOrCreateLatestChat: async (id) => {
+            lookups.push(String(id));
+            if (mode === "no-lid") throw new Error("No LID for user");
+            if (rows.has(String(id))) return { chat: chats.get(String(id)) };
+            const lid = mode === "someone-else" ? "901@lid" : LIDS[String(id)];
+            chats.set(lid, chat(lid));
+            return { chat: chats.get(lid) };
+        },
+    },
+    WAWebSendTextMsgChatAction: { sendTextMsgToChat: send },
+    WAWebMediaOpaqueData: { createFromData: async () => ({}) },
+    WAWebPrepRawMedia: {
+        prepRawMedia: () => ({
+            waitForPrep: async () => ({}),
+            sendToChat: ({ chat, options }) => send(chat, options.caption),
+        }),
+    },
+    WAWebStatusJidUtils: { getStatusChat: () => ({ id: wid("status@broadcast") }) },
+};
+globalThis.window = {
+    __waAccessEvent: (event) => events.push(JSON.parse(event)),
+    require(name) {
+        if (!(name in modules)) throw new Error("Unavailable module: " + name);
+        return modules[name];
+    },
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const bridge = window.__waAccess;
+(async () => {
+    let error = "";
+    try {
+        if (what === "file") {
+            bridge.uploadStart("u");
+            await bridge.sendFile(chatId, "u", "a.jpg", "image/jpeg", "photo", "halo", "", []);
+        } else {
+            await bridge.sendText(chatId, "halo", "", []);
+        }
+    } catch (e) {
+        error = e.message;
+    }
+    const moved = events.filter((e) => e.type === "chatMoved").map((e) => [e.chatId, e.chat.id, e.chat.title]);
+    process.stdout.write(JSON.stringify({ sent, moved, lookups: lookups.length, error }));
+})();
+"""
+
+
+@pytest.mark.parametrize(
+    ("chat_id", "what", "mode", "sent_to", "moved", "lookups", "error"),
+    [
+        # The message arrives once, in the chat WhatsApp keeps now, and the add-on is told which that is.
+        ("62812@c.us", "text", "moved", ["900@lid"], [["62812@c.us", "900@lid", "Budi"]], 1, ""),
+        ("62812@c.us", "file", "moved", ["900@lid"], [["62812@c.us", "900@lid", "Budi"]], 1, ""),
+        # A chat that is where it was stays the one written to.
+        ("62812@c.us", "text", "in-database", ["62812@c.us"], [], 1, ""),
+        # Never to another person, and WhatsApp's own reason is what is reported.
+        ("62812@c.us", "text", "someone-else", [], [], 1, "Lid is missing in chat table"),
+        ("62812@c.us", "text", "no-lid", [], [], 1, "Lid is missing in chat table"),
+        # Groups and the user's status have no lid of a person.
+        ("group@g.us", "text", "moved", ["group@g.us"], [], 0, ""),
+        ("status@broadcast", "file", "moved", ["status@broadcast"], [], 0, ""),
+    ],
+)
+def test_messages_go_to_the_chat_whatsapp_keeps_now(chat_id, what, mode, sent_to, moved, lookups, error):
+    result = subprocess.run(
+        [
+            NODE,
+            "-e",
+            MOVED_CHAT_HELPER,
+            str(PACKAGE_DIR / "pageBridge.js"),
+            json.dumps([chat_id, what, mode]),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=10,
+    )
+    assert json.loads(result.stdout) == {
+        "sent": [[to, "halo"] for to in sent_to],
+        "moved": moved,
+        "lookups": lookups,
+        "error": error,
+    }
+
+
+JOIN_REQUESTS_HELPER = r"""
+const fs = require("fs");
+const wid = (value) => ({ user: value.split("@")[0], server: value.split("@")[1], toString: () => value, _serialized: value });
+let admin = true;
+const chat = { id: wid("test@g.us"), groupMetadata: { participants: { iAmAdmin: () => admin } } };
+const waiting = [
+    { id: wid("3@c.us"), t: 30, addedBy: wid("3@c.us") },
+    { id: wid("1@c.us"), t: 10, addedBy: wid("1@c.us") },
+    { id: wid("2@c.us"), t: 20, addedBy: wid("4@c.us") },
+];
+const names = { "1@c.us": "Budi", "2@c.us": "Sari", "3@c.us": "Tono", "4@c.us": "Wati" };
+const asked = [];
+let loaded = 0;
+let answer = (request) => null;
+const act = (kind) => async (chat, requests, groupsInCommon, entry) => {
+    asked.push([kind, requests.map((r) => String(r.id)), requests.every((r) => r.isModel), groupsInCommon(requests[0]), entry]);
+    return requests.map((request) => ({ request, error: answer(request) }));
+};
+const modules = {
+    WAWebCollections: {
+        Chat: { get: () => chat }, Contact: { get: (id) => ({ name: names[String(id)], id }) },
+    },
+    WAWebWidFactory: { createWid: wid },
+    WAWebUserPrefsMeUser: { getMaybeMePnUser: () => wid("me@c.us") },
+    JSResourceForInteraction: () => ({ load: async () => { loaded++; } }),
+    WAWebGroupGetMembershipApprovalRequestsJob: {
+        fetchGroupMembershipApprovalRequestsSnapshot: async () => ({ status: "confirmed", requests: waiting }),
+    },
+    WAWebGroupMembershipApprovalRequestModel: function (raw) { Object.assign(this, raw, { isModel: true }); },
+    WAWebMembershipApprovalRequestAction: {
+        approveMembershipApprovalRequests: act("approve"), rejectMembershipApprovalRequests: act("reject"),
+    },
+    WAWebWamEnumGroupJoinRequestEntrypointType: { GROUP_JOIN_REQUEST_ENTRYPOINT_TYPE: { GROUP_INFO: 3 } },
+};
+globalThis.window = {
+    require(name) {
+        if (!modules[name]) throw new Error("Unavailable module: " + name);
+        return modules[name];
+    },
+    __waAccessEvent() {},
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const bridge = window.__waAccess;
+(async () => {
+    const list = await bridge.joinRequests("test@g.us");
+    const approved = await bridge.answerJoinRequests("test@g.us", ["1@c.us", "9@c.us"], true);
+    const errors = { "1@c.us": 409, "2@c.us": 412, "3@c.us": 404 };
+    answer = (request) => ({ status: errors[String(request.id)] });
+    const refused = await bridge.answerJoinRequests("test@g.us", ["1@c.us", "2@c.us", "3@c.us"], true);
+    answer = () => null;
+    const rejected = await bridge.answerJoinRequests("test@g.us", ["2@c.us", "3@c.us"], false);
+    admin = false;
+    const error = await bridge.joinRequests("test@g.us").catch((e) => e.message);
+    process.stdout.write(JSON.stringify({ list, approved, refused, rejected, error, asked, loaded }));
+})();
+"""
+
+
+def test_admins_can_answer_the_people_who_ask_to_join():
+    result = subprocess.run(
+        [NODE, "-e", JOIN_REQUESTS_HELPER, str(PACKAGE_DIR / "pageBridge.js")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=10,
+    )
+    data = json.loads(result.stdout)
+    # The longest waiting first; who wants them added only when it is not the person themselves.
+    assert [(r["name"], r["addedBy"]) for r in data["list"]] == [("Budi", ""), ("Sari", "Wati"), ("Tono", "")]
+    # Someone who waits no more is not an error, nor is someone who is in the group already.
+    assert data["approved"] == {"done": 1, "gone": 1, "failed": [], "code": 0}
+    assert data["refused"] == {"done": 0, "gone": 2, "failed": ["Sari"], "code": 412}
+    assert data["rejected"] == {"done": 2, "gone": 0, "failed": [], "code": 0}
+    assert data["asked"][0] == ["approve", ["1@c.us"], True, 0, 3]
+    assert data["asked"][-1][0] == "reject"
+    assert data["error"] == "notAdmin"
+
+
+SEND_ERRORS_HELPER = r"""
+const fs = require("fs");
+const wid = (value) => ({ user: value.split("@")[0], server: value.split("@")[1], toString: () => value, _serialized: value });
+const chat = { id: wid("1@c.us") };
+let outcome;
+let reason;
+const job = { encryptAndSendMsg: async () => { if (reason) throw reason; } };
+const modules = {
+    WAWebCollections: { Chat: { get: () => chat }, Contact: { get: () => null } },
+    WAWebWidFactory: { createWid: wid },
+    WAWebSendMsgJob: job,
+    WAWebSendTextMsgChatAction: {
+        // As WhatsApp: whatever goes wrong inside becomes ERROR_UNKNOWN.
+        sendTextMsgToChat: async () => {
+            try { await job.encryptAndSendMsg({ data: { to: chat.id, id: { remote: chat.id } } }); } catch (e) {}
+            return outcome;
+        },
+    },
+};
+const ready = async (name) => modules[name];
+globalThis.window = {
+    require(name) {
+        if (name === "JSResourceForInteraction") return () => ({ load: async () => {} });
+        if (!modules[name]) throw new Error("Unavailable module: " + name);
+        return modules[name];
+    },
+    __waAccessEvent() {},
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const bridge = window.__waAccess;
+const send = () => bridge.sendText("1@c.us", "hello", "", []).then(() => "sent", (e) => e.message);
+(async () => {
+    const said = [];
+    outcome = { messageSendResult: "OK" };
+    said.push(await send());
+    outcome = { messageSendResult: "ERROR_UNKNOWN" };
+    reason = new TypeError("no session for 628123456789");
+    said.push(await send());
+    reason = null;
+    outcome = { messageSendResult: "ERROR_UNKNOWN", ackErrorCode: 475 };
+    said.push(await send());
+    outcome = { messageSendResult: "ERROR_NETWORK" };
+    said.push(await send());
+    process.stdout.write(JSON.stringify(said));
+})();
+"""
+
+
+def test_why_whatsapp_did_not_send_is_told():
+    result = subprocess.run(
+        [NODE, "-e", SEND_ERRORS_HELPER, str(PACKAGE_DIR / "pageBridge.js")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=20,
+    )
+    said = json.loads(result.stdout)
+    assert said[0] == "sent"
+    # What went wrong inside, without anyone's number.
+    assert said[1] == "sendFailed:ERROR_UNKNOWN; TypeError: no session for …"
+    # Nothing of the failure before.
+    assert said[2] == "sendFailed:ERROR_UNKNOWN; server 475"
+    assert said[3] == "sendFailed:ERROR_NETWORK"
+
+
+JOIN_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const start = source.indexOf("\t// The group's call when it is ringing for the user");
+const end = source.indexOf("\t// Joins a call from its call link");
+const S = { Rejoining: 9, Active: 6, Ending: 13, Ringing: 3 };
+let clock = 0;
+const now = Date.now;
+Date.now = () => clock;
+global.setTimeout = (f, ms) => { clock += ms; Promise.resolve().then(f); };
+async function run(scene) {
+	clock = 0;
+	const did = [];
+	const call = (id, state) => ({ id: id, isGroup: true, groupJid: "g@g.us", getState: () => state.now });
+	const state = { now: scene.state };
+	const calls = { activeCall: scene.active ? call(scene.active, state) : null };
+	const items = (scene.calls || ["c1"]).map((id) => ({ id: { id: id } }));
+	const modules = {
+		WAWebCallCollection: calls,
+		WAWebVoipCallStateUtils: {
+			isCallTerminal: (s) => s === S.Ending,
+			isCallRinging: () => false,
+			isCallIncoming: (s) => s === S.Ringing,
+		},
+		WAWebVoipWaCallEnums: { CallState: S },
+		WAWebVoipGatingUtils: { isDeviceSwitchingEnabled: () => !!scene.elsewhere },
+		WAWebMsgGetters: { getSelfOtherDeviceConnected: () => !!scene.elsewhere },
+		WAWebWamEnumLobbyEntryPointType: { LOBBY_ENTRY_POINT_TYPE: { CALL_LOG: 3 } },
+		WAWebVoipOngoingCallCollection: { WAWebVoipOngoingCallCollection: {
+			getByCallId: (id) => items.find((m) => m.id.id === id),
+			getByChat: () => items[0],
+		} },
+		WAWebVoipStartCall: { joinOngoingWAWebVoipGroupCallPN: async (o) => {
+			did.push(["join", o.callId, o.joinAndAccept, o.isDeviceSwitch, o.lobbyEntryPoint]);
+			if (scene.after) { state.now = S[scene.after]; calls.activeCall = call(o.callId, state); }
+		} },
+	};
+	const make = new Function("req", "getChat", "answerCall", "joinCallLink",
+		source.slice(start, end) + "; return joinGroupCall;");
+	const join = make((n) => modules[n], (id) => ({ id: id }),
+		async () => { did.push(["answer"]); state.now = S.Active; return true; }, async () => did.push(["link"]));
+	let outcome;
+	try { outcome = await join("g@g.us", scene.id); } catch (e) { outcome = e.message; }
+	return { outcome: outcome, did: did };
+}
+(async () => {
+	const out = [];
+	for (const scene of JSON.parse(process.argv[2]).map((s) => ({ ...s, state: S[s.state] }))) {
+		out.push(await run(scene));
+	}
+	process.stdout.write(JSON.stringify(out));
+})();
+"""
+
+
+def test_joining_a_group_call_gets_past_the_lobby():
+    scenes = [
+        {"after": "Active"},
+        # The one that was chosen, not the group's first; it moves here from another device.
+        {"after": "Active", "calls": ["c1", "c2"], "id": "c2", "elsewhere": True},
+        # WhatsApp opens the lobby all the same: its Join is pressed.
+        {"after": "Rejoining"},
+        # Left in the lobby before.
+        {"active": "c1", "state": "Rejoining"},
+        # WhatsApp says nothing when it does not join.
+        {},
+        {"active": "c9", "state": "Active"},
+        {"active": "c1", "state": "Ringing"},
+        {"calls": []},
+        # A call that just ended does not stand in the way.
+        {"active": "c9", "state": "Ending", "after": "Active"},
+    ]
+    result = subprocess.run(
+        [NODE, "-e", JOIN_HELPER, str(PACKAGE_DIR / "pageBridge.js"), json.dumps(scenes)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    direct = ["join", "c1", True, False, 3]
+    assert [(r["outcome"], r["did"]) for r in json.loads(result.stdout)] == [
+        (True, [direct]),
+        (True, [["join", "c2", True, True, 3]]),
+        (True, [direct, ["answer"]]),
+        (True, [["answer"]]),
+        ("callLinkFailed:notJoined", [direct]),
+        ("callInProgress", []),
+        (True, [["answer"]]),
+        ("noOngoingCall", []),
+        (True, [direct]),
+    ]
 
 
 UPLOADS_HELPER = r"""

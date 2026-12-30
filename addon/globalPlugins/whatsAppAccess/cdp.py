@@ -381,6 +381,10 @@ class Disconnected(CdpError):
 	pass
 
 
+class TimedOut(CdpError):
+	"""The browser did not answer in time. What it was asked to do may still happen."""
+
+
 class CdpConnection:
 	"""One DevTools connection to a browser. Commands can be sent from any thread except the reader thread.
 
@@ -468,7 +472,7 @@ class CdpConnection:
 			except WebSocketError as e:
 				raise Disconnected(str(e)) from e
 			if not slot["done"].wait(timeout):
-				raise CdpError(f"{method} did not answer within {timeout:g} seconds")
+				raise TimedOut(f"{method} did not answer within {timeout:g} seconds")
 		finally:
 			with self._lock:
 				self._pending.pop(messageId, None)
@@ -478,6 +482,17 @@ class CdpConnection:
 		if "error" in answer:
 			raise CdpError(f"{method}: {answer['error'].get('message', answer['error'])}")
 		return answer.get("result", {})
+
+	def notify(self, method: str, params: dict | None = None, sessionId: str | None = None) -> None:
+		"""Send a command without waiting for its answer, which is dropped. Unlike call(), it may be used on
+		the reader thread, such as to answer an event. Does nothing once the connection is gone."""
+		message: dict[str, Any] = {"id": next(self._ids), "method": method, "params": params or {}}
+		if sessionId:
+			message["sessionId"] = sessionId
+		try:
+			self._ws.send(json.dumps(message))
+		except WebSocketError:
+			pass
 
 	def close(self) -> None:
 		self._ws.close()
