@@ -56,3 +56,15 @@ def test_archived_chats_stay_quiet_unless_open_or_always_read():
     assert not decide(archived).announce
     assert decide(archived, inOpenChat=True).announce
     assert decide(archived, Rule(announce="always")).announce
+
+
+def test_what_happens_in_groups_is_read_out_as_the_user_chose():
+    def says(chat, inOpenChat, choice, rule=None):
+        return notifications.saysGroupEvent(rule, chat, inOpenChat, choice)
+
+    assert says(MUTED_GROUP, True, "openChat")
+    assert not says(GROUP, False, "openChat")
+    assert says(GROUP, False, "all")
+    assert not says(MUTED_GROUP, False, "all")
+    assert not says(GROUP, True, "off")
+    assert not says(GROUP, True, "all", Rule(announce="never"))

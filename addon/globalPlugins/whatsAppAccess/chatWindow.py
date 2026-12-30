@@ -4,7 +4,6 @@
 
 """The add-on's WhatsApp window: a list of chats, and a conversation with a reply box and voice notes."""
 
-import mimetypes
 import os
 import re
 import threading
@@ -51,10 +50,13 @@ from .moreDialogs import (
 	addMemberActions,
 	canManageGroup,
 	selectMemberForMenu,
+	showJoinRequests,
 	showThenAct,
 )
 from .questions import askThreeWay, askYesNo
 from .statusSound import StatusSound
+from .textPositions import beforeCaret, length, toIndex
+from .unsent import Message, mentionsIn
 from .whatsApp import MAX_FILE_BYTES, WhatsAppError, WhatsAppSession
 
 MESSAGES_TO_LOAD = 50
@@ -272,6 +274,9 @@ def errorText(error: Exception, browserName: str = "") -> str:
 	if code == "callInProgress":
 		# Translators: Reported when joining a call while another call is going on.
 		return _("You are already in a call. Hang up first, then join.")
+	if code == "noOngoingCall":
+		# Translators: Reported when joining a group call that is over.
+		return _("This call has already ended")
 	if code == "callLinkFailed":
 		# Translators: Reported when joining a call from its call link failed.
 		return _(
@@ -307,12 +312,58 @@ def errorText(error: Exception, browserName: str = "") -> str:
 	if code == "saveFailed":
 		# Translators: Reported when a downloaded file could not be written to disk. {reason} is Windows' reason.
 		return _("The file could not be saved ({reason}).").format(reason=detail)
+	if code == "messageNotFound":
+		# Translators: Reported when a message is no longer in its chat, as after it was deleted.
+		return _("This message is no longer in the chat")
 	if code == "sendFailed":
-		# Translators: Reported when WhatsApp did not send a message. {reason} is WhatsApp's reason.
-		return _("WhatsApp did not send it ({reason}).").format(reason=detail)
+		return _notSentText(detail)
+	if code == "sendPending":
+		# Translators: Reported when a message or file has not gone out after a long wait, as without a
+		# connection. WhatsApp goes on trying, so the user need not send it again.
+		return _("It is still being sent. WhatsApp sends it when it can, so do not send it again")
+	if code == "notAccepted":
+		# Translators: Reported when WhatsApp does not take a file as a photo, video or audio. Document is the
+		# item of the Attach menu.
+		return _("WhatsApp cannot send this file that way. Attach it again as a document")
+	if code == "notAdmin":
+		# Translators: Reported when the user tries to answer requests to join a group they do not manage.
+		return _("Only the group's admins can answer requests to join")
+	if code == "requestsUnavailable":
+		# Translators: Reported when WhatsApp did not say who asked to join a group.
+		return _("WhatsApp did not say who is waiting to join. Try again")
+	if code == "timedOut":
+		# Translators: Reported when WhatsApp did not answer the add-on in time.
+		return _("WhatsApp did not answer in time. Try again")
 	log.error(f"WhatsApp Access: {error}")
 	# Translators: Reported when something unexpected failed. The details are in NVDA's log.
 	return _("Something went wrong. Details are in NVDA's log.")
+
+
+def _mayStillGo(error: Exception) -> bool:
+	"""Whether what was being sent may still go out by itself, so it must not be offered to be sent again."""
+	return isinstance(error, WhatsAppError) and error.code == "sendPending"
+
+
+def _notSentText(reasons: str) -> str:
+	"""Why WhatsApp did not send a message, from what pageBridge.js found out about it."""
+	if "contact_blocked" in reasons:
+		# Translators: Reported when a message was not sent because the user blocked this person.
+		return _("You blocked this contact. Unblock them to send messages")
+	if "ERROR_NETWORK" in reasons:
+		# Translators: Reported when a message was not sent because WhatsApp's server could not be reached.
+		return _("WhatsApp did not send it: its server did not answer. Check the internet connection")
+	if "server 475" in reasons:
+		# Translators: Reported when a message was not sent because WhatsApp limits how many new people one may
+		# write to.
+		return _("WhatsApp did not send it: you wrote to as many new people as WhatsApp allows for now")
+	if "server 420" in reasons or "acp2_send_blocked" in reasons:
+		# Translators: Reported when a message was not sent because WhatsApp does not allow it in this chat.
+		return _("WhatsApp did not send it: it does not allow you to write in this chat")
+	return _(
+		# Translators: Reported when WhatsApp did not send a message. {reason} is WhatsApp's reason, in English.
+		"WhatsApp did not send it ({reason}). If this goes on, close WhatsApp fully with NVDA+Alt+Backspace, "
+		"then open it again"
+	).format(reason=reasons.split("; ")[-1][:120])
 
 
 class ChatWindow(wx.Dialog):
@@ -322,6 +373,7 @@ class ChatWindow(wx.Dialog):
 		# Translators: The title of the add-on's window.
 		super().__init__(parent, title=_("WhatsApp"), style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
 		self.session = session
+		self._unsent = session.unsent
 		self._onClosed = onClosed
 		self._chats: list[dict] = []
 		self._shownChats: list[dict] = []
@@ -345,7 +397,7 @@ class ChatWindow(wx.Dialog):
 		# Chats WhatsApp now keeps under another id, by their old id, until the window goes on there.
 		self._movedChats: dict[str, dict] = {}
 		# Messages written with Enter while one before them was still being sent, by chat.
-		self._textQueue: dict[str, list[tuple[str, str, list[dict]]]] = {}
+		self._textQueue: dict[str, list[Message]] = {}
 		"""Chats with a message, files or a voice note on the way, so a second key press sends nothing."""
 		self._loadingEarlier = False
 		self._playingId = None
@@ -495,7 +547,6 @@ class ChatWindow(wx.Dialog):
 		self.filterChoice.SetSelection(0)
 		self.filterChoice.Bind(wx.EVT_CHOICE, lambda evt: self._showChats())
 		sizer.Add(self.filterChoice, 0, wx.BOTTOM, 6)
-		self._drafts: dict[str, str] = {}
 		self._lastTyping = 0.0
 		self._typingTimer: wx.CallLater | None = None
 		# Translators: The label of the list of chats.
@@ -654,18 +705,25 @@ class ChatWindow(wx.Dialog):
 			return None
 		return self._starred[index]
 
-	def _chatById(self, chatId: str, title: str = "") -> dict:
+	def _openChatById(self, chatId: str, messageId: str | None = None) -> None:
+		"""Open a chat, at one of its messages if given."""
+
+		def opened(chat: dict) -> None:
+			self._goToMessageId = messageId
+			self.openChat(chat)
+
 		for chat in (*self._chats, *self._archivedChats, *self._channels):
 			if chat.get("id") == chatId:
-				return chat
-		return {"id": chatId, "title": title, "isGroup": chatId.endswith("@g.us")}
+				opened(chat)
+				return
+		# In none of the lists read so far, such as an archived one: WhatsApp says what the user may do in it.
+		self._run(lambda: self.session.chatState(chatId)["chat"], opened)
 
 	def _openStarred(self) -> None:
 		message = self._selectedStarred()
 		if message is None:
 			return
-		self._goToMessageId = message["id"]
-		self.openChat(self._chatById(message["chatId"], message.get("chatTitle", "")))
+		self._openChatById(message["chatId"], message["id"])
 
 	def _starredMenu(self) -> None:
 		message = self._selectedStarred()
@@ -845,7 +903,7 @@ class ChatWindow(wx.Dialog):
 		finally:
 			picker.Destroy()
 		if group.get("joined"):
-			self.openChat(self._chatById(group["id"], group["title"]))
+			self._openChatById(group["id"])
 			return
 		if group.get("requested"):
 			# Translators: Reported when the user already asked to join a community group and waits for its admins.
@@ -1030,18 +1088,34 @@ class ChatWindow(wx.Dialog):
 			return None
 		return self._calls[index]
 
+	def _joinCall(self, join: Callable[[], None]) -> None:
+		"""Join a call going on. Its window comes up by itself, without ringing."""
+		# Translators: Reported while joining a group call.
+		ui.message(_("Joining…"))
+		if self.calls:
+			self.calls.joining()
+
+		def failed(error: Exception) -> None:
+			if self.calls:
+				self.calls.joining(False)
+			ui.message(errorText(error, self.session.browserName))
+
+		self._run(join, onError=failed)
+
 	def _callBack(self) -> None:
 		call = self._selectedCall()
 		if call is None:
 			return
 		chatId = call["chatId"]
+		if call.get("group") and not call.get("ongoing"):
+			# The group's call that was missed may still go on: calling back joins it, not a second one.
+			call = next((c for c in self._calls if c.get("ongoing") and c["chatId"] == chatId), call)
 		if call.get("ongoing"):
 			if call.get("joined") and self.calls:
 				self.calls.answerOrShow()
 				return
-			# Translators: Reported while joining a group call.
-			ui.message(_("Joining…"))
-			self._run(lambda: self.session.joinGroupCall(chatId))
+			callId = call.get("callId", "")
+			self._joinCall(lambda: self.session.joinGroupCall(chatId, callId))
 			return
 		if call.get("group"):
 			self._startGroupCall(chatId, call.get("name", ""))
@@ -1284,6 +1358,7 @@ class ChatWindow(wx.Dialog):
 		self._editOriginal = ""
 		self._draftBeforeEdit = ""
 		self._updateButtons()
+		self._unsent.onPutBack = self._onPutBack
 
 	# Background work ------------------------------------------------------------------------------------
 
@@ -1292,8 +1367,12 @@ class ChatWindow(wx.Dialog):
 		work: Callable[[], Any],
 		onDone: Callable[[Any], None] | None = None,
 		onError: Callable[[Exception], None] | None = None,
+		onLost: Callable[[Exception], None] | None = None,
 	) -> None:
-		"""Run a call to WhatsApp off NVDA's main thread, then come back to it."""
+		"""Run a call to WhatsApp off NVDA's main thread, then come back to it.
+
+		:param onLost: Called instead of onError when the window was closed meanwhile.
+		"""
 
 		def target() -> None:
 			try:
@@ -1301,7 +1380,7 @@ class ChatWindow(wx.Dialog):
 			except Exception as e:  # noqa: BLE001 - reported to the user
 				if not isinstance(e, WhatsAppError):
 					log.exception("WhatsApp Access")
-				wx.CallAfter(self._failed, e, onError)
+				wx.CallAfter(self._failed, e, onError, onLost)
 				return
 			if onDone is not None:
 				wx.CallAfter(self._done, onDone, result)
@@ -1312,11 +1391,18 @@ class ChatWindow(wx.Dialog):
 		if self:
 			onDone(result)
 
-	def _failed(self, error: Exception, onError: Callable[[Exception], None] | None) -> None:
+	def _failed(
+		self,
+		error: Exception,
+		onError: Callable[[Exception], None] | None,
+		onLost: Callable[[Exception], None] | None = None,
+	) -> None:
 		if onError is ignoreError:
 			# Work whose failure is no news, such as saying "typing" or marking a chat read.
 			return
 		if not self:
+			if onLost is not None:
+				onLost(error)
 			# The window was closed meanwhile. Closing WhatsApp fully closes the window and the connection
 			# together, so its last calls, such as going offline, find the connection gone: that is no news.
 			if not (isinstance(error, WhatsAppError) and error.code == "disconnected"):
@@ -1373,9 +1459,44 @@ class ChatWindow(wx.Dialog):
 	def _gotChats(self, chats: list[dict], focus: bool) -> None:
 		self._chats = chats
 		self._showChats()
+		current = next((c for c in chats if self.chat and c["id"] == self.chat["id"]), None)
+		if current is not None and current is not self.chat:
+			self._openChatChanged(current)
 		self._updateTitle()
 		if focus:
 			self.chatList.SetFocus()
+
+	def _openChatChanged(self, chat: dict) -> None:
+		"""The open chat's name, or whether the user may write in it, can change while it is open."""
+		renamed = chat.get("title") != self.chat.get("title")
+		self.chat.update(chat)
+		if renamed:
+			self.chatButton.SetLabel(self._headerLabel(self.chat, self._presenceText))
+		if not chat.get("isChannel") and self._canWrite != (chat.get("canSend", True) is not False):
+			self._showWhetherCanWrite()
+			self._updateButtons()
+			self.conversationPanel.Layout()
+
+	def _showWhetherCanWrite(self) -> None:
+		chat = self.chat
+		self._canWrite = (
+			bool(chat.get("canPost")) if chat.get("isChannel") else chat.get("canSend", True) is not False
+		)
+		self.composeBox.Show(self._canWrite)
+		self.cannotSendBox.ChangeValue("" if self._canWrite else messageText.cannotSendText(chat))
+		self.cannotSendBox.Show(not self._canWrite)
+
+	def pageReloaded(self) -> None:
+		"""WhatsApp loaded its page again, which knows nothing of what the add-on told the last one."""
+		online = self._online
+		self._run(lambda: self.session.setOnline(online), onError=ignoreError)
+		if self.chat and not self.chat.get("isChannel") and not self.chat.get("isAi"):
+			chatId = self.chat["id"]
+			self._run(
+				lambda: self.session.watchPresence(chatId),
+				lambda presence: self.onPresence(chatId, presence),
+				ignoreError,
+			)
 
 	def _showChats(self) -> None:
 		query = messageText.nameSearchKey(self.searchBox.GetValue().strip())
@@ -1406,7 +1527,7 @@ class ChatWindow(wx.Dialog):
 
 	def _chatLine(self, chat: dict) -> str:
 		line = messageText.chatLine(chat)
-		draft = self._drafts.get(chat["id"])
+		draft = self._unsent.text(chat["id"])
 		if draft:
 			# Translators: After a chat in the list, the message the user started writing there.
 			line += ", " + _("draft: {text}").format(text=draft)
@@ -1642,11 +1763,11 @@ class ChatWindow(wx.Dialog):
 			phone, text = info["phone"], info.get("text") or ""
 
 			def opened(chat: dict) -> None:
-				filled = bool(text) and not self._drafts.get(chat["id"])
-				if filled:
-					self._drafts[chat["id"]] = text
 				self.openChat(chat)
-				if filled:
+				if text and not self.composeBox.GetValue().strip():
+					self.composeBox.ChangeValue(text)
+					self.composeBox.SetInsertionPointEnd()
+					self._updateButtons()
 					# The link's sender chose this text: it is said, so it is not sent unheard.
 					# Translators: Said when a wa.me link put text in the message box, with that text.
 					ui.message(_("The link wrote in the message box: {text}").format(text=text))
@@ -1663,9 +1784,7 @@ class ChatWindow(wx.Dialog):
 				warning=False,
 			):
 				return
-			# Translators: Reported while joining a group call.
-			ui.message(_("Joining…"))
-			self._run(lambda: self.session.joinCallLink(token))
+			self._joinCall(lambda: self.session.joinCallLink(token))
 		else:
 			# Translators: Reported for a WhatsApp link the add-on does not know how to open.
 			ui.message(_("WhatsApp Access cannot open this kind of link."))
@@ -1862,12 +1981,37 @@ class ChatWindow(wx.Dialog):
 			self._seenTimer.Stop()
 			self._seenTimer = None
 		self._markSeenNow()
-		text = self.composeBox.GetValue()
-		if text.strip():
-			self._drafts[self.chat["id"]] = text
-		else:
-			self._drafts.pop(self.chat["id"], None)
+		chatId = self.chat["id"]
+		self._unsent.keep(chatId, Message(self.composeBox.GetValue(), self._replyTo, dict(self._mentions)))
+		if self._attachments:
+			# Files whose sending failed wait for the user to come back.
+			self._unsent.files[chatId], self._attachments = self._attachments, []
 		self._stopTyping()
+
+	def _takeUnsent(self, chatId: str) -> None:
+		"""Put what the open chat has waiting into the message box and the files to send, ahead of what is
+		there now."""
+		if not self or not self.chat or self.chat["id"] != chatId:
+			return
+		self._attachments[:0] = self._unsent.takeFiles(chatId)
+		draft = self._unsent.takeDraft(chatId)
+		if draft.text and self._editing is not None:
+			self._draftBeforeEdit = "\n".join(filter(None, (draft.text, self._draftBeforeEdit)))
+		elif draft.text:
+			typed = self.composeBox.GetValue()
+			self.composeBox.ChangeValue(f"{draft.text}\n{typed}" if typed else draft.text)
+			self.composeBox.SetInsertionPointEnd()
+			if draft.replyTo and self._replyTo is None:
+				self._setReply(draft.replyTo)
+		self._mentions = {**draft.mentions, **self._mentions}
+		self._updateButtons()
+
+	def _onPutBack(self, chatId: str) -> None:
+		if self.chat and self.chat["id"] == chatId:
+			self._takeUnsent(chatId)
+		elif self.tabs.IsShown():
+			# The chat's line says there is a draft.
+			self.refreshChats()
 
 	def _focusInConversation(self) -> bool:
 		"""Whether a chat is open and the focus is in it, not in the chat list or another section beside it."""
@@ -1884,7 +2028,7 @@ class ChatWindow(wx.Dialog):
 		"""Close the open chat (Escape or Ctrl+W); the section beside it, usually the chat list, gets the focus."""
 		self._keepDraft()
 		# A voice note belongs to the chat it was recorded in; one left behind could be sent to the next.
-		if self._recording or self._hasRecording:
+		if self._recording or self._hasRecording or self._recordingStarting:
 			self._discardRecording()
 		self._stopPlayback()
 		if self.chat is not None:
@@ -1916,7 +2060,9 @@ class ChatWindow(wx.Dialog):
 		if self.chat is not None and self.chat["id"] != chat["id"]:
 			self._stopPlayback()
 		# A voice note belongs to the chat it was recorded in; never carry it to another one.
-		if (self._recording or self._hasRecording) and self._recordingChatId != chat["id"]:
+		if (
+			self._recording or self._hasRecording or self._recordingStarting
+		) and self._recordingChatId != chat["id"]:
 			self._discardRecording()
 		self.chat = chat
 		sounds.play(sounds.CHAT_OPEN)
@@ -1924,10 +2070,7 @@ class ChatWindow(wx.Dialog):
 		# Channels have no calls, and only their admins post in them.
 		isChannel = bool(chat.get("isChannel"))
 		self.callButton.Show(not isChannel)
-		self._canWrite = bool(chat.get("canPost")) if isChannel else chat.get("canSend", True) is not False
-		self.composeBox.Show(self._canWrite)
-		self.cannotSendBox.ChangeValue("" if self._canWrite else messageText.cannotSendText(chat))
-		self.cannotSendBox.Show(not self._canWrite)
+		self._showWhetherCanWrite()
 		self.messageList.Set([])
 		self._messages = []
 		self._resetChatSearch()
@@ -1941,10 +2084,14 @@ class ChatWindow(wx.Dialog):
 		self._canMentionAll = False
 		self._mentions = {}
 		self._attachments = []
-		draft = self._drafts.get(chat["id"], "")
-		if draft:
-			self.composeBox.ChangeValue(draft)
-			self.composeBox.SetInsertionPointEnd()
+		self._takeUnsent(chat["id"])
+		if self._attachments:
+			ui.message(
+				# Translators: Said when the user opens a chat with files whose sending failed before.
+				_("{count} files not sent. Enter in the message box shows them").format(
+					count=len(self._attachments)
+				)
+			)
 		self._closeMentions()
 		self._closeEmoji()
 		self._updateTitle()
@@ -2033,6 +2180,7 @@ class ChatWindow(wx.Dialog):
 		index = next((i for i, m in enumerate(merged) if m.get("id") == selectedId), wx.NOT_FOUND)
 		if index != wx.NOT_FOUND and self.messageList.GetSelection() != index:
 			self.messageList.SetSelection(index)
+		self._showPositionSlider()
 
 	def _gotMessages(self, chatId: str, messages: list[dict], opening: bool = False) -> None:
 		if not self.chat or self.chat["id"] != chatId:
@@ -2075,6 +2223,12 @@ class ChatWindow(wx.Dialog):
 				self.messageList.SetSelection(index)
 				self.messageList.SetFocus()
 				return
+			# Older than what a chat opens with.
+			if messages:
+				self.messageList.SetSelection(len(messages) - 1)
+			self.messageList.SetFocus()
+			self._goToMessage({"id": goTo})
+			return
 		if opening:
 			self._firstUnreadId = messageText.firstUnreadId(messages, self._unreadAtOpen)
 			if self._goToFirstUnread(announce=self._firstUnreadId is not None):
@@ -2124,6 +2278,9 @@ class ChatWindow(wx.Dialog):
 			return
 		if message.get("type") == "event_creation":
 			self._showEvent(message)
+			return
+		if messageText.isJoinRequest(message) and not message.get("byMe"):
+			showJoinRequests(self, self.chat)
 			return
 		if message.get("type") in PLAYED_TYPES:
 			if self._playingId == message["id"]:
@@ -2404,15 +2561,23 @@ class ChatWindow(wx.Dialog):
 		index = self.foundList.GetSelection()
 		if not self.chat or index == wx.NOT_FOUND or index >= len(self._found):
 			return
-		chosen = self._found[index]
-		if self._selectMessageId(chosen.get("id")):
+		self._goToMessage(self._found[index])
+
+	def _goToMessage(self, chosen: dict) -> None:
+		"""Go to a message of the open chat, loading older ones when needed. If it is not there, what is known
+		of it is read out."""
+		if not self.chat or self._selectMessageId(chosen.get("id")):
 			return
 		chatId = self.chat["id"]
 
 		def loaded(messages: list[dict]) -> None:
 			self._gotMessages(chatId, messages)
 			if self.chat and self.chat["id"] == chatId and not self._selectMessageId(chosen.get("id")):
-				ui.message(messageText.messageLine(chosen, bool(self.chat.get("isGroup"))))
+				ui.message(
+					messageText.messageLine(chosen, bool(self.chat.get("isGroup")))
+					if chosen.get("type")
+					else errorText(WhatsAppError("messageNotFound"))
+				)
 
 		# Translators: Reported while older messages load, to go to one the search found.
 		ui.message(_("Loading…"))
@@ -2695,8 +2860,8 @@ class ChatWindow(wx.Dialog):
 
 	def _reactMenu(self) -> None:
 		"""Alt+Y: the emoji to react with, as WhatsApp's reaction bar."""
-		message = self._selectedMessage()
-		if message is None:
+		message = self._selectedMessage(includeNotices=True)
+		if message is None or self._isOnlyNotice(message):
 			return
 
 		def show(reactions: list[dict]) -> None:
@@ -3008,9 +3173,9 @@ class ChatWindow(wx.Dialog):
 		if self._loadingEarlier or not self._messages or not self.chat:
 			return
 		self._loadingEarlier = True
-		chatId, firstId = self.chat["id"], self._messages[0]["id"]
+		chatId, first = self.chat["id"], self._messages[0]
 		self._run(
-			lambda: self.session.loadEarlier(chatId, firstId),
+			lambda: self.session.loadEarlier(chatId, first["id"], messageText.messageTime(first)),
 			lambda earlier: self._gotEarlier(chatId, earlier),
 			lambda e: setattr(self, "_loadingEarlier", False),
 		)
@@ -3051,16 +3216,14 @@ class ChatWindow(wx.Dialog):
 		if not text.strip() or not self.chat:
 			return
 		chatId = self.chat["id"]
-		quotedId = self._replyTo["id"] if self._replyTo else ""
-		mentions = [{"id": pid, "name": name} for name, pid in self._mentions.items() if f"@{name}" in text]
+		message = Message(text, self._replyTo, mentionsIn(text, self._mentions))
 		# The box empties at once, as in WhatsApp, so the next message can be typed while this one goes.
 		# Each message is sent once, after the ones before it; one that fails comes back to the box.
 		self.composeBox.Clear()
-		self._drafts.pop(chatId, None)
 		self._mentions = {}
 		if self._replyTo is not None:
 			self._cancelReply(announce=False)
-		self._textQueue.setdefault(chatId, []).append((text, quotedId, mentions))
+		self._textQueue.setdefault(chatId, []).append(message)
 		if chatId not in self._sendingIn:
 			self._sendNextText(chatId)
 
@@ -3085,22 +3248,18 @@ class ChatWindow(wx.Dialog):
 			return
 		if not self.chat or self.chat["id"] != oldId:
 			# Not open: the chat list shows where the message went.
-			del self._movedChats[oldId]
+			self._unsent.move(oldId, self._movedChats.pop(oldId)["id"])
 			return
-		if self._attachments or self._recording or self._recordingStarting or self._hasRecording:
+		if self._recording or self._recordingStarting or self._hasRecording:
 			# Opening a chat lets go of these. They still arrive when sent from here; it follows after that.
 			return
 		if self._editing is not None or self._replyTo is not None:
 			return
 		chat = self._movedChats.pop(oldId)
-		typed = self.composeBox.GetValue()
 		self.openChat(chat)
 		# What was typed while the message went out goes along, and is no draft of the old chat.
-		self._drafts.pop(oldId, None)
-		if typed:
-			self.composeBox.ChangeValue(typed)
-			self.composeBox.SetInsertionPointEnd()
-		self._updateButtons()
+		self._unsent.move(oldId, chat["id"])
+		self._takeUnsent(chat["id"])
 
 	def _saySendingBusy(self) -> None:
 		# Translators: Said when files or a voice note cannot be sent yet, because a message, file or
@@ -3114,7 +3273,7 @@ class ChatWindow(wx.Dialog):
 			self._sendingIn.discard(chatId)
 			self._followMovedChat(chatId)
 			return
-		text, quotedId, mentions = queue.pop(0)
+		message = queue.pop(0)
 		self._sendingIn.add(chatId)
 
 		def sent(result: Any) -> None:
@@ -3124,18 +3283,22 @@ class ChatWindow(wx.Dialog):
 			self._sendNextText(chatId)
 
 		def failed(error: Exception) -> None:
+			if self and _mayStillGo(error):
+				# WhatsApp goes on with it by itself.
+				self._sendNextText(chatId)
+				return
 			self._sendingIn.discard(chatId)
 			# This one and those waiting after it go back to the box, in order, ahead of anything typed since.
-			unsent = [text, *(waiting[0] for waiting in self._textQueue.pop(chatId, []))]
-			if self.chat and self.chat["id"] == chatId:
-				typed = self.composeBox.GetValue()
-				self.composeBox.SetValue("\n".join([*unsent, typed] if typed else unsent))
-				self.composeBox.SetInsertionPointEnd()
-			else:
-				typed = self._drafts.get(chatId, "")
-				self._drafts[chatId] = "\n".join([*unsent, typed] if typed else unsent)
+			waiting = self._textQueue.pop(chatId, [])
+			self._unsent.putBack(chatId, waiting if _mayStillGo(error) else [message, *waiting])
 
-		self._run(lambda: self.session.sendText(chatId, text, quotedId, mentions), sent, failed)
+		quotedId = message.replyTo["id"] if message.replyTo else ""
+		self._run(
+			lambda: self.session.sendText(chatId, message.text, quotedId, message.mentionList()),
+			sent,
+			failed,
+			onLost=failed,
+		)
 
 	# Attaching files ------------------------------------------------------------------------------------
 
@@ -3268,8 +3431,7 @@ class ChatWindow(wx.Dialog):
 				# Pasted twice before the first opened.
 				self._attachmentDialog.addFiles(new)
 				return
-			have = {item.path for item in self._attachments}
-			self._attachments.extend(item for item in new if item.path not in have)
+			attachments.addTo(self._attachments, new)
 			self._showAttachments()
 
 		self._loadFileDetails(new, show)
@@ -3324,7 +3486,6 @@ class ChatWindow(wx.Dialog):
 		if typed:
 			# It goes out with the files now; if that fails, it is still their caption.
 			self.composeBox.Clear()
-			self._drafts.pop(chat["id"], None)
 			self._mentions = {}
 		self._updateButtons()
 		self._sendAttachments()
@@ -3343,63 +3504,69 @@ class ChatWindow(wx.Dialog):
 		if chatId in self._sendingIn:
 			self._saySendingBusy()
 			return
-		items = list(self._attachments)
-		quotedId = self._replyTo["id"] if self._replyTo else ""
-		sentItems: list[Attachment] = []
+		# They are no longer waiting to be sent, so Enter meanwhile neither shows nor sends them again. Those that
+		# fail come back.
+		items, self._attachments = self._attachments, []
+		waiting = list(items)
+		title, reply = self.chat.get("title", ""), self._replyTo
+		if reply is not None:
+			self._cancelReply(announce=False)
+		self._updateButtons()
 		self._sendingIn.add(chatId)
 
 		def send() -> int:
 			for index, item in enumerate(items):
-				mime = mimetypes.guess_type(item.path)[0] or "application/octet-stream"
-				self.session.sendFile(
-					chatId,
-					item.path,
-					item.kind,
-					mime,
-					item.caption.strip() if item.takesCaption else "",
-					# WhatsApp puts the reply on the first file.
-					quotedId if index == 0 else "",
-					item.mentions,
-				)
-				sentItems.append(item)
+				try:
+					self.session.sendFile(
+						chatId,
+						item.path,
+						item.kind,
+						attachments.mimeType(item.path),
+						item.caption.strip() if item.takesCaption else "",
+						# WhatsApp puts the reply on the first file.
+						reply["id"] if reply and index == 0 else "",
+						item.mentions,
+					)
+				except WhatsAppError as e:
+					if _mayStillGo(e):
+						waiting.remove(item)
+					raise
+				waiting.remove(item)
 			return len(items)
 
-		def forgetSent() -> None:
-			"""Take the files that went out off the list, with the reply that went with them."""
-			self._sendingDone(chatId)
-			if not sentItems or not self.chat or self.chat["id"] != chatId:
-				return
-			self._attachments = [item for item in self._attachments if item not in sentItems]
-			if self._replyTo is not None and self._replyTo.get("id") == quotedId:
-				self._cancelReply(announce=False)
-			self._updateButtons()
-
 		def sent(count: int) -> None:
-			forgetSent()
+			self._sendingDone(chatId)
 			sounds.play(sounds.SENT)
 			# Translators: Reported after files were sent, with how many.
 			ui.message(_("{count} sent").format(count=count))
 
 		def failed(error: Exception) -> None:
-			forgetSent()
-			if self.chat and self.chat["id"] == chatId:
-				ui.message(
+			self._sendingIn.discard(chatId)
+			self._unsent.putBack(chatId, files=waiting)
+			if not self:
+				return
+			isOpen = bool(self.chat and self.chat["id"] == chatId)
+			if isOpen and reply and len(waiting) == len(items) and not (self._replyTo or self._editing):
+				self._setReply(reply)
+			if waiting:
+				counts = {"sent": len(items) - len(waiting), "count": len(items)}
+				if isOpen:
 					# Translators: Reported when sending files stopped partway or failed. Those not sent are
 					# kept, with their captions, and Enter in the message box shows them again.
-					_("{sent} of {count} sent. Enter in the message box shows the rest").format(
-						sent=len(sentItems), count=len(items)
+					text = _("{sent} of {count} sent. Enter in the message box shows the rest").format(
+						**counts
 					)
-				)
-				return
-			# The user went to another chat: the files are let go, but not what they wrote.
-			unsent = [item.caption for item in items if item not in sentItems and item.caption.strip()]
-			if unsent:
-				draft = self._drafts.get(chatId, "")
-				self._drafts[chatId] = "\n".join([*unsent, draft] if draft else unsent)
+				else:
+					# Translators: Reported when sending files stopped partway or failed after the user went to
+					# another chat. Those not sent are kept in the chat they are for, named {chat}.
+					text = _("{sent} of {count} sent. The rest waits in {chat}").format(**counts, chat=title)
+				ui.message(text)
+			# Messages typed meanwhile go now.
+			self._sendingDone(chatId)
 
 		# Translators: Reported while files are being sent; large ones take a while.
 		ui.message(_("Sending {count}…").format(count=len(items)))
-		self._run(send, sent, failed)
+		self._run(send, sent, failed, onLost=failed)
 
 	# Mentioning people in a group -----------------------------------------------------------------------
 
@@ -3442,8 +3609,7 @@ class ChatWindow(wx.Dialog):
 		"""After "@" and part of a name, offer the group's people whose names start that way."""
 		if not self._participants:
 			return
-		before = self.composeBox.GetValue()[: self.composeBox.GetInsertionPoint()]
-		match = _MENTION_PATTERN.search(before)
+		match = _MENTION_PATTERN.search(beforeCaret(self.composeBox))
 		if not match:
 			self._closeMentions()
 			return
@@ -3475,8 +3641,7 @@ class ChatWindow(wx.Dialog):
 
 	def _updateEmoji(self) -> None:
 		"""After ":" and part of an emoji's name, such as ":grin", offer the emoji, as WhatsApp does."""
-		before = self.composeBox.GetValue()[: self.composeBox.GetInsertionPoint()]
-		match = _EMOJI_PATTERN.search(before)
+		match = _EMOJI_PATTERN.search(beforeCaret(self.composeBox))
 		if not match or self._mentionMatches:
 			self._closeEmoji()
 			return
@@ -3484,7 +3649,7 @@ class ChatWindow(wx.Dialog):
 
 		def found(emoji: list[str]) -> None:
 			# Only if the user has not typed on since.
-			now = _EMOJI_PATTERN.search(self.composeBox.GetValue()[: self.composeBox.GetInsertionPoint()])
+			now = _EMOJI_PATTERN.search(beforeCaret(self.composeBox))
 			if not now or now.group(1).lower() != typed:
 				return
 			hadMatches = bool(self._emojiMatches)
@@ -3527,14 +3692,14 @@ class ChatWindow(wx.Dialog):
 		"""Enter on an emoji offered: it takes the place of ":name". The choice stays, so Enter again adds the
 		same emoji once more and the arrows another one; typing on ends it, and Enter sends again."""
 		emoji = self._emojiMatches[self._emojiIndex]
-		text = self.composeBox.GetValue()
-		position = self.composeBox.GetInsertionPoint()
-		before, after = text[:position], text[position:]
+		before = beforeCaret(self.composeBox)
+		after = self.composeBox.GetValue()[len(before) :]
 		match = _EMOJI_PATTERN.search(before)
-		start = match.end() - len(match.group(1)) - 1 if match else position
+		if match:
+			before = before[: match.end() - len(match.group(1)) - 1]
 		# ChangeValue, not SetValue: no text event, which would end the choice.
-		self.composeBox.ChangeValue(before[:start] + emoji + after)
-		self.composeBox.SetInsertionPoint(start + len(emoji))
+		self.composeBox.ChangeValue(before + emoji + after)
+		self.composeBox.SetInsertionPoint(length(before + emoji))
 		self._updateButtons()
 		if match:
 			ui.message(
@@ -3566,16 +3731,22 @@ class ChatWindow(wx.Dialog):
 
 	def _insertMention(self) -> None:
 		person = self._mentionMatches[self._mentionIndex]
-		text = self.composeBox.GetValue()
-		position = self.composeBox.GetInsertionPoint()
-		before, after = text[:position], text[position:]
+		before = beforeCaret(self.composeBox)
+		after = self.composeBox.GetValue()[len(before) :]
 		match = _MENTION_PATTERN.search(before)
-		start = match.end() - len(match.group(1)) - 1 if match else position
-		inserted = f"@{messageText.mentionText(person)} "
-		self._mentions[messageText.mentionText(person)] = person["id"]
+		if match:
+			before = before[: match.end() - len(match.group(1)) - 1]
+		self._mentions = mentionsIn(before + after, self._mentions)
+		name = messageText.mentionText(person)
+		number = 2
+		while self._mentions.get(name, person["id"]) != person["id"]:
+			# Someone else of the same name is mentioned already; WhatsApp gets their numbers, not the names.
+			name = f"{messageText.mentionText(person)} {number}"
+			number += 1
+		self._mentions[name] = person["id"]
 		self._closeMentions()
-		self.composeBox.ChangeValue(before[:start] + inserted + after)
-		self.composeBox.SetInsertionPoint(start + len(inserted))
+		self.composeBox.ChangeValue(f"{before}@{name} {after}")
+		self.composeBox.SetInsertionPoint(length(f"{before}@{name} "))
 		self._updateButtons()
 		# Translators: Read out after the user chose a person to mention.
 		ui.message(_("{name} mentioned").format(name=person["name"]))
@@ -3587,12 +3758,13 @@ class ChatWindow(wx.Dialog):
 		if it has them already. With nothing selected, the marks go in with the caret between them."""
 		box = self.composeBox
 		start, end = box.GetSelection()
-		selected = box.GetValue()[start:end]
+		text = box.GetValue()
+		selected = text[toIndex(text, start) : toIndex(text, end)]
 		name = _formatName(kind)
 		if len(selected) > 2 and selected.startswith(mark) and selected.endswith(mark):
 			inner = selected[1:-1]
 			box.Replace(start, end, inner)
-			box.SetSelection(start, start + len(inner))
+			box.SetSelection(start, start + length(inner))
 			# Translators: Said when formatting such as bold is taken off the selected text.
 			ui.message(_("{format} off").format(format=name))
 			return
@@ -3606,7 +3778,7 @@ class ChatWindow(wx.Dialog):
 		lead = len(selected) - len(selected.lstrip())
 		formatted = mark + core + mark
 		box.Replace(start, end, selected[:lead] + formatted + selected[lead + len(core) :])
-		box.SetSelection(start + lead, start + lead + len(formatted))
+		box.SetSelection(start + lead, start + lead + length(formatted))
 		ui.message(name)
 
 	def _pasteText(self) -> bool:
@@ -3641,12 +3813,14 @@ class ChatWindow(wx.Dialog):
 			)
 
 	def _startReply(self, message: dict | None = None) -> None:
-		message = message or self._selectedMessage()
+		message = message or self._selectedMessage(includeNotices=True)
 		if not self.chat:
 			return
 		if message is None:
 			# Translators: Said when the user presses Alt+R but no message is selected in the chat.
 			ui.message(_("Select the message to reply to in the messages list first"))
+			return
+		if self._isOnlyNotice(message):
 			return
 		if self.chat.get("announcementGroup"):
 			# In a community's announcements, replies go under the announcement, as in WhatsApp.
@@ -3660,11 +3834,8 @@ class ChatWindow(wx.Dialog):
 				self._replyPrivately(message)
 			return
 		self._cancelEdit(announce=False)
-		self._replyTo = message
+		self._setReply(message)
 		summary = self._replySummary(message)
-		# Translators: Shown above the message box while the user replies to one message.
-		self.replyingText.SetLabel(_("Replying to {message}").format(message=summary))
-		self._updateButtons()
 		self.composeBox.SetFocus()
 		ui.message(
 			withHint(
@@ -3674,6 +3845,14 @@ class ChatWindow(wx.Dialog):
 				_("Escape cancels the reply"),
 			)
 		)
+
+	def _setReply(self, message: dict) -> None:
+		self._replyTo = message
+		self.replyingText.SetLabel(
+			# Translators: Shown above the message box while the user replies to one message.
+			_("Replying to {message}").format(message=self._replySummary(message))
+		)
+		self._updateButtons()
 
 	def _replySummary(self, message: dict) -> str:
 		text = messageText.content(message)
@@ -3771,6 +3950,9 @@ class ChatWindow(wx.Dialog):
 		if not self.chat or self._recordingStarting:
 			# A second Ctrl+R while the microphone is still opening would only cancel the first.
 			return
+		if not self._canWrite:
+			ui.message(messageText.cannotSendText(self.chat))
+			return
 		settings = config.conf[CONFIG_SECTION]
 		microphone = settings["microphone"]
 		chatId = self.chat["id"]
@@ -3784,6 +3966,7 @@ class ChatWindow(wx.Dialog):
 		self._recordingStarting = True
 
 		def start() -> dict:
+			self.session.stopAudio()
 			deviceId = ""
 			if microphone:
 				deviceId = next((m["id"] for m in self.session.microphones() if m["label"] == microphone), "")
@@ -3876,12 +4059,18 @@ class ChatWindow(wx.Dialog):
 
 		self._run(self.session.stopRecording, stopped, failed)
 
-	def onRecordingLimit(self) -> None:
-		"""The page stopped a recording that reached its longest length: finish it as if the user had."""
+	def onRecordingLimit(self, microphoneGone: bool = False) -> None:
+		"""The page stopped a recording that reached its longest length, or whose microphone was unplugged:
+		finish it as if the user had."""
 		if not self._recording:
 			return
-		# Translators: Said when a voice note stops by itself because it reached the longest length.
-		ui.message(_("Recording stopped after 30 minutes"))
+		if microphoneGone:
+			# Translators: Said when a voice note stops by itself because the microphone was unplugged. What was
+			# recorded until then can still be sent.
+			ui.message(_("Recording stopped: the microphone is gone"))
+		else:
+			# Translators: Said when a voice note stops by itself because it reached the longest length.
+			ui.message(_("Recording stopped after 30 minutes"))
 		self._stopRecording()
 
 	def onRecordingFailed(self) -> None:
@@ -3959,29 +4148,40 @@ class ChatWindow(wx.Dialog):
 		if chatId in self._sendingIn:
 			self._saySendingBusy()
 			return
-		generation = self._recordingGeneration
-		quotedId = self._replyTo["id"] if self._replyTo else ""
+		reply = self._replyTo
+		quotedId = reply["id"] if reply else ""
 		self._sendingIn.add(chatId)
+		# It is on its way: leaving the chat no longer throws it away, and another can be recorded.
+		self._hasRecording = False
+		self._recordingChatId = None
+		self._recordingGeneration += 1
+		generation = self._recordingGeneration
+		if reply is not None:
+			self._cancelReply(announce=False)
+		self._updateButtons()
+		self.composeBox.SetFocus()
 
 		def sent(result: Any) -> None:
 			self._sendingDone(chatId)
-			if quotedId and self._replyTo is not None and self._replyTo.get("id") == quotedId:
-				self._cancelReply(announce=False)
-			if generation != self._recordingGeneration:
-				return
-			self._hasRecording = False
-			self._recordingChatId = None
-			self._recordingGeneration += 1
-			self._updateButtons()
-			self.composeBox.SetFocus()
 			sounds.play(sounds.SENT)
 			# Translators: Reported after a voice note was sent.
 			ui.message(_("Voice note sent"))
 
+		def failed(error: Exception) -> None:
+			if not _mayStillGo(error) and generation == self._recordingGeneration:
+				if self.chat and self.chat["id"] == chatId:
+					# The page still has it: it can be sent again.
+					self._hasRecording = True
+					self._recordingChatId = chatId
+					if reply is not None and self._replyTo is None and self._editing is None:
+						self._setReply(reply)
+					self._updateButtons()
+				else:
+					self._run(self.session.cancelRecording, onError=ignoreError)
+			self._sendingDone(chatId)
+
 		self._run(
-			lambda: (self.session.stopAudio(), self.session.sendRecording(chatId, quotedId)),
-			sent,
-			lambda error: self._sendingDone(chatId),
+			lambda: (self.session.stopAudio(), self.session.sendRecording(chatId, quotedId)), sent, failed
 		)
 
 	# Menus, as in WhatsApp ------------------------------------------------------------------------------
@@ -3992,13 +4192,37 @@ class ChatWindow(wx.Dialog):
 		if self._selectedMessageIds:
 			self._selectedMessagesMenu()
 			return
-		message = self._selectedMessage()
+		message = self._selectedMessage(includeNotices=True)
 		if message is None:
+			return
+		if messageText.isGroupNotice(message):
+			self._showNoticeMenu(message)
 			return
 		self._run(
 			lambda: self.session.messageActions(message["id"]),
 			lambda actions: self._showMessageMenu(message, actions),
 		)
+
+	def _showNoticeMenu(self, message: dict) -> None:
+		"""The menu of a line about the group, which cannot be replied to, forwarded or deleted."""
+		menu = wx.Menu()
+		if messageText.isJoinRequest(message) and not message.get("byMe"):
+			# Translators: An item in the menu of a line saying who asked to join a group: opens the list of requests.
+			item = menu.Append(wx.ID_ANY, _("&Join requests…"))
+			menu.Bind(wx.EVT_MENU, lambda evt: self._activateMessage(), item)
+		# Translators: An item in a message's menu, like WhatsApp's.
+		item = menu.Append(wx.ID_ANY, _("&Copy"))
+		menu.Bind(wx.EVT_MENU, lambda evt: self._copy(messageText.content(message)), item)
+		self.messageList.PopupMenu(menu)
+		menu.Destroy()
+
+	def _isOnlyNotice(self, message: dict | None) -> bool:
+		"""Say so when the command chosen is for messages, and this is a line about the group."""
+		if message is None or not messageText.isGroupNotice(message):
+			return False
+		# Translators: Said when the user tries to reply to or react to a line such as "Budi joined the group".
+		ui.message(_("This line is about the group. It cannot be replied or reacted to"))
+		return True
 
 	def _showMessageMenu(self, message: dict, actions: dict) -> None:
 		if not self.conversationPanel.IsShown() or self._selectedMessage() is not message:
@@ -4233,7 +4457,8 @@ class ChatWindow(wx.Dialog):
 			# Translators: Reported after a message was changed.
 			ui.message(_("Edited"))
 
-		self._run(lambda: self.session.editText(message["id"], text), done)
+		mentions = Message(text, mentions=mentionsIn(text, self._mentions)).mentionList()
+		self._run(lambda: self.session.editText(message["id"], text, mentions), done)
 
 	def _cancelEdit(self, announce: bool = True) -> None:
 		"""Stop editing; the message box gets back what it held before."""
@@ -4264,6 +4489,10 @@ class ChatWindow(wx.Dialog):
 				oldId = message.get("id")
 				message.update(info)
 				message.pop("replacesId", None)
+				if oldId in self._selectedMessageIds:
+					self._selectedMessageIds ^= (
+						{oldId, message.get("id")} if oldId != message.get("id") else set()
+					)
 				self._refreshMessageLine(message, oldId)
 				return
 
@@ -4301,10 +4530,15 @@ class ChatWindow(wx.Dialog):
 	def _removeMessage(self, message: dict) -> None:
 		for index, m in enumerate(self._messages):
 			if m["id"] == message["id"]:
+				selected = self.messageList.GetSelection()
 				del self._messages[index]
 				self.messageList.Delete(index)
+				self._selectedMessageIds.discard(message["id"])
 				if self._messages:
-					self.messageList.SetSelection(min(index, len(self._messages) - 1))
+					# Another message may have been reached since the user asked for this one to be deleted.
+					selected = selected - 1 if selected > index else selected
+					self.messageList.SetSelection(max(0, min(selected, len(self._messages) - 1)))
+				self._showPositionSlider()
 				return
 
 	def _onChatMenu(self, evt: wx.ContextMenuEvent) -> None:
@@ -4558,7 +4792,7 @@ class ChatWindow(wx.Dialog):
 				menu,
 				# Translators: An item in a group's More options menu: joins the call going on in the group.
 				_("Join &the group call"),
-				lambda: self._run(lambda: self.session.joinGroupCall(chatId)),
+				lambda: self._joinCall(lambda: self.session.joinGroupCall(chatId)),
 			)
 		elif isGroup and abilities.get("member", True):
 			# Translators: An item in a group's More options menu: calls everyone in the group.
@@ -4698,7 +4932,6 @@ class ChatWindow(wx.Dialog):
 
 	def _goToChosenMessage(self, chosen: dict) -> None:
 		"""Go to a message in the conversation, or open its chat at it."""
-		isGroup = bool(self.chat and self.chat.get("isGroup"))
 		if self.chat and chosen.get("chatId") == self.chat["id"]:
 			index = next((i for i, m in enumerate(self._messages) if m.get("id") == chosen["id"]), -1)
 			if index >= 0:
@@ -4709,10 +4942,9 @@ class ChatWindow(wx.Dialog):
 			if chosen.get("type") in FILE_TYPES:
 				self._openFile(chosen)
 				return
-			ui.message(messageText.messageLine(chosen, isGroup))
+			self._goToMessage(chosen)
 			return
-		self._goToMessageId = chosen["id"]
-		self.openChat(self._chatById(chosen.get("chatId", ""), chosen.get("chatTitle", "")))
+		self._openChatById(chosen.get("chatId", ""), chosen["id"])
 
 	def _showMedia(self, kind: str, chatId: str) -> None:
 		titles = {
@@ -4811,10 +5043,6 @@ class ChatWindow(wx.Dialog):
 			question, options, single = dialog.values()
 		finally:
 			dialog.Destroy()
-		problem = messageText.pollProblem(question, options)
-		if problem:
-			ui.message(problem)
-			return
 		chatId = self.chat["id"]
 
 		def done(result: Any) -> None:
@@ -4898,8 +5126,6 @@ class ChatWindow(wx.Dialog):
 			options = dialog.values()
 		finally:
 			dialog.Destroy()
-		if options is None:
-			return
 		chatId = self.chat["id"]
 
 		def done(result: Any) -> None:
@@ -5175,7 +5401,7 @@ class ChatWindow(wx.Dialog):
 		caption = self._askText(_("Caption (may be empty):"), _("Your status"))
 		if caption is None:
 			return
-		mime = mimetypes.guess_type(path)[0] or "image/jpeg"
+		mime = attachments.mimeType(path)
 		kind = "video" if mime.startswith("video/") else "image"
 
 		def done(result: Any) -> None:
@@ -5749,7 +5975,9 @@ class ChatWindow(wx.Dialog):
 		return selected
 
 	def _sayCount(self, listBox: wx.ListBox, selected: bool) -> None:
-		count = len(self._selectionOf(listBox)[0])
+		chosen, items = self._selectionOf(listBox)
+		# Only those listed now: others may be gone since, or not match the search.
+		count = sum(item.get("id") in chosen for item in items)
 		if selected:
 			sounds.play(sounds.TICK)
 		ui.message(
@@ -5780,11 +6008,13 @@ class ChatWindow(wx.Dialog):
 			# As in WhatsApp: the item left and the one reached are both selected.
 			self._setSelected(listBox, index, True)
 			target = index + (1 if key == wx.WXK_DOWN else -1)
+			selected = True
 			if 0 <= target < listBox.GetCount():
 				listBox.SetSelection(target)
-				self._setSelected(listBox, target, True)
+				# False for a line about the group, which cannot be selected.
+				selected = self._setSelected(listBox, target, True)
 				ui.message(listBox.GetString(target))
-			self._sayCount(listBox, True)
+			self._sayCount(listBox, selected)
 			return True
 		if key == ord("A") and modifiers == wx.MOD_CONTROL:
 			chosen, items = self._selectionOf(listBox)
@@ -5801,8 +6031,10 @@ class ChatWindow(wx.Dialog):
 
 	def _chosenMessages(self) -> list[dict]:
 		"""The selected messages in their order, or the focused message when none is selected."""
-		if self._selectedMessageIds:
-			return [m for m in self._messages if m.get("id") in self._selectedMessageIds]
+		chosen = [m for m in self._messages if m.get("id") in self._selectedMessageIds]
+		if chosen:
+			return chosen
+		self._selectedMessageIds.clear()
 		message = self._selectedMessage()
 		return [message] if message else []
 
@@ -5924,10 +6156,17 @@ class ChatWindow(wx.Dialog):
 		listBox.PopupMenu(menu)
 		menu.Destroy()
 
+	@staticmethod
+	def _failedChats(result: dict) -> str:
+		if not result.get("failed"):
+			return ""
+		# Translators: Added when WhatsApp did not do something, such as muting, for some of the selected chats.
+		return _("{count} chats could not be changed").format(count=result["failed"])
+
 	def _chatsAction(self, ids: list[str], action: str, doneText: str, seconds: int = 0) -> None:
 		def done(result: dict) -> None:
 			self._selectedChatIds.clear()
-			ui.message(doneText)
+			ui.message(", ".join(filter(None, (doneText, self._failedChats(result)))))
 			self.refreshChats()
 
 		self._run(lambda: self.session.chatsAction(ids, action, seconds), done)
@@ -5963,7 +6202,7 @@ class ChatWindow(wx.Dialog):
 				message += ". " + _("{count} groups were kept: exit a group before deleting it").format(
 					count=result["skipped"]
 				)
-			ui.message(message)
+			ui.message(". ".join(filter(None, (message, self._failedChats(result)))))
 			self.refreshChats()
 
 		self._run(lambda: self.session.chatsAction([c["id"] for c in chats], "delete"), done)
@@ -6289,8 +6528,14 @@ class ChatWindow(wx.Dialog):
 
 	def _onClose(self, evt: wx.CloseEvent) -> None:
 		self._keepDraft()
-		if self._recording or self._hasRecording:
-			self._run(self.session.cancelRecording)
+		if self._unsent.onPutBack == self._onPutBack:
+			self._unsent.onPutBack = None
+		# Those still waiting for one before them would never go out without the window.
+		for chatId, waiting in self._textQueue.items():
+			self._unsent.putBack(chatId, waiting)
+		self._textQueue.clear()
+		if self._recording or self._hasRecording or self._recordingStarting:
+			self._run(self.session.cancelRecording, onError=ignoreError)
 		self._stopPlayback()
 		if self._ackTimer is not None:
 			self._ackTimer.Stop()
@@ -6525,7 +6770,7 @@ class ContactInfoDialog(ActsAfterClosing, wx.Dialog):
 			# Translators: Said when a group in common with a contact has no chat on this computer to open.
 			ui.message(_("This group's chat is not here"))
 			return
-		self.closeThen(lambda: window.openChat(window._chatById(group["id"], group["title"])))
+		self.closeThen(lambda: window._openChatById(group["id"]))
 
 	def _setPeople(self, info: dict) -> None:
 		self._people = info.get("participants") or []

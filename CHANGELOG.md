@@ -10,6 +10,23 @@ Fixed in sending:
 - Messages, files and voice notes to a person could fail with "Something went wrong" (in NVDA's log: "Lid is
   missing in chat table") after WhatsApp moved the chat from their phone number to its newer hidden id. They now go
   to the chat WhatsApp keeps for that person, and the window goes on in it.
+- When WhatsApp does not send something, the add-on says why where it knows: you blocked the person, no connection,
+  the limit of new people you can write to, or a chat you may not write in. WhatsApp itself only said ERROR_UNKNOWN;
+  what really went wrong inside is now said, and written to NVDA's log without anyone's number.
+- Audio sent with Attach, Audio works for more files. WAV, FLAC and other sounds WhatsApp does not take as audio are
+  turned into its own format first, up to 30 minutes long. For those that cannot be, such as AMR, the add-on says to
+  attach them as a document; choosing the same file again as a document now sends it as one.
+- Files are off the list as soon as they are being sent, so Enter meanwhile does not show or send them again. Those
+  that fail come back, also when you went to another chat or closed the window: they wait in the chat they are for.
+- A message that fails comes back with the message it replies to and the people it mentions.
+- Something that is still on its way after a long wait, as without a connection, is no longer reported as failed. It
+  was offered to be sent again, and then could arrive twice. Large files have longer to be sent.
+- Leaving a chat, or closing the window, no longer throws away a voice note that is being sent. One that could not be
+  sent can be sent again.
+- Unplugging the microphone while recording keeps what was recorded. Recording stops a voice message that is playing,
+  and closing the chat while the microphone opens no longer leaves it on.
+- Bold, italic, emoji and mentions go where the caret is, also after an emoji in the same message.
+- Two people with the same name can both be mentioned, and people can be mentioned while editing a message.
 
 Lighter on slow computers and slow connections:
 
@@ -29,6 +46,13 @@ Lighter on slow computers and slow connections:
   lists of messages and chats were drawn again after every single line that changed; now only the lines that
   changed are touched, and the list is drawn once.
 
+Fixed in calls:
+
+- Joining a group's call from Calls or the group's menu really joins it. "Joining…" was said, but WhatsApp only opened
+  the call's lobby, where it waits for a second Join on a screen nobody sees. When joining does not work, that is said.
+- Calling back a group whose call you missed joins that call when it still goes on, instead of starting another.
+- A call you join no longer rings and is no longer announced as an incoming one.
+
 Lighter during calls:
 
 - The call window goes away as soon as you hang up or decline, instead of staying a few seconds more. "Call ended" is
@@ -46,6 +70,11 @@ Lighter during calls:
 
 Also new:
 
+- **Join requests** in Manage group, for a group's admins: the people who asked to join, since when, and who wants them
+  added. Check one or more with Space, then approve or decline them. Enter on "Budi asked to join the group" in the
+  chat opens the list too. New requests are read out as new messages are.
+- People who join and leave, and other changes to the group that is open, are read out as they happen. In the
+  settings, under Reading out and hints, you can have this for all groups that are not muted, or for none.
 - A voice note sent while you are replying to a message is now a reply to it, as text and files already were.
 - Files you attach or paste are shown before they are sent, as in WhatsApp: each one's name, kind, size, and its
   length, picture size or number of pages, with a caption of its own. Open a file to check it, remove it, add
@@ -73,8 +102,12 @@ Fixed in groups:
   when they open. They could show a very old description, kept on this computer. If WhatsApp does not answer
   within 10 seconds, they open anyway and say the description may be out of date.
 - What changes in a group is now in its messages, as in WhatsApp: who was added, removed, joined or became an admin, a
-  new name, description or photo, the group's settings, and disappearing messages. They are lines to read, not
-  announced as messages, and they do not count as unread.
+  new name, description or photo, the group's settings, and disappearing messages. They are lines to read, and they do
+  not count as unread.
+- Nor are any of them left out now: people who joined through a community, requests to join, requests taken back or
+  declined, and settings WhatsApp has no words for. Some that WhatsApp shows were hidden before.
+- A line about you and others, such as "Budi added you, Sari", names the others too.
+- The open group's name, and whether you may write in it, follow changes made while it is open.
 
 Fixed in mentions:
 
@@ -96,6 +129,31 @@ Fixed in statuses:
 - When a status's sound takes long to arrive, "Loading…" is said, and when it cannot be played, that is said
   too. It used to stay silent.
 - In chats too, a voice message you left while it was loading no longer starts playing later.
+
+Fixed in the window and the connection:
+
+- The hidden browser now promises to keep WhatsApp's data, the login among it. WhatsApp asked for this, but a hidden
+  browser refuses it unless it is allowed, and may then remove that data by itself when the disk is nearly full.
+- WhatsApp is given more time to write everything down when it is closed fully, before its browser is ended.
+- When WhatsApp opens on its login page but still knows the account, the add-on first waits whether it goes on to the
+  chats. If it does ask to be linked again, NVDA's log says what is left of its data.
+- The menu of a line such as "Budi joined the group" opens, with Copy, and Join requests where someone asks to join.
+  Alt+R and Alt+Y on such a line say why they do nothing.
+- NVDA no longer waits, silent, for the hidden browser when you exit it while WhatsApp is still starting.
+- Pressing NVDA+Shift+W again while the first setup or the linking is open goes back to that dialog, not a second one.
+- Enter on a starred, pinned or found message goes to it however old it is, and archived chats opened from there or from
+  groups in common have their full menu.
+- Deleting a message no longer moves you when you went on to another one meanwhile, and the count of selected messages
+  and chats is right after some of them are gone.
+- Archiving, muting or deleting several chats, and removing a group's member, say so when WhatsApp did not do it.
+- A mistake in a poll or event no longer closes the dialog with all you typed. An event may end after midnight.
+- A privacy setting WhatsApp did not tell is "Not known" and stays as it is. It could become "Everyone" on Save.
+- Closing WhatsApp fully or changing how it is reached no longer keeps NVDA silent while the browser closes, and WhatsApp
+  does not start again by itself after it. When starting again after it stopped fails, that is said.
+- Unlinking closes the window of the account that is gone.
+- The add-on also starts where an antivirus program keeps its helper program from running.
+- A chat's own notification rule stays when WhatsApp moves the chat to another id.
+- A quoted voice message says how long it is, and a quoted poll or event what it is about.
 
 Fixed after a change in WhatsApp:
 

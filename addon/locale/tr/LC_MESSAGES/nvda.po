@@ -117,8 +117,8 @@ msgstr "WhatsApp Web {browser} tarayıcısında açık değil. web.whatsapp.com 
 msgid "The microphone could not be used ({reason}). Check that WhatsApp Web may use the microphone in {browser}, and that no other program is holding it."
 msgstr "Mikrofon kullanılamadı ({reason}). {browser} tarayıcısında WhatsApp Web'in mikrofon izni olduğundan ve mikrofonu başka bir programın kullanmadığından emin olun."
 
-msgid "WhatsApp did not send it ({reason})."
-msgstr "WhatsApp gönderemedi ({reason})."
+msgid "WhatsApp did not send it ({reason}). If this goes on, close WhatsApp fully with NVDA+Alt+Backspace, then open it again"
+msgstr "WhatsApp gönderemedi ({reason}). Bu devam ederse WhatsApp'ı NVDA+Alt+Backspace ile tamamen kapatıp yeniden açın"
 
 msgid "WhatsApp"
 msgstr "WhatsApp"
@@ -3361,3 +3361,168 @@ msgstr "Topluluk açıklamasını değiştirdiniz"
 
 msgid "{name} changed the community description"
 msgstr "{name} topluluk açıklamasını değiştirdi"
+
+msgid "{name} withdrew or declined a request to join"
+msgstr "{name} bir katılma isteğini geri çekti veya reddetti"
+
+msgid "You withdrew or declined a request to join"
+msgstr "Bir katılma isteğini geri çektiniz veya reddettiniz"
+
+msgid "only admins can send earlier messages to new members"
+msgstr "yeni üyelere önceki mesajları yalnızca yöneticiler gönderebilir"
+
+msgid "all members can send earlier messages to new members"
+msgstr "yeni üyelere önceki mesajları tüm üyeler gönderebilir"
+
+msgid "the questions for people who want to join"
+msgstr "katılmak isteyenlere sorulan sorular"
+
+msgid "messages forwarded many times are allowed"
+msgstr "birçok kez iletilen mesajlara izin veriliyor"
+
+msgid "messages forwarded many times are not allowed"
+msgstr "birçok kez iletilen mesajlara izin verilmiyor"
+
+msgid "members can report messages to the admins"
+msgstr "üyeler mesajları yöneticilere bildirebilir"
+
+msgid "members cannot report messages to the admins"
+msgstr "üyeler mesajları yöneticilere bildiremez"
+
+msgid "the group is hidden in the community"
+msgstr "grup toplulukta gizli"
+
+msgid "the usual reactions"
+msgstr "varsayılan ifadeler"
+
+msgid "other reactions to choose from"
+msgstr "seçilebilecek başka ifadeler"
+
+msgid "It is still being sent. WhatsApp sends it when it can, so do not send it again"
+msgstr "Hâlâ gönderiliyor. WhatsApp mümkün olduğunda gönderecek, tekrar göndermeyin"
+
+msgid "&Check all"
+msgstr "&Tümünü işaretle"
+
+msgid "You asked to join the group"
+msgstr "Gruba katılmak istediniz"
+
+msgid "{name} asked to join the group"
+msgstr "{name} gruba katılmak istiyor"
+
+msgid "You asked to add {names}"
+msgstr "Şu kişilerin eklenmesini istediniz: {names}"
+
+msgid "{name} asked to add {names}"
+msgstr "{name} şu kişilerin eklenmesini istiyor: {names}"
+
+msgid "You blocked this contact. Unblock them to send messages"
+msgstr "Bu kişiyi engellediniz. Mesaj göndermek için engelini kaldırın"
+
+msgid "This message is no longer in the chat"
+msgstr "Bu mesaj artık sohbette yok"
+
+msgid "{count} were no longer waiting"
+msgstr "{count} kişi artık beklemiyordu"
+
+msgid "Nobody is waiting to join"
+msgstr "Katılmayı bekleyen kimse yok"
+
+msgid "you"
+msgstr "siz"
+
+msgid "&Join requests…"
+msgstr "Katılma &istekleri…"
+
+msgid "Decline {count} requests?"
+msgstr "{count} istek reddedilsin mi?"
+
+msgid "WhatsApp did not say who is waiting to join. Try again"
+msgstr "WhatsApp kimlerin katılmayı beklediğini bildirmedi. Tekrar deneyin"
+
+msgid "&Requests (Space checks):"
+msgstr "İ&stekler (Boşluk işaretler):"
+
+msgid "Requests to join"
+msgstr "Katılma istekleri"
+
+msgid "Requests to join {name}"
+msgstr "{name} için katılma istekleri"
+
+msgid "&Approve"
+msgstr "&Onayla"
+
+msgid "&Decline"
+msgstr "&Reddet"
+
+msgid "{count} approved"
+msgstr "{count} onaylandı"
+
+msgid "{count} declined"
+msgstr "{count} reddedildi"
+
+msgid "{count} checked"
+msgstr "{count} işaretlendi"
+
+msgid "not approved, the group is full: {names}"
+msgstr "grup dolu olduğu için onaylanmadı: {names}"
+
+msgid "WhatsApp refused: {names}"
+msgstr "WhatsApp kabul etmedi: {names}"
+
+msgid "{name} wants to add them"
+msgstr "{name} eklemek istiyor"
+
+msgid "Only the group's admins can answer requests to join"
+msgstr "Katılma isteklerini yalnızca grup yöneticileri yanıtlayabilir"
+
+msgid "Many people are joining the group at once"
+msgstr "Aynı anda birçok kişi gruba katılıyor"
+
+msgid "New community members are no longer added here: the group is full"
+msgstr "Yeni topluluk üyeleri artık buraya eklenmiyor: grup dolu"
+
+msgid "{count} chats could not be changed"
+msgstr "{count} sohbet değiştirilemedi"
+
+msgid "WhatsApp did not do this: {action}"
+msgstr "WhatsApp bunu yapmadı: {action}"
+
+msgid "WhatsApp did not send it: it does not allow you to write in this chat"
+msgstr "WhatsApp göndermedi: bu sohbete yazmanıza izin vermiyor"
+
+msgid "WhatsApp did not send it: you wrote to as many new people as WhatsApp allows for now"
+msgstr "WhatsApp göndermedi: şimdilik yazabileceğiniz yeni kişi sınırına ulaştınız"
+
+msgid "WhatsApp did not send it: its server did not answer. Check the internet connection"
+msgstr "WhatsApp göndermedi: sunucusu yanıt vermedi. İnternet bağlantısını kontrol edin"
+
+msgid "WhatsApp did not answer in time. Try again"
+msgstr "WhatsApp zamanında yanıt vermedi. Tekrar deneyin"
+
+msgid "WhatsApp cannot send this file that way. Attach it again as a document"
+msgstr "WhatsApp bu dosyayı bu şekilde gönderemiyor. Belge olarak yeniden ekleyin"
+
+msgid "{count} files not sent. Enter in the message box shows them"
+msgstr "{count} dosya gönderilmedi. Mesaj kutusunda Enter bunları gösterir"
+
+msgid "{sent} of {count} sent. The rest waits in {chat}"
+msgstr "{count} dosyadan {sent} tanesi gönderildi. Kalanlar {chat} sohbetinde bekliyor"
+
+msgid "Read out who &joins and leaves groups, and changes to them:"
+msgstr "Gruplara &katılan ve ayrılanları, gruptaki değişiklikleri seslendir:"
+
+msgid "All groups that are not muted"
+msgstr "Sessize alınmamış tüm gruplar"
+
+msgid "Recording stopped: the microphone is gone"
+msgstr "Kayıt durdu: mikrofon bağlantısı kesildi"
+
+msgid "Not known"
+msgstr "Bilinmiyor"
+
+msgid "This call has already ended"
+msgstr "Bu arama zaten sona erdi"
+
+msgid "This line is about the group. It cannot be replied or reacted to"
+msgstr "Bu satır grupla ilgili. Yanıtlanamaz ve ifade bırakılamaz"

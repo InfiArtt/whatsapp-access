@@ -23,9 +23,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import cdp, fileSafety
+from .unsent import Unsent
 
 EVENT_BINDING = "__waAccessEvent"
 READY_TIMEOUT_SECONDS = 60.0
+# How long WhatsApp must ask to be linked, while it still knows an account, before the user is asked.
+LINK_SETTLES_SECONDS = 15
 # Once WhatsApp is connected, it may still be loading the chats, which on a slow computer or a first
 # sync of many chats takes minutes: the wait goes on this long while it does, within the plugin's
 # CONNECT_STALE_SECONDS, after which it would start again.
@@ -169,7 +172,7 @@ class WhatsAppError(Exception):
 	"""Something went wrong. code says what, for the add-on to explain to the user.
 
 	Codes: noBrowser, refused, approvalTimedOut, noWhatsAppTab, notReady, disconnected, chatNotFound, emptyMessage, sendFailed,
-	microphone, notRecording, noRecording, emptyRecording, mediaGone, noDownload, downloadTooLarge, saveFailed,
+	sendPending (it may still go out), notAccepted, timedOut, microphone, notRecording, noRecording, emptyRecording, mediaGone, noDownload, downloadTooLarge, saveFailed,
 	notMarked, failed.
 	"""
 
@@ -188,6 +191,7 @@ def _codeFromPageError(description: str) -> WhatsAppError:
 		"chatNotFound",
 		"emptyMessage",
 		"sendFailed",
+		"notAccepted",
 		"microphone",
 		"notRecording",
 		"noRecording",
@@ -218,11 +222,19 @@ def _codeFromPageError(description: str) -> WhatsAppError:
 		"channelNotFound",
 		"callInProgress",
 		"callLinkFailed",
+		"noOngoingCall",
 		"notReady",
+		"notAdmin",
+		"requestsUnavailable",
 	}
 	if code in known:
 		return WhatsAppError(code, detail)
 	return WhatsAppError("failed", description[:500])
+
+
+def uploadSeconds(size: int) -> float:
+	"""How long to wait for a file of this many bytes to be sent, on a connection of about 0.5 Mbit/s."""
+	return 300 + size / 60_000
 
 
 def stillLoadingChats(state: dict, waited: float) -> bool:
@@ -359,6 +371,8 @@ class WhatsAppSession:
 		self._previewTargetId: str | None = None
 		self._previewSessionId: str | None = None
 		self._openingPreview = False
+		self.unsent = Unsent()
+		"""What the user wrote or chose and has not sent; here, so it outlives the window."""
 		self._previewLock = threading.Lock()
 		# Counts videos opened and closed, so that closing one never closes a later one.
 		self._previewGeneration = 0
@@ -437,7 +451,12 @@ class WhatsAppSession:
 					# The hidden browser cannot ask the user; WhatsApp may use the microphone, nothing else may.
 					connection.call(
 						"Browser.grantPermissions",
-						{"origin": hidden.url.rstrip("/"), "permissions": ["audioCapture", "notifications"]},
+						{
+							"origin": hidden.url.rstrip("/"),
+							# durableStorage: WhatsApp asks the browser to keep its data, the login among it, and a
+							# hidden browser says no by itself. Data not kept may be removed when the disk is full.
+							"permissions": ["audioCapture", "notifications", "durableStorage"],
+						},
 					)
 					# WhatsApp's tab must be the one in front: Chromium does not load media in a tab behind
 					# another, so voice messages never started. Blank tabs gathered in the profile (it reopens
@@ -482,6 +501,42 @@ class WhatsAppSession:
 			self.close()
 			raise
 
+	def _applySettings(self) -> None:
+		"""Tell a page that was just loaded what the user's settings are. One that WhatsApp changed so that it
+		cannot be set does not keep the rest from working."""
+		sound = {
+			"microphone": self.callAudio[0],
+			"processing": self.callAudio[1],
+			"speaker": self.speaker,
+			"volume": self.callVolume / 100,
+		}
+		for name, apply in (
+			("notifications", lambda: self.setQuietNotifications(self.quietWhatsAppNotifications)),
+			("numbers", lambda: self.setShowNumbers(self.showNumbers)),
+			("low data", lambda: self._hiddenBrowser and self._bridge("setLowData", True)),
+			("lasting storage", lambda: self._hiddenBrowser and self._keepLogin()),
+			("call sound", lambda: self._bridge("setCallAudio", sound)),
+		):
+			try:
+				apply()
+			except WhatsAppError as e:
+				if e.code == "disconnected":
+					raise
+				_log.warning(f"WhatsApp Access: could not set {name}: {e}")
+
+	def _keepLogin(self) -> None:
+		"""Have the browser keep WhatsApp's data, with the login in it, also when the disk is nearly full."""
+		if not self._bridge("keepStorage"):
+			_log.warning("WhatsApp Access: the browser does not promise to keep the WhatsApp login")
+
+	def storageState(self) -> dict:
+		"""What is left of WhatsApp's data in the browser, for the log when it asks to be linked: the names of
+		its databases, whether the browser promised to keep them, and whether it knows an account."""
+		try:
+			return self._evaluate("window.__waAccess.storageState()") or {}
+		except WhatsAppError as e:
+			return {"error": e.code}
+
 	def installBridge(self) -> str:
 		"""Install pageBridge.js and wait until WhatsApp has loaded its chats.
 
@@ -495,6 +550,7 @@ class WhatsAppSession:
 		started = time.monotonic()
 		deadline = started + READY_TIMEOUT_SECONDS
 		progress, progressAt = None, started
+		linkAskedAt: float | None = None
 		while True:
 			# The page may still be loading, or loading again: install the bridge until it is there. A bridge
 			# from another version of the add-on, left in a page that stayed open, is replaced: the new
@@ -510,9 +566,15 @@ class WhatsAppSession:
 				if e.code == "disconnected":
 					raise
 				state = {}
-			if state.get("needsLink"):
-				self.linked = False
-				return "needsLink"
+			if not state.get("needsLink"):
+				linkAskedAt = None
+			else:
+				# With an account still noted here, WhatsApp may only be passing through its login page on the way
+				# to the chats: the user is asked to link again only when it stays there.
+				linkAskedAt = linkAskedAt or time.monotonic()
+				if not state.get("account") or time.monotonic() - linkAskedAt >= LINK_SETTLES_SECONDS:
+					self.linked = False
+					return "needsLink"
 			if state.get("ready") and self._evaluate("window.__waAccess.install()"):
 				self.linked = True
 				self.missingFeatures = list(self._evaluate("window.__waAccess.missingFeatures()") or [])
@@ -520,19 +582,7 @@ class WhatsAppSession:
 					_log.warning(
 						f"WhatsApp Access: WhatsApp changed; turned off: {'; '.join(self.missingFeatures)}"
 					)
-				self.setQuietNotifications(self.quietWhatsAppNotifications)
-				self.setShowNumbers(self.showNumbers)
-				if self._hiddenBrowser:
-					self._bridge("setLowData", True)
-				self._bridge(
-					"setCallAudio",
-					{
-						"microphone": self.callAudio[0],
-						"processing": self.callAudio[1],
-						"speaker": self.speaker,
-						"volume": self.callVolume / 100,
-					},
-				)
+				self._applySettings()
 				return "ready"
 			try:
 				latest = self._evaluate(PAGE_PROGRESS)
@@ -769,17 +819,37 @@ class WhatsAppSession:
 			if auxData.get("isDefault") and isWhatsApp and auxData.get("frameId") == self._targetId:
 				# The page's own frame: in Chromium a page's main frame has the page target's id.
 				self._mainContextId = context.get("id")
+				isPage = True
+			else:
+				isPage = False
 			if auxData.get("isDefault") and isWhatsApp:
 				# The page was loaded again: install the bridge again, off the reader thread.
-				threading.Thread(target=self._reinstall, name="whatsAppAccess.reinstall", daemon=True).start()
+				threading.Thread(
+					target=self._reinstall, args=(isPage,), name="whatsAppAccess.reinstall", daemon=True
+				).start()
 
-	def _reinstall(self) -> None:
-		try:
-			self.installBridge()
+	def _reinstall(self, isPage: bool) -> None:
+		"""
+		:param isPage: The page itself was loaded, not only a frame in it.
+		"""
+		if isPage and self._inCall:
+			# A call does not outlive the page it was in, and the new page knows nothing of it.
+			self._inCall = False
 			if self._onEvent is not None:
-				self._onEvent({"type": "chatsChanged"})
-		except (WhatsAppError, cdp.CdpError):
-			pass
+				self._onEvent({"type": "call", "call": None})
+		try:
+			state = self.installBridge()
+		except (WhatsAppError, cdp.CdpError) as e:
+			if self.connected:
+				_log.warning(
+					f"WhatsApp Access: WhatsApp loaded its page again, and the add-on could not follow: {e}"
+				)
+			return
+		self.linked = state == "ready"
+		if self._onEvent is not None:
+			if isPage:
+				self._onEvent({"type": "pageReloaded", "ready": self.linked})
+			self._onEvent({"type": "chatsChanged"})
 
 	def _handleClose(self) -> None:
 		self._lost()
@@ -787,6 +857,7 @@ class WhatsAppSession:
 	def _lost(self) -> None:
 		wasConnected = self._sessionId is not None
 		self._sessionId = None
+		self._inCall = False
 		connection, self._connection = self._connection, None
 		if connection is not None and not connection.closed:
 			# WhatsApp's page detached while the browser stayed: let go of the connection rather than leave
@@ -808,6 +879,8 @@ class WhatsAppSession:
 			return connection.call(method, params, sessionId, timeout)
 		except cdp.Disconnected as e:
 			raise WhatsAppError("disconnected", str(e)) from e
+		except cdp.TimedOut as e:
+			raise WhatsAppError("timedOut", str(e)) from e
 		except cdp.CdpError as e:
 			raise WhatsAppError("failed", str(e)) from e
 
@@ -840,6 +913,19 @@ class WhatsAppSession:
 				return self._evaluate(expression, timeout)
 			raise
 
+	def _send(self, function: str, *args: Any, timeout: float) -> Any:
+		"""A bridge call that sends something. WhatsApp goes on with it when the add-on stops waiting, such as
+		without a connection: that is sendPending, not a failure, or the user would send it twice."""
+		try:
+			return self._bridge(function, *args, timeout=timeout)
+		except WhatsAppError as e:
+			if e.code == "timedOut":
+				raise WhatsAppError("sendPending") from e
+			if e.code == "sendFailed":
+				# WhatsApp's reasons, which name nobody; the user hears them in short.
+				_log.warning(f"WhatsApp Access: {function}: WhatsApp did not send it: {e.detail}")
+			raise
+
 	def chats(self, archived: bool = False) -> list[dict]:
 		return self._bridge("chats", {"archived": archived})
 
@@ -850,14 +936,15 @@ class WhatsAppSession:
 	def messages(self, chatId: str, count: int = 50) -> list[dict]:
 		return self._bridge("messages", chatId, count, timeout=60)
 
-	def loadEarlier(self, chatId: str, beforeId: str) -> list[dict]:
-		return self._bridge("loadEarlier", chatId, beforeId, timeout=60)
+	def loadEarlier(self, chatId: str, beforeId: str, beforeTime: float = 0) -> list[dict]:
+		"""beforeTime is the time of that message, for when it is gone meanwhile."""
+		return self._bridge("loadEarlier", chatId, beforeId, beforeTime, timeout=60)
 
 	def sendText(
 		self, chatId: str, text: str, quotedId: str = "", mentions: list[dict] | None = None
 	) -> None:
 		"""Send text, as a reply to quotedId if given. mentions are {id, name} of people written as "@name"."""
-		self._bridge("sendText", chatId, text, quotedId, mentions or [], timeout=60)
+		self._send("sendText", chatId, text, quotedId, mentions or [], timeout=60)
 
 	def mentionChoices(self, chatId: str) -> dict:
 		"""people: a group's people, for @mentions; everyone: whether the user may write @all."""
@@ -881,7 +968,7 @@ class WhatsAppSession:
 
 		Fails with cannotForward when none of them may be.
 		"""
-		return self._bridge("forward", messageIds, chatIds, timeout=120)
+		return self._send("forward", messageIds, chatIds, timeout=120)
 
 	def messageReceipts(self, messageId: str) -> dict:
 		"""For one of the user's messages: who received, read and played it, and when."""
@@ -932,7 +1019,7 @@ class WhatsAppSession:
 
 	def sendReply(self, messageId: str, text: str) -> None:
 		"""Replies to a community announcement, as WhatsApp's replies view does."""
-		self._bridge("sendReply", messageId, text, timeout=60)
+		self._send("sendReply", messageId, text, timeout=60)
 
 	def markAllRead(self) -> int:
 		"""Marks every unread chat read, archived ones too, and sends read receipts. Returns how many."""
@@ -959,8 +1046,9 @@ class WhatsAppSession:
 	def star(self, messageId: str, starred: bool) -> None:
 		self._bridge("star", messageId, starred)
 
-	def editText(self, messageId: str, text: str) -> None:
-		self._bridge("editText", messageId, text, timeout=60)
+	def editText(self, messageId: str, text: str, mentions: list[dict] | None = None) -> None:
+		"""mentions: the people added while editing, as for sendText. Those it had stay while they are written."""
+		self._bridge("editText", messageId, text, mentions or [], timeout=60)
 
 	def deleteMessage(self, messageId: str, forEveryone: bool) -> dict | None:
 		"""Delete a message for the user, or for everyone.
@@ -1038,6 +1126,18 @@ class WhatsAppSession:
 		"""Returns chatId, and failed: how many people could not be added (WhatsApp offers to invite them)."""
 		return self._bridge("createGroup", title, contactIds, timeout=90)
 
+	def joinRequests(self, chatId: str) -> list[dict]:
+		"""Who asked to join a group the user is an admin of, the longest waiting first: id, name, t, and
+		addedBy when someone in the group asked for them."""
+		return self._bridge("joinRequests", chatId, timeout=60) or []
+
+	def answerJoinRequests(self, chatId: str, ids: list[str], approve: bool) -> dict:
+		"""Let people in who asked to join, or not.
+
+		:return: done and gone (no longer waiting), as counts; failed, names; code, WhatsApp's error for those.
+		"""
+		return self._bridge("answerJoinRequests", chatId, ids, approve, timeout=120) or {}
+
 	def changeParticipants(self, chatId: str, action: str, ids: list[str]) -> int:
 		"""add, remove, promote or demote; returns how many could not be done."""
 		return int(self._bridge("changeParticipants", chatId, action, ids, timeout=60) or 0)
@@ -1083,7 +1183,7 @@ class WhatsAppSession:
 	# More for messages
 
 	def sendPoll(self, chatId: str, question: str, options: list[str], single: bool) -> None:
-		self._bridge("sendPoll", chatId, question, options, single, timeout=60)
+		self._send("sendPoll", chatId, question, options, single, timeout=60)
 
 	def pinMessage(self, messageId: str, duration: str | None) -> None:
 		"""duration is day, week or month; None unpins."""
@@ -1094,14 +1194,14 @@ class WhatsAppSession:
 
 	def replyPrivately(self, messageId: str, text: str) -> dict:
 		"""Sends text to the group message's sender, quoting it; returns that chat."""
-		return self._bridge("replyPrivately", messageId, text, timeout=60)
+		return self._send("replyPrivately", messageId, text, timeout=60)
 
 	def reactionDetails(self, messageId: str) -> list[dict]:
 		"""Each emoji with its people: name, isMe, t."""
 		return self._bridge("reactionDetails", messageId, timeout=30)
 
 	def sendContacts(self, chatId: str, contactIds: list[str]) -> None:
-		self._bridge("sendContacts", chatId, contactIds, timeout=60)
+		self._send("sendContacts", chatId, contactIds, timeout=60)
 
 	def stickers(self) -> list[dict]:
 		"""Favorite, then recent stickers: kind, index, label, pack, animated."""
@@ -1109,7 +1209,7 @@ class WhatsAppSession:
 
 	def sendSticker(self, chatId: str, kind: str, index: int, key: str = "") -> None:
 		"""Send one of the stickers listed by stickers(). key, from that list, finds it even if it moved."""
-		self._bridge("sendSticker", chatId, kind, index, key, timeout=60)
+		self._send("sendSticker", chatId, kind, index, key, timeout=60)
 
 	def searchAll(self, query: str, page: int = 1) -> dict:
 		"""Messages in every chat containing query, each with chatTitle; done says there are no more."""
@@ -1177,8 +1277,9 @@ class WhatsAppSession:
 	def ongoingGroupCall(self, chatId: str) -> bool:
 		return bool(self._bridge("ongoingGroupCall", chatId))
 
-	def joinGroupCall(self, chatId: str) -> None:
-		self._bridge("joinGroupCall", chatId, timeout=60)
+	def joinGroupCall(self, chatId: str, callId: str = "") -> None:
+		"""Join the call going on in the chat; callId tells which, when there are several."""
+		self._bridge("joinGroupCall", chatId, callId, timeout=60)
 
 	def joinCallLink(self, token: str) -> None:
 		"""Joins a call from its call link's token, with the camera off."""
@@ -1236,7 +1337,7 @@ class WhatsAppSession:
 				while chunk := file.read(UPLOAD_CHUNK_BYTES):
 					self._bridge("uploadChunk", uploadId, base64.b64encode(chunk).decode("ascii"))
 			name = os.path.basename(path)
-			self._bridge(
+			self._send(
 				"sendFile",
 				chatId,
 				uploadId,
@@ -1246,7 +1347,7 @@ class WhatsAppSession:
 				caption,
 				quotedId,
 				mentions or [],
-				timeout=300,
+				timeout=uploadSeconds(os.path.getsize(path)),
 			)
 		except BaseException:
 			try:
@@ -1397,7 +1498,9 @@ class WhatsAppSession:
 
 	def callState(self) -> dict | None:
 		"""The call ringing or in progress: name, incoming, ringing, connected, ended, video, group."""
-		return self._bridge("callState")
+		call = self._bridge("callState")
+		self._inCall = bool(call)
+		return call
 
 	def setCallAudio(self, microphone: str, processing: str, speaker: str | None = None) -> dict:
 		"""The microphone and speaker (by name; empty for the default) and sound processing for calls:
@@ -1472,14 +1575,20 @@ class WhatsAppSession:
 		return bool(self._bridge("isRecording"))
 
 	def sendRecording(self, chatId: str, quotedId: str = "") -> None:
-		self._bridge("sendRecording", chatId, quotedId, timeout=120)
+		self._send("sendRecording", chatId, quotedId, timeout=300)
 
 	def playRecording(self) -> None:
 		self._bridge("playRecording")
 
 	def playMessage(self, messageId: str, startAt: float = 0) -> None:
 		"""Play a voice message or a video's sound, from startAt seconds."""
-		self._bridge("playMessage", messageId, startAt, timeout=60)
+		try:
+			self._bridge("playMessage", messageId, startAt, timeout=SOUND_DOWNLOAD_SECONDS)
+		except WhatsAppError as e:
+			if e.code == "timedOut":
+				# It would otherwise start by itself later.
+				self.stopAudio()
+			raise
 
 	def startStatus(self, messageId: str) -> None:
 		"""Play a status's sound as playMessage does, without waiting until it is downloaded."""

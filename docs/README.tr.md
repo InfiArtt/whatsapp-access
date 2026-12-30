@@ -59,6 +59,11 @@ Down yüzde 10 değiştirir), **Mikrofon, hoparlör ve sesli mesajlar** ile **Ç
 kutulardaki **Tamam** değişikliklerinizi tutar, **İptal** geri alır; hepsini NVDA'nın **Tamam** veya
 **Uygula** düğmesi kaydeder.
 
+Bir grupta olanlar, örneğin katılan ve ayrılanlar, grubun mesajları arasında yer alır; açık grupta
+hemen seslendirilir. **Seslendirme ve ipuçları** altında bunu tüm gruplar için açabilir veya
+kapatabilirsiniz. Yöneticiler **Grubu yönet** altındaki **Katılma istekleri** listesinde kişileri
+Boşluk ile işaretleyip onaylayabilir veya reddedebilir; sohbetteki istekte Enter da bu listeyi açar.
+
 Aramalar veya başka bir özellik çalışmazsa Ctrl+8 bölümündeki **WhatsApp özelliklerini denetle**
 öğesini çalıştırabilirsiniz. Bu araç, eklentinin kullandığı WhatsApp Web özelliklerini kontrol eder.
 WhatsApp Web değişiklikleri eklentide güncelleme gerektirebilir.

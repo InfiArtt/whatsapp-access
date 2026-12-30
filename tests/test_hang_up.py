@@ -168,3 +168,22 @@ def test_nothing_to_hang_up(calls):
     assert not calls.hangUp()
     calls.onCall({**CALL, "connected": False, "ended": True})
     assert not calls.hangUp()
+
+
+def test_a_call_the_user_joins_does_not_ring(calls, monkeypatch):
+    rings = []
+    monkeypatch.setattr(sys.modules["whatsAppAccess.sounds"], "startRing", lambda *a: rings.append(1))
+    joined = {**CALL, "incoming": True, "ringing": False, "connected": False}
+    calls.joining()
+    calls.onCall(joined)
+    assert rings == [] and calls.said == []
+    assert calls.window.focused == 1
+    calls.onCall({**joined, "connected": True})
+    assert calls.said == ["Connected"]
+    calls.onCall(None)
+    # The next one rings again, once, also when WhatsApp tells of it a moment before it rings.
+    calls.onCall({**joined, "id": "c2"})
+    assert rings == []
+    calls.onCall({**joined, "id": "c2", "ringing": True})
+    calls.onCall({**joined, "id": "c2", "ringing": True})
+    assert rings == [1]

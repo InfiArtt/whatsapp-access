@@ -7,6 +7,7 @@
 CONFIG_SECTION = "whatsAppAccess"
 
 ANNOUNCE_CHOICES = ("all", "personal", "openChat", "off")
+GROUP_EVENT_CHOICES = ("openChat", "all", "off")
 
 CONFIG_SPEC = {
 	"interfaceLanguage": 'option("nvda", "en", "tr", "id", default="nvda")',
@@ -20,6 +21,9 @@ CONFIG_SPEC = {
 	"setupDone": "boolean(default=False)",
 	# Which incoming messages NVDA reads out. Muted chats are never read out, except the open one.
 	"announce": 'option("all", "personal", "openChat", "off", default="all")',
+	# Which things that happen in groups, such as people joining and leaving, are read out: those of the open
+	# chat, of all groups that are not muted, or none. Requests to join are read out as messages are.
+	"groupEvents": 'option("openChat", "all", "off", default="openChat")',
 	# Record voice notes in stereo when the microphone has two channels. Off by default: WhatsApp on the
 	# iPhone does not play stereo voice notes, and says they are "no longer available". It was "stereo",
 	# on by default, until 0.6.5; the new name starts everyone in mono, whatever they had chosen.

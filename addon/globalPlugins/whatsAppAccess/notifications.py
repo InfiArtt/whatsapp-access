@@ -73,6 +73,14 @@ def saveRules(rules: dict[str, Rule]) -> str:
 	)
 
 
+def saysGroupEvent(rule: Rule | None, chat: dict, inOpenChat: bool, groupEvents: str) -> bool:
+	"""Whether something that happened in a group, such as someone joining, is read out. groupEvents is the
+	general setting: openChat, all or off."""
+	if groupEvents == "off" or (rule or Rule()).announce == "never":
+		return False
+	return inOpenChat or (groupEvents == "all" and not chat.get("muted") and not chat.get("archived"))
+
+
 def decide(
 	rule: Rule | None,
 	chat: dict,

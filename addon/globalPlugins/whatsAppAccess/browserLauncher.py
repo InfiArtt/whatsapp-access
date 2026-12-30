@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -290,6 +291,14 @@ def launchEnvironment(environ: dict[str, str] | None = None) -> dict[str, str]:
 	return environ
 
 
+def freeGigabytes(folder: str) -> float | None:
+	"""How much is free on the folder's drive, or None when Windows does not say."""
+	try:
+		return round(shutil.disk_usage(folder).free / 1024**3, 1)
+	except OSError:
+		return None
+
+
 def profileInUse(profileDir: str) -> bool:
 	"""Whether a browser still runs with this profile: Chromium keeps its lockfile open while it does."""
 	lock = Path(profileDir) / "lockfile"
@@ -415,6 +424,10 @@ def closeLeftovers(profileDir: str, executable: str) -> str:
 	return "; ".join(problems) or "it is still running"
 
 
+class BrokerBlocked(Exception):
+	"""Windows does not let the broker run; the browser can be started without it."""
+
+
 class HiddenBrowser:
 	"""One hidden browser process with the add-on's profile. start() waits until it answers on its pipe.
 
@@ -449,6 +462,13 @@ class HiddenBrowser:
 	def _executable(self) -> str:
 		return os.path.basename(self.browser.path)
 
+	def waitUntilIdle(self, seconds: float) -> bool:
+		"""Whether it is neither starting nor closing now, after waiting for that at most this long."""
+		if not self._lock.acquire(timeout=seconds):
+			return False
+		self._lock.release()
+		return True
+
 	def start(self) -> cdp.PipeBrowser:
 		"""Start the browser, or give the one already running, and wait until it answers.
 
@@ -470,13 +490,18 @@ class HiddenBrowser:
 					return cdp.PipeBrowser(target, transport, resumed=True)
 				try:
 					broker = browserBroker.brokerExecutable(self.dataDir)
-				except OSError as e:
+				except (OSError, subprocess.SubprocessError) as e:
 					_log.warning(
 						f"WhatsApp Access: the broker could not be made ({e}); the browser stops with NVDA"
 					)
 					broker = None
 				if broker is not None:
-					return cdp.PipeBrowser(target, self._startBrokered(broker))
+					try:
+						return cdp.PipeBrowser(target, self._startBrokered(broker))
+					except BrokerBlocked as e:
+						_log.warning(
+							f"WhatsApp Access: the broker cannot run here ({e}); the browser stops with NVDA"
+						)
 			leftover = self._prepareProfile()
 			transport, handles = cdp.PipeTransport.forChild()
 			info = subprocess.STARTUPINFO()
@@ -557,9 +582,15 @@ class HiddenBrowser:
 		commandLine = subprocess.list2cmdline(
 			launchArguments(self.browser, self.profileDir, browserBroker.PIPES_PLACEHOLDER)
 		)
-		state = browserBroker.startBroker(
-			broker, commandLine, self.dataDir, self._executable, env=launchEnvironment()
-		)
+		try:
+			state = browserBroker.startBroker(
+				broker, commandLine, self.dataDir, self._executable, env=launchEnvironment()
+			)
+		except browserBroker.BrokerError:
+			raise
+		except OSError as e:
+			# Windows does not run it, as when an antivirus program keeps it from running.
+			raise BrokerBlocked(str(e)) from e
 		self.brokerState = state
 		try:
 			transport, _welcome = browserBroker.connect(state)

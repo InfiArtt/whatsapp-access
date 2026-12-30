@@ -133,8 +133,8 @@ msgstr ""
 "Mikrofon tidak bisa dipakai ({reason}). Pastikan WhatsApp Web boleh memakai mikrofon di {browser}, dan "
 "tidak ada program lain yang sedang memakainya."
 
-msgid "WhatsApp did not send it ({reason})."
-msgstr "WhatsApp tidak mengirimnya ({reason})."
+msgid "WhatsApp did not send it ({reason}). If this goes on, close WhatsApp fully with NVDA+Alt+Backspace, then open it again"
+msgstr "WhatsApp tidak mengirimnya ({reason}). Kalau terus begini, tutup WhatsApp sepenuhnya dengan NVDA+Alt+Backspace, lalu buka lagi"
 
 msgid "WhatsApp"
 msgstr "WhatsApp"
@@ -3604,3 +3604,168 @@ msgstr "Anda mengubah deskripsi komunitas"
 
 msgid "{name} changed the community description"
 msgstr "{name} mengubah deskripsi komunitas"
+
+msgid "{name} withdrew or declined a request to join"
+msgstr "{name} membatalkan atau menolak permintaan bergabung"
+
+msgid "You withdrew or declined a request to join"
+msgstr "Anda membatalkan atau menolak permintaan bergabung"
+
+msgid "only admins can send earlier messages to new members"
+msgstr "hanya admin yang bisa mengirim pesan sebelumnya ke anggota baru"
+
+msgid "all members can send earlier messages to new members"
+msgstr "semua anggota bisa mengirim pesan sebelumnya ke anggota baru"
+
+msgid "the questions for people who want to join"
+msgstr "pertanyaan untuk orang yang ingin bergabung"
+
+msgid "messages forwarded many times are allowed"
+msgstr "pesan yang sering diteruskan diizinkan"
+
+msgid "messages forwarded many times are not allowed"
+msgstr "pesan yang sering diteruskan tidak diizinkan"
+
+msgid "members can report messages to the admins"
+msgstr "anggota bisa melaporkan pesan ke admin"
+
+msgid "members cannot report messages to the admins"
+msgstr "anggota tidak bisa melaporkan pesan ke admin"
+
+msgid "the group is hidden in the community"
+msgstr "grup disembunyikan di komunitas"
+
+msgid "the usual reactions"
+msgstr "reaksi yang biasa"
+
+msgid "other reactions to choose from"
+msgstr "pilihan reaksi yang lain"
+
+msgid "It is still being sent. WhatsApp sends it when it can, so do not send it again"
+msgstr "Masih dikirim. WhatsApp mengirimnya begitu bisa, jadi jangan dikirim lagi"
+
+msgid "&Check all"
+msgstr "&Centang semua"
+
+msgid "You asked to join the group"
+msgstr "Anda meminta bergabung ke grup"
+
+msgid "{name} asked to join the group"
+msgstr "{name} meminta bergabung ke grup"
+
+msgid "You asked to add {names}"
+msgstr "Anda meminta agar {names} ditambahkan"
+
+msgid "{name} asked to add {names}"
+msgstr "{name} meminta agar {names} ditambahkan"
+
+msgid "You blocked this contact. Unblock them to send messages"
+msgstr "Anda memblokir kontak ini. Buka blokirnya untuk mengirim pesan"
+
+msgid "This message is no longer in the chat"
+msgstr "Pesan ini sudah tidak ada di chat"
+
+msgid "{count} were no longer waiting"
+msgstr "{count} sudah tidak menunggu"
+
+msgid "Nobody is waiting to join"
+msgstr "Tidak ada yang menunggu untuk bergabung"
+
+msgid "you"
+msgstr "Anda"
+
+msgid "&Join requests…"
+msgstr "Permintaan &bergabung…"
+
+msgid "Decline {count} requests?"
+msgstr "Tolak {count} permintaan?"
+
+msgid "WhatsApp did not say who is waiting to join. Try again"
+msgstr "WhatsApp tidak memberi tahu siapa yang menunggu untuk bergabung. Coba lagi"
+
+msgid "&Requests (Space checks):"
+msgstr "&Permintaan (Spasi mencentang):"
+
+msgid "Requests to join"
+msgstr "Permintaan bergabung"
+
+msgid "Requests to join {name}"
+msgstr "Permintaan bergabung ke {name}"
+
+msgid "&Approve"
+msgstr "&Setujui"
+
+msgid "&Decline"
+msgstr "&Tolak"
+
+msgid "{count} approved"
+msgstr "{count} disetujui"
+
+msgid "{count} declined"
+msgstr "{count} ditolak"
+
+msgid "{count} checked"
+msgstr "{count} dicentang"
+
+msgid "not approved, the group is full: {names}"
+msgstr "tidak disetujui karena grup penuh: {names}"
+
+msgid "WhatsApp refused: {names}"
+msgstr "WhatsApp menolak: {names}"
+
+msgid "{name} wants to add them"
+msgstr "{name} ingin menambahkannya"
+
+msgid "Only the group's admins can answer requests to join"
+msgstr "Hanya admin grup yang bisa menjawab permintaan bergabung"
+
+msgid "Many people are joining the group at once"
+msgstr "Banyak orang bergabung ke grup sekaligus"
+
+msgid "New community members are no longer added here: the group is full"
+msgstr "Anggota baru komunitas tidak lagi ditambahkan ke sini: grup penuh"
+
+msgid "{count} chats could not be changed"
+msgstr "{count} chat tidak bisa diubah"
+
+msgid "WhatsApp did not do this: {action}"
+msgstr "WhatsApp tidak melakukannya: {action}"
+
+msgid "WhatsApp did not send it: it does not allow you to write in this chat"
+msgstr "WhatsApp tidak mengirimnya: Anda tidak diizinkan menulis di chat ini"
+
+msgid "WhatsApp did not send it: you wrote to as many new people as WhatsApp allows for now"
+msgstr "WhatsApp tidak mengirimnya: Anda sudah mencapai batas mengirim pesan ke orang baru untuk saat ini"
+
+msgid "WhatsApp did not send it: its server did not answer. Check the internet connection"
+msgstr "WhatsApp tidak mengirimnya: servernya tidak menjawab. Periksa koneksi internet"
+
+msgid "WhatsApp did not answer in time. Try again"
+msgstr "WhatsApp tidak menjawab tepat waktu. Coba lagi"
+
+msgid "WhatsApp cannot send this file that way. Attach it again as a document"
+msgstr "WhatsApp tidak bisa mengirim file ini dengan cara itu. Lampirkan lagi sebagai dokumen"
+
+msgid "{count} files not sent. Enter in the message box shows them"
+msgstr "{count} file belum terkirim. Enter di kotak pesan menampilkannya"
+
+msgid "{sent} of {count} sent. The rest waits in {chat}"
+msgstr "{sent} dari {count} terkirim. Sisanya menunggu di {chat}"
+
+msgid "Read out who &joins and leaves groups, and changes to them:"
+msgstr "Bacakan siapa yang &bergabung dan keluar dari grup, dan perubahan grup:"
+
+msgid "All groups that are not muted"
+msgstr "Semua grup yang tidak dibisukan"
+
+msgid "Recording stopped: the microphone is gone"
+msgstr "Rekaman berhenti: mikrofon terlepas"
+
+msgid "Not known"
+msgstr "Tidak diketahui"
+
+msgid "This call has already ended"
+msgstr "Panggilan ini sudah berakhir"
+
+msgid "This line is about the group. It cannot be replied or reacted to"
+msgstr "Baris ini tentang grup. Tidak bisa dibalas atau diberi reaksi"

@@ -199,7 +199,9 @@ class AttachmentDialog(wx.Dialog):
 			ui.message(_("Windows has no program to open {name}").format(name=self.current.name))
 
 	def _add(self) -> None:
-		self.addFiles([Attachment(path) for path in self._chooseFiles(self)])
+		# Added to documents, they go as documents too.
+		asDocument = all(item.kind == "document" for item in self.items)
+		self.addFiles([Attachment(path, asDocument=asDocument) for path in self._chooseFiles(self)])
 
 	def addFiles(self, new: list[Attachment]) -> None:
 		have = {os.path.normcase(item.path) for item in self.items}

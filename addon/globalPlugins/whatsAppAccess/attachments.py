@@ -8,6 +8,7 @@ No window here; attachmentDialog.py shows them.
 """
 
 import logging
+import mimetypes
 import os
 import threading
 from dataclasses import dataclass, field
@@ -22,6 +23,37 @@ _log = logging.getLogger(__name__)
 DETAILS_SECONDS = 4
 # System.Media.Duration counts in units of 100 nanoseconds.
 _DURATION_UNITS = 10_000_000
+
+
+# What each kind of file is called on the internet. Not asked of Windows, where any program may have changed it,
+# and where a sound such as .opus or .m4a often has no name or one WhatsApp does not know.
+_MIME_TYPES = {
+	".jpg": "image/jpeg",
+	".jpeg": "image/jpeg",
+	".png": "image/png",
+	".webp": "image/webp",
+	".gif": "image/gif",
+	".bmp": "image/bmp",
+	".mp4": "video/mp4",
+	".m4v": "video/mp4",
+	".3gp": "video/3gpp",
+	".mov": "video/quicktime",
+	".webm": "video/webm",
+	".mkv": "video/x-matroska",
+	".mp3": "audio/mpeg",
+	".m4a": "audio/mp4",
+	".aac": "audio/aac",
+	".ogg": "audio/ogg; codecs=opus",
+	".opus": "audio/ogg; codecs=opus",
+	".wav": "audio/wav",
+	".amr": "audio/amr",
+	".flac": "audio/flac",
+}
+
+
+def mimeType(path: str) -> str:
+	extension = os.path.splitext(path)[1].lower()
+	return _MIME_TYPES.get(extension) or mimetypes.guess_type(path)[0] or "application/octet-stream"
 
 
 @dataclass(eq=False)
@@ -68,6 +100,25 @@ class Attachment:
 
 	def isTooLarge(self, limit: int) -> bool:
 		return self.size is not None and self.size > limit
+
+
+def addTo(items: list[Attachment], new: list[Attachment]) -> list[Attachment]:
+	"""Add files to those about to be sent. One that is there already stays where it is, with its caption, and
+	goes as it was chosen now: a sound WhatsApp did not take as audio may be chosen again as a document.
+
+	:return: Those that were not there.
+	"""
+	have = {os.path.normcase(item.path): item for item in items}
+	added = []
+	for item in new:
+		known = have.get(os.path.normcase(item.path))
+		if known is None:
+			have[os.path.normcase(item.path)] = item
+			items.append(item)
+			added.append(item)
+		else:
+			known.asDocument = item.asDocument
+	return added
 
 
 def sizeText(size: int) -> str:

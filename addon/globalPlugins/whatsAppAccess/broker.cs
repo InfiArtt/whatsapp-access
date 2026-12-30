@@ -825,8 +825,9 @@ static class Broker
 		catch (Exception)
 		{
 		}
-		// Brave sometimes stays after its pipe closed, even after Browser.close.
-		if (Native.WaitForSingleObject(browserProcess, 5000) != 0)
+		// Brave sometimes stays after its pipe closed, even after Browser.close. On a busy or slow computer any
+		// browser may need long to write everything down, and WhatsApp's login is among it.
+		if (Native.WaitForSingleObject(browserProcess, 12000) != 0)
 		{
 			KillBrowser();
 		}

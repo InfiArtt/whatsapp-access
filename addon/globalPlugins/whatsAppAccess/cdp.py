@@ -381,6 +381,10 @@ class Disconnected(CdpError):
 	pass
 
 
+class TimedOut(CdpError):
+	"""The browser did not answer in time. What it was asked to do may still happen."""
+
+
 class CdpConnection:
 	"""One DevTools connection to a browser. Commands can be sent from any thread except the reader thread.
 
@@ -468,7 +472,7 @@ class CdpConnection:
 			except WebSocketError as e:
 				raise Disconnected(str(e)) from e
 			if not slot["done"].wait(timeout):
-				raise CdpError(f"{method} did not answer within {timeout:g} seconds")
+				raise TimedOut(f"{method} did not answer within {timeout:g} seconds")
 		finally:
 			with self._lock:
 				self._pending.pop(messageId, None)

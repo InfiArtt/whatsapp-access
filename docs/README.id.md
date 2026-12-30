@@ -142,7 +142,9 @@ pesan baru dan panggilan.
   pesan suara dan audio, dokumen, tautan, atau polling, termasuk yang lebih lama. Hasilnya tercantum di
   bawahnya, yang terbaru dulu: Enter menuju pesan itu di chat. Enter di kotak pencarian juga mencari
   teks itu di pesan yang lebih lama. Escape mengakhiri pencarian.
-- Pemberitahuan seperti "Anas menambahkan Qisti" dibacakan dengan kata-kata WhatsApp. Foto dan video
+- Apa yang terjadi di grup juga ada di antara pesannya, seperti "Anas menambahkan Qisti" atau "Budi bergabung
+  ke grup". Di grup yang sedang terbuka, itu juga langsung dibacakan; di pengaturan bisa dimatikan, atau
+  dinyalakan untuk semua grup. Foto dan video
   sekali lihat menyebut agar dibuka di ponsel, karena WhatsApp Web tidak bisa membukanya.
 
 **Opsi lainnya** berisi apa yang ada di menu chat dan info chat WhatsApp:
@@ -155,8 +157,11 @@ pesan baru dan panggilan.
   (kalau akun Anda punya), dan pesan sementara (mati, 24 jam, 7 hari, 90 hari);
 - di grup, **Kelola grup**, juga tombol di info grup: nama, deskripsi, dan foto grup, untuk semua anggota
   kecuali admin membatasinya; dan untuk admin, siapa yang boleh mengirim atau mengubah info,
-  persetujuan anggota baru, tautan undangan (salin atau atur ulang), menambah anggota, dan menu tiap
-  anggota untuk menjadikannya admin atau mengeluarkannya;
+  persetujuan anggota baru, permintaan bergabung, tautan undangan (salin atau atur ulang), menambah
+  anggota, dan menu tiap anggota untuk menjadikannya admin atau mengeluarkannya;
+- di **Permintaan bergabung** di sana, Spasi mencentang orangnya, lalu **Setujui** atau **Tolak** berlaku
+  untuk semua yang dicentang. Permintaan baru dibacakan seperti pesan, dan Enter padanya di chat membuka
+  daftar yang sama;
 - blokir atau buka blokir, laporkan, bersihkan chat, keluar dari grup atau hapus chat, masing-masing
   ditanyakan dulu.
 

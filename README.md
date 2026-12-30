@@ -141,7 +141,8 @@ background for new messages and calls.
   messages and audio, documents, links or polls, older ones included. What is found is listed below
   it, newest first: Enter goes to that message in the chat. Enter in the search box looks for the text
   in older messages too. Escape ends the search.
-- Notices such as "Anas added Qisti" are read in WhatsApp's words. Photos and videos that can be
+- What happens in a group is in its messages too, such as "Anas added Qisti" or "Budi joined the group". In the open
+  group it is also read out; the settings can turn that off, or on for every group. Photos and videos that can be
   viewed once say to open them on your phone, since WhatsApp Web cannot.
 
 **More options** holds what WhatsApp's chat menu and chat info hold:
@@ -153,8 +154,10 @@ background for new messages and calls.
   account has them), and disappearing messages (off, 24 hours, 7 days, 90 days);
 - in a group, **Manage group**, also a button in the group's info: its name, description and photo, for
   every member unless the admins keep that to themselves; and for admins who may send or edit, approving
-  new members, the invite link (copy or reset), adding members, and each member's menu to make them an
-  admin or remove them;
+  new members, the requests to join, the invite link (copy or reset), adding members, and each member's
+  menu to make them an admin or remove them;
+- in **Join requests** there, Space checks people, and **Approve** or **Decline** answers for all that are
+  checked. A new request is read out as a message is, and Enter on it in the chat opens the same list;
 - block or unblock, report, clear chat, exit group or delete chat, each asked before it is done.
 
 ### Writing and sending

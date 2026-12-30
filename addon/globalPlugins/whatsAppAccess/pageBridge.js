@@ -54,7 +54,7 @@
 		// there) and no chats. Being there means WhatsApp waits to be linked. Once linked it opens the app.
 		if (/^\/login(\/|$)/.test(location.pathname)) {
 			// Only once its linking code has loaded, so "Link with phone number" can start at once.
-			return { socket: "LOGIN_PAGE", needsLink: !!linkingApi(), ready: false };
+			return { socket: "LOGIN_PAGE", needsLink: !!linkingApi(), ready: false, account: hasAccount() };
 		}
 		let socket = "LOADING";
 		try {
@@ -63,7 +63,44 @@
 			// Not loaded yet.
 		}
 		const linked = socket !== "LOADING" && !String(socket).startsWith("UN") && socket !== "PAIRING";
-		return { socket: String(socket), needsLink: String(socket).startsWith("UNPAIRED"), ready: linked && ready() };
+		return {
+			socket: String(socket),
+			needsLink: String(socket).startsWith("UNPAIRED"),
+			ready: linked && ready(),
+			account: hasAccount(),
+		};
+	}
+
+	// Whether an account is still noted in this browser, as WhatsApp itself looks before it loads anything else.
+	// Logging out removes the note.
+	function hasAccount() {
+		try {
+			return !!(localStorage.getItem("last-wid-md") || localStorage.getItem("WALid"));
+		} catch (e) {
+			return false;
+		}
+	}
+
+	// Asks the browser to keep WhatsApp's data for good. Otherwise it may remove a site's databases when the disk
+	// is nearly full, and WhatsApp then asks to be linked again. WhatsApp asks once, perhaps before it was allowed.
+	async function keepStorage() {
+		const storage = navigator.storage;
+		if (!storage || !storage.persist) {
+			return false;
+		}
+		return (await storage.persisted()) || (await storage.persist());
+	}
+
+	// What is left of WhatsApp's data; no contents, only what is there.
+	async function storageState() {
+		const state = { page: location.pathname, account: hasAccount(), kept: null, databases: null };
+		try {
+			state.kept = await navigator.storage.persisted();
+			state.databases = (await indexedDB.databases()).map((d) => d.name).sort();
+		} catch (e) {
+			state.error = String(e && e.name);
+		}
+		return state;
 	}
 
 	// Asks WhatsApp for the 8-character code to type on the phone, instead of scanning the QR code.
@@ -183,7 +220,15 @@
 	// once it is sent, so its window goes on in the chat the message is in.
 	async function sendIn(asked, send) {
 		const chat = await chatToSendTo(asked);
-		const result = await send(chat);
+		await watchSending();
+		sendErrors.delete(String(chat.id));
+		let result;
+		try {
+			result = await send(chat);
+		} catch (e) {
+			// WhatsApp's own page asks here whether to unblock them.
+			throw /contact is blocked/i.test((e && e.message) || "") ? new Error("sendFailed:contact_blocked") : e;
+		}
 		if (String(chat.id) !== String(asked.id)) {
 			try {
 				emit({ type: "chatMoved", chatId: String(asked.id), chat: chatInfo(chat) });
@@ -191,7 +236,90 @@
 				// It is sent: failing now would make the user send it again.
 			}
 		}
+		checkSent(result, chat);
 		return result;
+	}
+
+	// Why a message was not sent. WhatsApp's page only learns that it was not ("unknown_error"), so what went
+	// wrong while it encrypted, uploaded or sent is noted on its way, for each chat.
+	const sendErrors = new Map();
+	// WhatsApp loads the code that sends with the first message; without a connection that never ends.
+	const SEND_CODE_WAIT_MS = 5000;
+	let watchedSending = null;
+	let watchingUploads = false;
+
+	async function watchSending() {
+		try {
+			if (!watchedSending) {
+				let timer = null;
+				const late = new Promise((resolve) => {
+					timer = setTimeout(resolve, SEND_CODE_WAIT_MS);
+				});
+				await Promise.race([loadBundle("WAWebSendMsgJob"), late]);
+				clearTimeout(timer);
+			}
+			const job = req("WAWebSendMsgJob");
+			if (!watchedSending || job.encryptAndSendMsg !== watchedSending.watched) {
+				const original = job.encryptAndSendMsg;
+				const watched = async function (record) {
+					try {
+						return await original.apply(this, arguments);
+					} catch (e) {
+						noteSendError(record && record.data, e);
+						throw e;
+					}
+				};
+				job.encryptAndSendMsg = watched;
+				watchedSending = { job: job, original: original, watched: watched };
+			}
+		} catch (e) {
+			// WhatsApp changed: messages are sent all the same, and a failure has less to say.
+		}
+		try {
+			if (!watchingUploads) {
+				on(req("WAWebMediaUploadEvents").MediaUploadEvents, "upload_failed", (m, stage) => {
+					noteSendError(m, new Error("upload failed: " + stage));
+				});
+				watchingUploads = true;
+			}
+		} catch (e) {
+			// As above.
+		}
+	}
+
+	function unwatchSending() {
+		if (watchedSending && watchedSending.job.encryptAndSendMsg === watchedSending.watched) {
+			watchedSending.job.encryptAndSendMsg = watchedSending.original;
+		}
+		watchedSending = null;
+	}
+
+	function noteSendError(m, error) {
+		const chatId = m && m.id && m.id.remote && String(m.id.remote);
+		// The first is the cause; what fails after it only follows from it.
+		if (chatId && !sendErrors.has(chatId)) {
+			sendErrors.set(chatId, error);
+		}
+	}
+
+	// Throws when WhatsApp says a message did not go out, with everything known about why: its own words, the
+	// number its server refused it with, and the error behind it. Never with a phone number, as it is logged.
+	function checkSent(result, chat) {
+		const answers = (Array.isArray(result) ? result : [result]).filter((a) => a && a.messageSendResult);
+		const failed = answers.find((a) => a.messageSendResult !== "OK");
+		if (!failed) {
+			return;
+		}
+		const error = chat && sendErrors.get(String(chat.id));
+		const refused = failed.ackErrorCode || (error && error.ackErrorCode);
+		const reasons = [failed.messageSendResult, failed.failureReason, refused && "server " + refused];
+		if (error) {
+			reasons.push(`${error.name || "Error"}: ${error.message || error}`);
+		} else {
+			reasons.push(failed.failureErrorName);
+		}
+		const words = reasons.filter(Boolean).join("; ");
+		throw new Error("sendFailed:" + words.replace(/\d{5,}/g, "…").replace(/\s+/g, " ").slice(0, 400));
 	}
 
 	// Newer WhatsApp versions no longer fill in _serialized for message ids; toString() gives the same text.
@@ -614,9 +742,11 @@
 				info.quoted = {
 					text: withMentionNames(
 						{ mentionedJidList: q.mentionedJidList, groupMentions: q.groupMentions, id: m.id },
-						(q.type === "chat" ? q.body : q.caption) || "",
+						(q.type === "chat" ? q.body : q.caption) || q.pollName || q.eventName || "",
 					),
 					type: q.type,
+					duration: Number(q.duration) || 0,
+					filename: q.filename || "",
 					sender: fromMe ? null : author ? contactName(author) : remoteTitle(m),
 					fromMe: fromMe,
 				};
@@ -743,8 +873,34 @@
 	const WORDED_NOTICES = new Set([
 		"add", "invite", "remove", "promote", "demote", "subject", "description", "picture", "create", "announce",
 		"restrict", "member_add_mode", "member_link_mode", "membership_approval_mode", "ephemeral", "revoke_invite",
-		"parent_group_description",
+		"parent_group_description", "membership_approval_request", "created_membership_requests",
+		"revoked_membership_requests", "join_flood_notification", "hidden_group", "group_default_reactions",
+		"member_share_group_history_mode", "membership_form", "general_chat_auto_add_disabled",
+		"allow_admin_reports", "no_frequently_forwarded",
 	]);
+
+	// The many ways into a group, most of them of communities, which all say that someone came in: by themselves
+	// or through someone else. Also who became an admin with the community.
+	const NOTICES_LIKE = new Map([
+		["linked_group_join", "invite"],
+		["invite_auto_add", "invite"],
+		["v4_add_invite_join", "invite"],
+		["subgroup_admin_triggered_invite_auto_add", "invite"],
+		["community_invite_rich", "invite"],
+		["community_invite_auto_add_rich", "invite"],
+		["sub_group_invite_rich", "invite"],
+		["auto_add", "add"],
+		["default_sub_group_admin_add", "add"],
+		["subgroup_admin_triggered_auto_add", "add"],
+		["community_participant_add_rich", "add"],
+		["sub_group_participant_add_rich", "add"],
+		["general_chat_add", "add"],
+	]);
+
+	// What a notice is to the add-on. One that names nobody stays what it is, in WhatsApp's words.
+	function noticeKind(m) {
+		return ((m.recipients || []).length && NOTICES_LIKE.get(m.subtype)) || m.subtype;
+	}
 
 	// WhatsApp's words for the other notices. Names in them are pieces of its page, which its own conversion to
 	// text leaves out without a word, so they are put in here.
@@ -778,14 +934,21 @@
 
 	function isShownNotice(m) {
 		try {
-			// Some are kept only for WhatsApp itself.
-			if (m.viewMode && m.viewMode !== req("WAWebViewMode.flow").ViewModeType.VISIBLE) {
+			// Some are kept only for WhatsApp itself. It shows more than those it marks VISIBLE, such as people who
+			// joined, so it is asked.
+			if (
+				m.viewMode &&
+				!req("WAWebViewModeUtils").isViewModeVisibleInSurface(
+					req("WAWebViewMode.flow").ViewModeSurface.CHAT,
+					m.viewMode
+				)
+			) {
 				return false;
 			}
 		} catch (e) {
 			// A WhatsApp that does not tell them apart.
 		}
-		return WORDED_NOTICES.has(m.subtype) || !!noticeText(m);
+		return WORDED_NOTICES.has(noticeKind(m)) || !!noticeText(m);
 	}
 
 	function noticeInfo(m) {
@@ -795,8 +958,17 @@
 		} catch (e) {
 			// Not loaded yet: the user is named like anyone else, rather than the chat not opening.
 		}
-		const people = (m.recipients || []).map(String);
-		const author = m.author ? String(m.author) : "";
+		const kind = noticeKind(m);
+		let recipients = m.recipients || [];
+		let by = m.author;
+		if (kind === "created_membership_requests") {
+			// Who asked, then the people they want added.
+			const asked = (m.templateParams || []).map((id) => req("WAWebWidFactory").createWid(String(id)));
+			by = asked[0] || by;
+			recipients = asked.slice(1);
+		}
+		const people = recipients.map(String);
+		const author = by ? String(by) : "";
 		const byMe = mine.has(author);
 		const setting = (m.templateParams || [])[0];
 		const isText = ["subject", "create", "picture"].includes(m.subtype);
@@ -806,16 +978,16 @@
 			fromMe: !!m.id.fromMe,
 			type: "group_notice",
 			t: messageTime(m),
-			notice: m.subtype,
+			notice: kind,
 			byMe: byMe,
-			sender: author && !byMe ? contactName(m.author) : "",
+			sender: author && !byMe ? contactName(by) : "",
 			// Who it happened to: the others by name, and whether the user is one of them.
-			people: (m.recipients || []).filter((id) => !mine.has(String(id))).map(contactName),
+			people: recipients.filter((id) => !mine.has(String(id))).map(contactName),
 			withMe: people.some((id) => mine.has(id)),
 			// Someone who came in by themselves.
 			joined: people.length === 1 && people[0] === author,
 			value: String((isText ? m.body : setting === undefined || setting === null ? m.body : setting) || ""),
-			text: WORDED_NOTICES.has(m.subtype) ? "" : noticeText(m),
+			text: WORDED_NOTICES.has(kind) ? "" : noticeText(m),
 		};
 	}
 
@@ -918,12 +1090,14 @@
 		return lastMessages(visibleMessages(chat), count).map(messageInfo);
 	}
 
-	async function loadEarlier(chatId, beforeId) {
+	// beforeTime finds the place when the message itself is gone, such as one deleted meanwhile.
+	async function loadEarlier(chatId, beforeId, beforeTime) {
 		const chat = getChat(chatId);
 		await loadEarlierOnce(chat);
 		const all = visibleMessages(chat);
 		const index = all.findIndex((m) => msgId(m) === beforeId);
-		return (index >= 0 ? all.slice(0, index) : []).map(messageInfo);
+		const earlier = index >= 0 ? all.slice(0, index) : all.filter((m) => messageTime(m) < (beforeTime || 0));
+		return earlier.map(messageInfo);
 	}
 
 	// The user's own ids: WhatsApp knows the user by a phone number id and a newer "lid".
@@ -1057,7 +1231,7 @@
 		const found = mentions
 			.map((mention) => ({
 				name: mention.name,
-				participant: participants.find((p) => p.id.toString() === mention.id),
+				participant: participantOf(participants, mention.id),
 			}))
 			.filter((mention) => mention.participant);
 		const replaced = replaceMentions(
@@ -1071,6 +1245,11 @@
 		return replaced.text;
 	}
 
+	// The one with this id among people of a group, whichever of a person's two ids the group knows them by.
+	function participantOf(people, id) {
+		return people.find((p) => String(p.id) === id) || people.find((p) => isSamePerson(String(p.id), id));
+	}
+
 	async function sendText(chatId, text, quotedId, mentions) {
 		if (typeof text !== "string" || !text.trim()) {
 			throw new Error("emptyMessage");
@@ -1080,13 +1259,9 @@
 			// WhatsApp then looks for "@all" in the text itself. One message tells everyone; nobody is listed.
 			options.maybeNonJidMentioned = true;
 		}
-		const result = await sendIn(getChat(chatId), (chat) =>
+		await sendIn(getChat(chatId), (chat) =>
 			req("WAWebSendTextMsgChatAction").sendTextMsgToChat(chat, mentionInto(options, chat, text, mentions), options)
 		);
-		const status = result && result.messageSendResult;
-		if (status && status !== "OK") {
-			throw new Error("sendFailed:" + status);
-		}
 		return true;
 	}
 
@@ -1377,7 +1552,7 @@
 	function groupMemberWid(groupId, memberId) {
 		const group = getChat(groupId);
 		const people = isGroupChat(group) && group.groupMetadata?.participants;
-		const member = people && people.getModelsArray().find((p) => String(p.id) === memberId);
+		const member = people && participantOf(people.getModelsArray(), memberId);
 		if (!member || !["c.us", "lid"].includes(member.id.server)) {
 			throw new Error("chatNotFound");
 		}
@@ -1618,11 +1793,10 @@
 		if (!words) {
 			throw new Error("emptyMessage");
 		}
+		await watchSending();
+		sendErrors.delete(String(parent.id.remote));
 		const result = await req("WAWebSendCommentMessageAction").sendCommentMessage(parent, words);
-		const OK = req("WAWebSendMsgResultAction").SendMsgResult.OK;
-		if (result && result.messageSendResult !== OK) {
-			throw new Error("sendFailed:" + result.messageSendResult);
-		}
+		checkSent(result, { id: parent.id.remote });
 		return true;
 	}
 
@@ -1752,7 +1926,7 @@
 		return true;
 	}
 
-	async function editText(messageId, text) {
+	async function editText(messageId, text, mentions) {
 		if (typeof text !== "string" || !text.trim()) {
 			throw new Error("emptyMessage");
 		}
@@ -1764,6 +1938,13 @@
 			labels.map(([written, found]) => ({ name: found.label, number: written.slice(1) })),
 		);
 		const wids = labels.filter(([, found]) => found.wid && replaced.used.has(found.label)).map(([, f]) => f.wid);
+		// People mentioned while editing.
+		if (mentions && mentions.length) {
+			const added = {};
+			replaced.text = mentionInto(added, getChat(String(m.id.remote)), replaced.text, mentions);
+			const known = new Set(wids.map(String));
+			wids.push(...(added.mentionedJidList || []).filter((wid) => !known.has(String(wid))));
+		}
 		const options = wids.length ? { mentionedJidList: wids } : {};
 		if ((m.groupMentions || []).length) {
 			options.groupMentions = m.groupMentions;
@@ -1904,7 +2085,7 @@
 		if (!done && failed) {
 			throw new Error("chatsActionFailed");
 		}
-		return { done: done, skipped: skipped + failed };
+		return { done: done, skipped: skipped, failed: failed };
 	}
 
 	// Starred messages, channels and communities ------------------------------------------------------
@@ -2294,7 +2475,7 @@
 
 	function participantModels(chat, ids) {
 		const people = chat.groupMetadata.participants;
-		return ids.map((id) => people.get(id)).filter(Boolean);
+		return ids.map((id) => people.get(id) || participantOf(people.getModelsArray(), id)).filter(Boolean);
 	}
 
 	// add, remove, promote or demote. Returns how many could not be done, such as people whose privacy
@@ -2313,17 +2494,98 @@
 				return ((result && result.participants) || []).filter((x) => String(x.code) !== "200").length;
 			}
 			const models = participantModels(chat, ids);
-			if (action === "remove") {
-				await M.removeParticipants(chat, models);
-			} else if (action === "promote") {
-				await M.promoteParticipants(chat, models);
-			} else if (action === "demote") {
-				await M.demoteParticipants(chat, models);
+			const change = { remove: "removeParticipants", promote: "promoteParticipants", demote: "demoteParticipants" };
+			if (!models.length) {
+				// They left meanwhile.
+				return ids.length;
 			}
-			return 0;
+			const result = await M[change[action]](chat, models);
+			const refused = ((result && result.participants) || []).filter((x) => x.code && String(x.code) !== "200");
+			return ids.length - models.length + refused.length;
 		} catch (e) {
 			throw serverError(e);
 		}
+	}
+
+	// People who asked to join a group whose admins approve new members -------------------------------------
+
+	// WhatsApp loads this code only with its own list of requests.
+	async function loadJoinRequests(chat) {
+		if (!chat.groupMetadata || !chat.groupMetadata.participants.iAmAdmin()) {
+			throw new Error("notAdmin");
+		}
+		await req("JSResourceForInteraction")("WAWebGroupMembershipApprovalRequestsFlow.react").load();
+	}
+
+	async function pendingRequests(chat) {
+		const answer = await req("WAWebGroupGetMembershipApprovalRequestsJob").fetchGroupMembershipApprovalRequestsSnapshot(
+			chat.id
+		);
+		if (!answer || answer.status !== "confirmed") {
+			const status = answer && answer.error && answer.error.status;
+			throw new Error(status === 401 || status === 403 ? "notAdmin" : "requestsUnavailable:" + (status || ""));
+		}
+		return answer.requests;
+	}
+
+	// Who waits for an answer, the longest waiting first, as WhatsApp's server says now.
+	async function joinRequests(chatId) {
+		const chat = getChat(chatId);
+		await loadJoinRequests(chat);
+		const requests = await pendingRequests(chat);
+		return requests
+			.map((request) => ({
+				id: String(request.id),
+				name: contactName(request.id),
+				t: Number(request.t) || 0,
+				// Someone in the group who wants them added, rather than the person themselves.
+				addedBy:
+					request.addedBy && !isSamePerson(String(request.addedBy), String(request.id))
+						? contactName(request.addedBy)
+						: "",
+			}))
+			.sort((a, b) => a.t - b.t);
+	}
+
+	const REQUESTS_AT_ONCE = 50;
+
+	// Let these people in, or not. Returns how many were done, how many were no longer waiting, and the names
+	// of those WhatsApp refused, with its error code.
+	async function answerJoinRequests(chatId, ids, approve) {
+		const chat = getChat(chatId);
+		await loadJoinRequests(chat);
+		const waiting = (await pendingRequests(chat)).filter((request) => ids.includes(String(request.id)));
+		const result = { done: 0, gone: ids.length - waiting.length, failed: [], code: 0 };
+		const Request = req("WAWebGroupMembershipApprovalRequestModel");
+		const actions = req("WAWebMembershipApprovalRequestAction");
+		const entry = req("WAWebWamEnumGroupJoinRequestEntrypointType").GROUP_JOIN_REQUEST_ENTRYPOINT_TYPE.GROUP_INFO;
+		const answer = approve ? actions.approveMembershipApprovalRequests : actions.rejectMembershipApprovalRequests;
+		for (let start = 0; start < waiting.length; start += REQUESTS_AT_ONCE) {
+			const some = waiting.slice(start, start + REQUESTS_AT_ONCE).map((request) => new Request(request));
+			let answers;
+			try {
+				answers = await answer(chat, some, () => 0, entry);
+			} catch (e) {
+				if (!result.done) {
+					throw serverError(e);
+				}
+				result.code = (e && e.status) || 0;
+				result.failed.push(...waiting.slice(start).map((request) => contactName(request.id)));
+				break;
+			}
+			for (const { error, request } of answers) {
+				if (!error) {
+					result.done++;
+				} else if (error.status === 404 || (approve && error.status === 409)) {
+					// Withdrawn or answered by another admin meanwhile, or in the group already.
+					result.gone++;
+				} else {
+					result.code = error.status || result.code;
+					result.failed.push(contactName(request.id));
+				}
+			}
+		}
+		return result;
 	}
 
 	async function setGroupInfo(chatId, field, value) {
@@ -2581,7 +2843,9 @@
 			"private_reply"
 		);
 		const found = await req("WAWebFindChatAction").findOrCreateLatestChat(wid, "privateReplyToMsg");
-		await req("WAWebSendTextMsgChatAction").sendTextMsgToChat(found.chat, String(text), { quotedMsg: m });
+		await sendIn(found.chat, (chat) =>
+			req("WAWebSendTextMsgChatAction").sendTextMsgToChat(chat, String(text), { quotedMsg: m })
+		);
 		return chatInfo(found.chat);
 	}
 
@@ -2799,9 +3063,7 @@
 			color: color,
 			font: Number(font) || 0,
 		});
-		if (result && result.messageSendResult && result.messageSendResult !== "OK") {
-			throw new Error("sendFailed");
-		}
+		checkSent(result);
 		return true;
 	}
 
@@ -2987,22 +3249,92 @@
 		return S.isCallRinging(state) || S.isCallIncoming(state) ? call : null;
 	}
 
-	async function joinGroupCall(chatId) {
+	// The call WhatsApp has now, ringing ones and those waiting in the lobby included; null when it is over.
+	function liveCall() {
+		const call = req("WAWebCallCollection").activeCall;
+		if (!call) {
+			return null;
+		}
+		const state = typeof call.getState === "function" ? call.getState() : call.state;
+		return req("WAWebVoipCallStateUtils").isCallTerminal(state) ? null : call;
+	}
+
+	// Whether the call only waits in WhatsApp's lobby, where a Join button on its screen lets the user in.
+	function inLobby(call) {
+		const state = typeof call.getState === "function" ? call.getState() : call.state;
+		return state === req("WAWebVoipWaCallEnums").CallState.Rejoining;
+	}
+
+	const JOIN_WAIT_MS = 10000;
+	const LOBBY_WAIT_MS = 3000;
+
+	// WhatsApp's join returns without a word when it does not join. Waits until the user is in the call, and
+	// presses the lobby's Join for them if WhatsApp stays there all the same.
+	async function untilJoined() {
+		const started = Date.now();
+		let accepted = false;
+		for (;;) {
+			const call = liveCall();
+			if (call && !inLobby(call)) {
+				return true;
+			}
+			const waited = Date.now() - started;
+			if (call && !accepted && waited >= LOBBY_WAIT_MS) {
+				accepted = true;
+				await answerCall();
+			} else if (waited >= JOIN_WAIT_MS) {
+				throw new Error("callLinkFailed:" + (call ? "lobby" : "notJoined"));
+			}
+			await new Promise((resolve) => setTimeout(resolve, 250));
+		}
+	}
+
+	// Whether the user is in that call on another of their devices: joining then moves it here.
+	function onOtherDevice(ongoing) {
+		try {
+			return (
+				req("WAWebVoipGatingUtils").isDeviceSwitchingEnabled() &&
+				req("WAWebMsgGetters").getSelfOtherDeviceConnected(ongoing) === true
+			);
+		} catch (e) {
+			return false;
+		}
+	}
+
+	async function joinGroupCall(chatId, callId) {
 		const chat = getChat(chatId);
 		if (ringingGroupCall(chat)) {
 			return answerCall();
 		}
-		const ongoing = req("WAWebVoipOngoingCallCollection").WAWebVoipOngoingCallCollection.getByChat(chat);
+		const calls = req("WAWebVoipOngoingCallCollection").WAWebVoipOngoingCallCollection;
+		const ongoing = (callId && calls.getByCallId(callId)) || calls.getByChat(chat);
 		if (!ongoing) {
 			throw new Error("noOngoingCall");
+		}
+		const current = liveCall();
+		if (current) {
+			if (inLobby(current) && String(current.id) === String(ongoing.id.id)) {
+				await answerCall();
+				return untilJoined();
+			}
+			throw new Error("callInProgress");
 		}
 		// A call started from a call link is listed under the chat with its creator, not a group; WhatsApp's
 		// group-call join does nothing for it, so it is joined through its link.
 		if (ongoing.isCallLink && ongoing.callLinkToken) {
 			return joinCallLink(String(ongoing.callLinkToken));
 		}
-		await req("WAWebVoipStartCall").joinOngoingWAWebVoipGroupCallPN({ callId: ongoing.id.id, chat: chat, isVideo: false });
-		return true;
+		// As the Join button of WhatsApp's Calls tab does. Without joinAndAccept WhatsApp only opens the call's
+		// lobby and waits there for a second Join, on a screen nobody sees.
+		await req("WAWebVoipStartCall").joinOngoingWAWebVoipGroupCallPN({
+			callId: ongoing.id.id,
+			chat: chat,
+			isVideo: false,
+			joinAndAccept: true,
+			isDeviceSwitch: onOtherDevice(ongoing),
+			lobbyEntryPoint: req("WAWebWamEnumLobbyEntryPointType").LOBBY_ENTRY_POINT_TYPE.CALL_LOG,
+		});
+		return untilJoined();
 	}
 
 	// Joins a call from its call link, as WhatsApp's Join button for a call link does: it opens the call's
@@ -3178,6 +3510,37 @@
 		return new Blob(pages, { type: "audio/ogg; codecs=opus" });
 	}
 
+	// An encoder that leaves its Opus packets in state.packets, for oggOpus. state has channels and sampleRate.
+	function opusEncoder(state, bitrate) {
+		const encoder = new AudioEncoder({
+			output: (chunk, meta) => {
+				const data = new Uint8Array(chunk.byteLength);
+				chunk.copyTo(data);
+				state.packets.push({
+					data: data,
+					samples: Math.round(((chunk.duration || 20000) * 48000) / 1e6),
+				});
+				const description = meta && meta.decoderConfig && meta.decoderConfig.description;
+				if (description && description.byteLength >= 12) {
+					state.preSkip = new DataView(
+						description.buffer || description,
+						description.byteOffset || 0,
+					).getUint16(10, true);
+				}
+			},
+			error: (e) => {
+				state.error = e;
+			},
+		});
+		encoder.configure({
+			codec: "opus",
+			sampleRate: state.sampleRate,
+			numberOfChannels: state.channels,
+			bitrate: bitrate,
+		});
+		return encoder;
+	}
+
 	async function microphones() {
 		const devices = await navigator.mediaDevices.enumerateDevices();
 		return devices
@@ -3210,6 +3573,7 @@
 			audio.deviceId = { exact: options.deviceId };
 		}
 		let stream;
+		const generation = recordingGeneration;
 		ownMicrophoneRequest = true;
 		try {
 			stream = await navigator.mediaDevices.getUserMedia({ audio: audio });
@@ -3217,6 +3581,11 @@
 			throw new Error("microphone:" + (e && e.name));
 		} finally {
 			ownMicrophoneRequest = false;
+		}
+		if (generation !== recordingGeneration) {
+			// Cancelled while the microphone was being opened: it must not stay open.
+			stream.getTracks().forEach((t) => t.stop());
+			throw new Error("notRecording");
 		}
 		const track = stream.getAudioTracks()[0];
 		if (!track) {
@@ -3262,32 +3631,7 @@
 							if (!OPUS_RATES.has(state.sampleRate)) {
 								throw new Error("sampleRate:" + state.sampleRate);
 							}
-							state.encoder = new AudioEncoder({
-								output: (chunk, meta) => {
-									const data = new Uint8Array(chunk.byteLength);
-									chunk.copyTo(data);
-									state.packets.push({
-										data: data,
-										samples: Math.round(((chunk.duration || 20000) * 48000) / 1e6),
-									});
-									const description = meta && meta.decoderConfig && meta.decoderConfig.description;
-									if (description && description.byteLength >= 12) {
-										state.preSkip = new DataView(
-											description.buffer || description,
-											description.byteOffset || 0,
-										).getUint16(10, true);
-									}
-								},
-								error: (e) => {
-									state.error = e;
-								},
-							});
-							state.encoder.configure({
-								codec: "opus",
-								sampleRate: state.sampleRate,
-								numberOfChannels: state.channels,
-								bitrate: bitrate,
-							});
+							state.encoder = opusEncoder(state, bitrate);
 						}
 						const samples = new Float32Array(frame.numberOfFrames);
 						frame.copyTo(samples, { planeIndex: 0, format: "f32-planar" });
@@ -3329,6 +3673,16 @@
 			stoppedAtLimit.catch(() => {});
 			emit({ type: "recordingLimit" });
 		}, MAX_RECORDING_MS);
+		if (track.addEventListener) {
+			// Only when it ends by itself, such as a microphone unplugged: what was recorded until then stays.
+			track.addEventListener("ended", () => {
+				if (recording === state) {
+					stoppedAtLimit = stopRecording();
+					stoppedAtLimit.catch(() => {});
+					emit({ type: "recordingLimit", microphoneGone: true });
+				}
+			});
+		}
 		return { microphone: state.label };
 	}
 
@@ -3483,12 +3837,11 @@
 		} catch (e) {
 			// WhatsApp still sends the voice note without its bars.
 		}
-		const result = await sendIn(asked, (chat) => prep.sendToChat({ chat: chat, options: options }));
-		const status = result && result.messageSendResult;
-		if (status && status !== "OK") {
-			throw new Error("sendFailed:" + status);
+		await sendIn(asked, (chat) => prep.sendToChat({ chat: chat, options: options }));
+		if (recorded === note) {
+			// Not one the user recorded while this one was going out.
+			recorded = null;
 		}
-		recorded = null;
 		return true;
 	}
 
@@ -3544,23 +3897,108 @@
 			throw new Error("noUpload");
 		}
 		const asked = chatOrStatus(chatId);
-		const file = new File(parts, name, { type: mime || "application/octet-stream" });
-		const prepOptions = kind === "document" ? { asDocument: true } : kind === "audio" ? { isAudio: true } : {};
-		const data = await req("WAWebMediaOpaqueData").createFromData(file, file.type);
-		const prep = req("WAWebPrepRawMedia").prepRawMedia(data, prepOptions);
-		await prep.waitForPrep();
 		const options = quotedId ? { quotedMsg: getMsg(quotedId) } : {};
-		const result = await sendIn(asked, (chat) => {
+		const file = new File(parts, name, { type: mime || "application/octet-stream" });
+		const { prep } = await (kind === "audio" ? prepareSound(file) : prepareFile(file, kind));
+		await sendIn(asked, (chat) => {
 			if (caption && kind !== "audio") {
 				options.caption = mentionInto(options, chat, caption, mentions);
 			}
 			return prep.sendToChat({ chat: chat, options: options });
 		});
-		const status = result && result.messageSendResult;
-		if (status && status !== "OK") {
-			throw new Error("sendFailed:" + status);
-		}
 		return true;
+	}
+
+	async function prepareFile(file, kind) {
+		const data = await req("WAWebMediaOpaqueData").createFromData(file, file.type);
+		const prep = req("WAWebPrepRawMedia").prepRawMedia(data, kind === "document" ? { asDocument: true } : {});
+		try {
+			return { prep: prep, media: await prep.waitForPrep() };
+		} catch (e) {
+			if (kind === "document") {
+				throw e;
+			}
+			// Damaged, or a kind WhatsApp has no way to show or play. As a document it can still go.
+			throw new Error("notAccepted:" + String((e && (e.name === "Error" ? e.message : e.name)) || e).slice(0, 120));
+		}
+	}
+
+	// The kinds of sound WhatsApp's apps play in a message.
+	const PLAYED_SOUNDS = /^audio\/(ogg; ?codecs=opus|mp4|mpeg|aac|amr)$/;
+	// A longer one would need more memory, unpacked, than the page can have.
+	const MAX_CONVERTED_SECONDS = 30 * 60;
+	const CONVERTED_BITRATE = 128000;
+
+	// A sound to send as WhatsApp's Audio does. WhatsApp refuses some that Windows has plenty of, such as WAV,
+	// FLAC and Ogg Vorbis; those are made into Opus, what its voice messages are, and sent as that.
+	async function prepareSound(file) {
+		let refused;
+		try {
+			const sound = await prepareFile(file, "audio");
+			const { type, mimetype } = sound.media || {};
+			if ((!type || type === "audio") && (!mimetype || PLAYED_SOUNDS.test(mimetype))) {
+				return sound;
+			}
+			refused = new Error("notAccepted:" + (mimetype || type));
+		} catch (e) {
+			refused = e;
+		}
+		let opus;
+		try {
+			opus = await asOpus(file);
+		} catch (e) {
+			throw refused;
+		}
+		return prepareFile(opus, "audio");
+	}
+
+	function soundLength(file) {
+		const url = URL.createObjectURL(file);
+		return new Promise((resolve, reject) => {
+			const audio = new Audio();
+			audio.preload = "metadata";
+			audio.onloadedmetadata = () => resolve(audio.duration);
+			audio.onerror = () => reject(new Error("unknownSound"));
+			audio.src = url;
+		}).finally(() => URL.revokeObjectURL(url));
+	}
+
+	async function asOpus(file) {
+		if ((await soundLength(file)) > MAX_CONVERTED_SECONDS) {
+			throw new Error("tooLong");
+		}
+		const rate = 48000;
+		const sound = await new OfflineAudioContext(2, 1, rate).decodeAudioData(await file.arrayBuffer());
+		const state = { packets: [], preSkip: 312, error: null, channels: Math.min(2, sound.numberOfChannels), sampleRate: rate };
+		const encoder = opusEncoder(state, CONVERTED_BITRATE);
+		// A second at a time, waiting for the encoder, so the page does not hold the whole sound twice.
+		for (let start = 0; start < sound.length && !state.error; start += rate) {
+			const frames = Math.min(rate, sound.length - start);
+			const data = new Float32Array(frames * state.channels);
+			for (let c = 0; c < state.channels; c++) {
+				data.set(sound.getChannelData(c).subarray(start, start + frames), c * frames);
+			}
+			const piece = new AudioData({
+				format: "f32-planar",
+				sampleRate: rate,
+				numberOfFrames: frames,
+				numberOfChannels: state.channels,
+				timestamp: Math.round((start * 1e6) / rate),
+				data: data,
+			});
+			encoder.encode(piece);
+			piece.close();
+			while (encoder.encodeQueueSize > 4 && !state.error) {
+				await new Promise((resolve) => setTimeout(resolve, 5));
+			}
+		}
+		if (state.error) {
+			throw state.error;
+		}
+		await encoder.flush();
+		encoder.close();
+		const blob = oggOpus(state.packets, state.channels, rate, state.preSkip);
+		return new File([blob], file.name.replace(/\.[^.]*$/, "") + ".ogg", { type: blob.type });
 	}
 
 	// Listening ------------------------------------------------------------------------------------------
@@ -3633,7 +4071,13 @@
 				return false;
 			}
 		}
-		audio.onended = () => emit({ type: "playbackEnded", messageId: messageId || null });
+		audio.onended = () => {
+			if (player === audio) {
+				// Done with: the sound itself would otherwise stay in the page's memory.
+				stopAudio();
+			}
+			emit({ type: "playbackEnded", messageId: messageId || null });
+		};
 		if (startAt > 0) {
 			// From where the user moved the position slider to before playing it.
 			audio.currentTime = Number(startAt);
@@ -3824,11 +4268,7 @@
 			const data = await req("WAWebMediaOpaqueData").createFromData(file, file.type);
 			const prep = req("WAWebPrepRawMedia").prepRawMedia(data, {});
 			await prep.waitForPrep();
-			const result = await prep.sendToChat({ chat: chat, options: { caption: String(question || "") } });
-			const status = result && result.messageSendResult;
-			if (status && status !== "OK") {
-				throw new Error("sendFailed:" + status);
-			}
+			await sendIn(chat, (to) => prep.sendToChat({ chat: to, options: { caption: String(question || "") } }));
 			const answer = await aiAnswerAfter(chat, since);
 			try {
 				await markSeen(chatId);
@@ -4531,11 +4971,13 @@
 			}
 			const joined = !!(
 				active &&
+				!inLobby(active) &&
 				((active.isGroup && String(active.groupJid) === String(chat.id) && !ringingGroupCall(chat)) ||
 					(m.isCallLink && active.isCallLink && String(active.callLinkToken) === String(m.callLinkToken)))
 			);
 			result.push({
 				id: "ongoing_" + msgId(m),
+				callId: String((m.id && m.id.id) || ""),
 				chatId: String(chat.id),
 				name: chatTitle(chat),
 				group: true,
@@ -4627,7 +5069,13 @@
 			setCallVolume(options.volume);
 		}
 		const result = { speaker: false, microphone: false };
-		const devices = req("WAWebVoipAudioCaptureAndPlayback");
+		let devices;
+		try {
+			devices = req("WAWebVoipAudioCaptureAndPlayback");
+		} catch (e) {
+			// WhatsApp changed: calls keep its own devices, and everything else goes on.
+			return result;
+		}
 		if (callAudio.speaker !== appliedSpeaker) {
 			const id = await deviceIdFor("audiooutput", callAudio.speaker);
 			if (id) {
@@ -5337,7 +5785,8 @@
 				emitRevoked(m);
 				return;
 			}
-			if (!m.isNewMsg && !(isGroupNotice(m) && Date.now() / 1000 - messageTime(m) < NEW_NOTICE_SECONDS)) {
+			const isNotice = isGroupNotice(m) || isGroupDeparture(m);
+			if (!m.isNewMsg && !(isNotice && Date.now() / 1000 - messageTime(m) < NEW_NOTICE_SECONDS)) {
 				return;
 			}
 			const chat = m.id && m.id.remote && C.Chat.get(m.id.remote);
@@ -5493,6 +5942,10 @@
 				// The check each second still sees it.
 			}
 		}
+		if (call && !followedCall && callAudio.speaker && appliedSpeaker !== callAudio.speaker) {
+			// The chosen speaker was not plugged in when it was asked for; it may be now.
+			setCallAudio(callAudio).catch(() => {});
+		}
 		followedCall = call;
 	}
 
@@ -5549,6 +6002,10 @@
 			}
 		}
 		stopAudio();
+		// A microphone left open would go on recording with nobody to stop it.
+		cancelRecording();
+		unwatchSending();
+		watchingUploads = false;
 		forgetStatuses();
 		quietNotifications(false);
 		setLowData(false);
@@ -5602,6 +6059,8 @@
 		authState: authState,
 		requestLinkCode: requestLinkCode,
 		logout: logout,
+		keepStorage: keepStorage,
+		storageState: storageState,
 		chats: chats,
 		messages: messages,
 		loadEarlier: loadEarlier,
@@ -5700,6 +6159,8 @@
 		contactChoices: contactChoices,
 		createGroup: createGroup,
 		changeParticipants: changeParticipants,
+		joinRequests: joinRequests,
+		answerJoinRequests: answerJoinRequests,
 		setGroupInfo: setGroupInfo,
 		setGroupSetting: setGroupSetting,
 		inviteLink: inviteLink,

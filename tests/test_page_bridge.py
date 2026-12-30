@@ -738,8 +738,13 @@ const [path, modules] = JSON.parse(process.argv[2]);
 const location = { pathname: path };
 const req = (name) => modules[name];
 const ready = () => false;
-const f = new Function("location", "req", "ready", take("linkingApi") + take("authState") + "; return authState;")(location, req, ready);
-process.stdout.write(JSON.stringify(f()));
+let noted = null;
+const localStorage = { getItem: (key) => (key === "WALid" ? noted : null) };
+const f = new Function("location", "req", "ready", "localStorage",
+    take("linkingApi") + take("hasAccount") + take("authState") + "; return authState;")(location, req, ready, localStorage);
+const first = f();
+noted = "x";
+process.stdout.write(JSON.stringify([first, f().account]));
 """
 
 
@@ -763,7 +768,9 @@ def test_waiting_to_be_linked_is_recognised_on_both_login_pages(path, modules, n
         encoding="utf-8",
         check=True,
     )
-    assert json.loads(result.stdout)["needsLink"] is needsLink
+    state, accountOnceNoted = json.loads(result.stdout)
+    assert state["needsLink"] is needsLink
+    assert state["account"] is False and accountOnceNoted is True
 
 
 CHANNELS_HELPER = r"""
@@ -970,7 +977,11 @@ const modules = {
     WAWebWidFactory: { createWid: wid },
     WAWebUserPrefsMeUser: { getMaybeMePnUser: () => wid("me@c.us") },
     WAWebFormatMsgText: ({ msg }) => words[msg.subtype] || "",
-    "WAWebViewMode.flow": { ViewModeType: { VISIBLE: "VISIBLE" } },
+    "WAWebViewMode.flow": { ViewModeType: { VISIBLE: "VISIBLE" }, ViewModeSurface: { CHAT: "CHAT" } },
+    // WhatsApp shows more than those it marks VISIBLE.
+    WAWebViewModeUtils: {
+        isViewModeVisibleInSurface: (surface, mode) => surface === "CHAT" && ["VISIBLE", "GROUP_MEMBER_UPDATES"].includes(mode),
+    },
 };
 const events = [];
 globalThis.window = {
@@ -996,6 +1007,12 @@ const bridge = window.__waAccess;
         // Without words for it, or kept for WhatsApp itself, there is no line.
         notice("unknown", "something_new"),
         notice("internal", "add", { viewMode: "HIDDEN", recipients: [wid("1@c.us")] }),
+        notice("member update", "invite", { viewMode: "GROUP_MEMBER_UPDATES", recipients: [wid("1@c.us")] }),
+        notice("community", "linked_group_join", { recipients: [wid("2@c.us")] }),
+        notice("request", "membership_approval_request", { author: wid("1@c.us") }),
+        notice("request for", "created_membership_requests", { author: wid("1@c.us"), templateParams: ["1@c.us", "2@c.us"] }),
+        notice("withdrawn", "revoked_membership_requests", { author: wid("2@c.us") }),
+        notice("both", "remove", { author: wid("1@c.us"), recipients: [wid("me@c.us"), wid("2@c.us")] }),
     ];
     const shown = await bridge.messages("test@g.us", 50);
     // However many notices there are, the messages asked for are reached.
@@ -1004,6 +1021,7 @@ const bridge = window.__waAccess;
     const reached = (await bridge.messages("test@g.us", 2)).map((m) => m.id);
     bridge.install();
     listeners.get("add")(notice("changed now", "description"));
+    listeners.get("add")(notice("left", "leave", { recipients: [wid("1@c.us")] }));
     listeners.get("add")(notice("from history", "description", { t: now - 86400 }));
     bridge.unhook();
     process.stdout.write(JSON.stringify({ shown, reached, live: events.filter((e) => e.type === "message").map((e) => e.message.id) }));
@@ -1032,17 +1050,23 @@ def test_changes_to_a_group_are_in_its_messages():
         "Budi changed a group setting: disappearing messages, 7 days",
         "Budi changed their phone number",
         "This group was ended",
+        "Budi joined the group",
+        "Sari joined the group",
+        "Budi asked to join the group",
+        "Budi asked to add Sari",
+        "Sari withdrew or declined a request to join",
+        "Budi removed you, Sari",
     ]
     assert data["reached"] == ["b", *(f"n{i}" for i in range(30)), "c"]
     # Changed by the user just now, which WhatsApp does not call new; not one loaded from long ago.
-    assert data["live"] == ["changed now"]
+    assert data["live"] == ["changed now", "left"]
 
 
 def test_every_notice_the_page_leaves_to_the_add_on_has_words():
     source = (PACKAGE_DIR / "pageBridge.js").read_text(encoding="utf-8")
     listed = source.split("const WORDED_NOTICES = new Set([")[1].split("]")[0]
     kinds = json.loads("[" + listed.strip().rstrip(",") + "]")
-    assert len(kinds) == 17
+    assert len(kinds) == 28
     for kind in kinds:
         for who in ({"byMe": True}, {"sender": "Budi"}, {}):
             notice = {"type": "group_notice", "notice": kind, "people": ["Sari"], "value": "on", **who}
@@ -2389,3 +2413,241 @@ def test_messages_go_to_the_chat_whatsapp_keeps_now(chat_id, what, mode, sent_to
         "lookups": lookups,
         "error": error,
     }
+
+
+JOIN_REQUESTS_HELPER = r"""
+const fs = require("fs");
+const wid = (value) => ({ user: value.split("@")[0], server: value.split("@")[1], toString: () => value, _serialized: value });
+let admin = true;
+const chat = { id: wid("test@g.us"), groupMetadata: { participants: { iAmAdmin: () => admin } } };
+const waiting = [
+    { id: wid("3@c.us"), t: 30, addedBy: wid("3@c.us") },
+    { id: wid("1@c.us"), t: 10, addedBy: wid("1@c.us") },
+    { id: wid("2@c.us"), t: 20, addedBy: wid("4@c.us") },
+];
+const names = { "1@c.us": "Budi", "2@c.us": "Sari", "3@c.us": "Tono", "4@c.us": "Wati" };
+const asked = [];
+let loaded = 0;
+let answer = (request) => null;
+const act = (kind) => async (chat, requests, groupsInCommon, entry) => {
+    asked.push([kind, requests.map((r) => String(r.id)), requests.every((r) => r.isModel), groupsInCommon(requests[0]), entry]);
+    return requests.map((request) => ({ request, error: answer(request) }));
+};
+const modules = {
+    WAWebCollections: {
+        Chat: { get: () => chat }, Contact: { get: (id) => ({ name: names[String(id)], id }) },
+    },
+    WAWebWidFactory: { createWid: wid },
+    WAWebUserPrefsMeUser: { getMaybeMePnUser: () => wid("me@c.us") },
+    JSResourceForInteraction: () => ({ load: async () => { loaded++; } }),
+    WAWebGroupGetMembershipApprovalRequestsJob: {
+        fetchGroupMembershipApprovalRequestsSnapshot: async () => ({ status: "confirmed", requests: waiting }),
+    },
+    WAWebGroupMembershipApprovalRequestModel: function (raw) { Object.assign(this, raw, { isModel: true }); },
+    WAWebMembershipApprovalRequestAction: {
+        approveMembershipApprovalRequests: act("approve"), rejectMembershipApprovalRequests: act("reject"),
+    },
+    WAWebWamEnumGroupJoinRequestEntrypointType: { GROUP_JOIN_REQUEST_ENTRYPOINT_TYPE: { GROUP_INFO: 3 } },
+};
+globalThis.window = {
+    require(name) {
+        if (!modules[name]) throw new Error("Unavailable module: " + name);
+        return modules[name];
+    },
+    __waAccessEvent() {},
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const bridge = window.__waAccess;
+(async () => {
+    const list = await bridge.joinRequests("test@g.us");
+    const approved = await bridge.answerJoinRequests("test@g.us", ["1@c.us", "9@c.us"], true);
+    const errors = { "1@c.us": 409, "2@c.us": 412, "3@c.us": 404 };
+    answer = (request) => ({ status: errors[String(request.id)] });
+    const refused = await bridge.answerJoinRequests("test@g.us", ["1@c.us", "2@c.us", "3@c.us"], true);
+    answer = () => null;
+    const rejected = await bridge.answerJoinRequests("test@g.us", ["2@c.us", "3@c.us"], false);
+    admin = false;
+    const error = await bridge.joinRequests("test@g.us").catch((e) => e.message);
+    process.stdout.write(JSON.stringify({ list, approved, refused, rejected, error, asked, loaded }));
+})();
+"""
+
+
+def test_admins_can_answer_the_people_who_ask_to_join():
+    result = subprocess.run(
+        [NODE, "-e", JOIN_REQUESTS_HELPER, str(PACKAGE_DIR / "pageBridge.js")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=10,
+    )
+    data = json.loads(result.stdout)
+    # The longest waiting first; who wants them added only when it is not the person themselves.
+    assert [(r["name"], r["addedBy"]) for r in data["list"]] == [("Budi", ""), ("Sari", "Wati"), ("Tono", "")]
+    # Someone who waits no more is not an error, nor is someone who is in the group already.
+    assert data["approved"] == {"done": 1, "gone": 1, "failed": [], "code": 0}
+    assert data["refused"] == {"done": 0, "gone": 2, "failed": ["Sari"], "code": 412}
+    assert data["rejected"] == {"done": 2, "gone": 0, "failed": [], "code": 0}
+    assert data["asked"][0] == ["approve", ["1@c.us"], True, 0, 3]
+    assert data["asked"][-1][0] == "reject"
+    assert data["error"] == "notAdmin"
+
+
+SEND_ERRORS_HELPER = r"""
+const fs = require("fs");
+const wid = (value) => ({ user: value.split("@")[0], server: value.split("@")[1], toString: () => value, _serialized: value });
+const chat = { id: wid("1@c.us") };
+let outcome;
+let reason;
+const job = { encryptAndSendMsg: async () => { if (reason) throw reason; } };
+const modules = {
+    WAWebCollections: { Chat: { get: () => chat }, Contact: { get: () => null } },
+    WAWebWidFactory: { createWid: wid },
+    WAWebSendMsgJob: job,
+    WAWebSendTextMsgChatAction: {
+        // As WhatsApp: whatever goes wrong inside becomes ERROR_UNKNOWN.
+        sendTextMsgToChat: async () => {
+            try { await job.encryptAndSendMsg({ data: { to: chat.id, id: { remote: chat.id } } }); } catch (e) {}
+            return outcome;
+        },
+    },
+};
+const ready = async (name) => modules[name];
+globalThis.window = {
+    require(name) {
+        if (name === "JSResourceForInteraction") return () => ({ load: async () => {} });
+        if (!modules[name]) throw new Error("Unavailable module: " + name);
+        return modules[name];
+    },
+    __waAccessEvent() {},
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const bridge = window.__waAccess;
+const send = () => bridge.sendText("1@c.us", "hello", "", []).then(() => "sent", (e) => e.message);
+(async () => {
+    const said = [];
+    outcome = { messageSendResult: "OK" };
+    said.push(await send());
+    outcome = { messageSendResult: "ERROR_UNKNOWN" };
+    reason = new TypeError("no session for 628123456789");
+    said.push(await send());
+    reason = null;
+    outcome = { messageSendResult: "ERROR_UNKNOWN", ackErrorCode: 475 };
+    said.push(await send());
+    outcome = { messageSendResult: "ERROR_NETWORK" };
+    said.push(await send());
+    process.stdout.write(JSON.stringify(said));
+})();
+"""
+
+
+def test_why_whatsapp_did_not_send_is_told():
+    result = subprocess.run(
+        [NODE, "-e", SEND_ERRORS_HELPER, str(PACKAGE_DIR / "pageBridge.js")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=20,
+    )
+    said = json.loads(result.stdout)
+    assert said[0] == "sent"
+    # What went wrong inside, without anyone's number.
+    assert said[1] == "sendFailed:ERROR_UNKNOWN; TypeError: no session for …"
+    # Nothing of the failure before.
+    assert said[2] == "sendFailed:ERROR_UNKNOWN; server 475"
+    assert said[3] == "sendFailed:ERROR_NETWORK"
+
+
+JOIN_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const start = source.indexOf("\t// The group's call when it is ringing for the user");
+const end = source.indexOf("\t// Joins a call from its call link");
+const S = { Rejoining: 9, Active: 6, Ending: 13, Ringing: 3 };
+let clock = 0;
+const now = Date.now;
+Date.now = () => clock;
+global.setTimeout = (f, ms) => { clock += ms; Promise.resolve().then(f); };
+async function run(scene) {
+	clock = 0;
+	const did = [];
+	const call = (id, state) => ({ id: id, isGroup: true, groupJid: "g@g.us", getState: () => state.now });
+	const state = { now: scene.state };
+	const calls = { activeCall: scene.active ? call(scene.active, state) : null };
+	const items = (scene.calls || ["c1"]).map((id) => ({ id: { id: id } }));
+	const modules = {
+		WAWebCallCollection: calls,
+		WAWebVoipCallStateUtils: {
+			isCallTerminal: (s) => s === S.Ending,
+			isCallRinging: () => false,
+			isCallIncoming: (s) => s === S.Ringing,
+		},
+		WAWebVoipWaCallEnums: { CallState: S },
+		WAWebVoipGatingUtils: { isDeviceSwitchingEnabled: () => !!scene.elsewhere },
+		WAWebMsgGetters: { getSelfOtherDeviceConnected: () => !!scene.elsewhere },
+		WAWebWamEnumLobbyEntryPointType: { LOBBY_ENTRY_POINT_TYPE: { CALL_LOG: 3 } },
+		WAWebVoipOngoingCallCollection: { WAWebVoipOngoingCallCollection: {
+			getByCallId: (id) => items.find((m) => m.id.id === id),
+			getByChat: () => items[0],
+		} },
+		WAWebVoipStartCall: { joinOngoingWAWebVoipGroupCallPN: async (o) => {
+			did.push(["join", o.callId, o.joinAndAccept, o.isDeviceSwitch, o.lobbyEntryPoint]);
+			if (scene.after) { state.now = S[scene.after]; calls.activeCall = call(o.callId, state); }
+		} },
+	};
+	const make = new Function("req", "getChat", "answerCall", "joinCallLink",
+		source.slice(start, end) + "; return joinGroupCall;");
+	const join = make((n) => modules[n], (id) => ({ id: id }),
+		async () => { did.push(["answer"]); state.now = S.Active; return true; }, async () => did.push(["link"]));
+	let outcome;
+	try { outcome = await join("g@g.us", scene.id); } catch (e) { outcome = e.message; }
+	return { outcome: outcome, did: did };
+}
+(async () => {
+	const out = [];
+	for (const scene of JSON.parse(process.argv[2]).map((s) => ({ ...s, state: S[s.state] }))) {
+		out.push(await run(scene));
+	}
+	process.stdout.write(JSON.stringify(out));
+})();
+"""
+
+
+def test_joining_a_group_call_gets_past_the_lobby():
+    scenes = [
+        {"after": "Active"},
+        # The one that was chosen, not the group's first; it moves here from another device.
+        {"after": "Active", "calls": ["c1", "c2"], "id": "c2", "elsewhere": True},
+        # WhatsApp opens the lobby all the same: its Join is pressed.
+        {"after": "Rejoining"},
+        # Left in the lobby before.
+        {"active": "c1", "state": "Rejoining"},
+        # WhatsApp says nothing when it does not join.
+        {},
+        {"active": "c9", "state": "Active"},
+        {"active": "c1", "state": "Ringing"},
+        {"calls": []},
+        # A call that just ended does not stand in the way.
+        {"active": "c9", "state": "Ending", "after": "Active"},
+    ]
+    result = subprocess.run(
+        [NODE, "-e", JOIN_HELPER, str(PACKAGE_DIR / "pageBridge.js"), json.dumps(scenes)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    direct = ["join", "c1", True, False, 3]
+    assert [(r["outcome"], r["did"]) for r in json.loads(result.stdout)] == [
+        (True, [direct]),
+        (True, [["join", "c2", True, True, 3]]),
+        (True, [direct, ["answer"]]),
+        (True, [["answer"]]),
+        ("callLinkFailed:notJoined", [direct]),
+        ("callInProgress", []),
+        (True, [["answer"]]),
+        ("noOngoingCall", []),
+        (True, [direct]),
+    ]

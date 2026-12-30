@@ -22,6 +22,9 @@ from .whatsApp import WhatsAppError, WhatsAppSession
 # After a window goes away NVDA stops speaking and says where the focus went: what is to be heard comes after.
 FOCUS_SETTLES_MS = 300
 
+# Joining a call may take this long before WhatsApp has the call.
+JOIN_SECONDS = 60
+
 
 def callKind(call: dict) -> str:
 	if call.get("group"):
@@ -395,6 +398,10 @@ class CallAnnouncer:
 		self._muting = False
 		# Whether the user declined the call that rings, or last rang.
 		self._declined = False
+		# Until when a new call is one the user asked to join, not one that rings.
+		self._joiningUntil = 0.0
+		# The call that rang: it rings once, however WhatsApp gets there.
+		self._rang: str | None = None
 		# The id of the call WhatsApp is being asked to end, until it answers.
 		self._hangingUp: str | None = None
 		# When the user hung up and the call window went away.
@@ -549,11 +556,16 @@ class CallAnnouncer:
 				self._ended(before)
 			self.call = None
 			self.muted = False
+			self._rang = None
 			self._closeSoon()
 			self._changed()
 			return
 		new = call.get("id") != before.get("id")
-		if new and call.get("connected") and not call.get("ended"):
+		# WhatsApp counts a call the user joins as one that came in; it does not ring.
+		joining = new and not ringing and time.monotonic() < self._joiningUntil
+		if new:
+			self._joiningUntil = 0.0
+		if new and call.get("connected") and not call.get("ended") and not joining:
 			# First heard of already connected: a call that went on while NVDA restarted.
 			self._pickUp(call)
 			return
@@ -562,20 +574,20 @@ class CallAnnouncer:
 			self.muted = False
 			self._expectedMute = None
 			self._declined = False
-			if call.get("incoming"):
-				sounds.startRing(config.conf[CONFIG_SECTION]["ringSound"])
-				# Translators: Read out when someone calls the user: the kind of call and who.
-				message = _("Incoming {kind} from {name}").format(
-					kind=callKind(call), name=call.get("name", "")
-				)
-				if self.hints():
-					# Translators: A hint after an incoming call is announced.
-					message += ". " + _("NVDA+Alt+A answers, NVDA+Alt+H declines")
-				ui.message(message)
-			else:
+		if ringing and self._rang != call.get("id"):
+			self._rang = call.get("id")
+			sounds.startRing(config.conf[CONFIG_SECTION]["ringSound"])
+			# Translators: Read out when someone calls the user: the kind of call and who.
+			message = _("Incoming {kind} from {name}").format(kind=callKind(call), name=call.get("name", ""))
+			if self.hints():
+				# Translators: A hint after an incoming call is announced.
+				message += ". " + _("NVDA+Alt+A answers, NVDA+Alt+H declines")
+			ui.message(message)
+		if new:
+			if not call.get("incoming"):
 				# Translators: Reported when the user's call to someone starts ringing.
 				ui.message(_("Calling {name}…").format(name=call.get("name", "")))
-			self._showWindow(focus=not call.get("incoming"))
+			self._showWindow(focus=joining or not call.get("incoming"))
 		if call.get("connected") and not before.get("connected"):
 			self.connectedAt = time.monotonic()
 			sounds.play(sounds.SENT)
@@ -608,6 +620,10 @@ class CallAnnouncer:
 		if self.window:
 			self.window.update(call, self.connectedAt)
 		self._changed()
+
+	def joining(self, isJoining: bool = True) -> None:
+		"""The user asks to join a call: the next one is theirs. False when joining failed."""
+		self._joiningUntil = time.monotonic() + JOIN_SECONDS if isJoining else 0.0
 
 	def resume(self, call: dict | None) -> None:
 		"""After the add-on connected again to the browser the broker kept while NVDA restarted: take up the

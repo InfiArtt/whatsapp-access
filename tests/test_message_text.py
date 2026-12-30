@@ -755,3 +755,55 @@ def test_a_changed_community_description_is_a_notice_of_its_own():
     assert byMe == "You changed the community description, 08:15"
     line = messageText.messageLine({**notice, "sender": "Budi"}, isGroup=True, now=NOW)
     assert line == "Budi changed the community description, 08:15"
+
+
+def test_requests_to_join_are_told_from_other_changes():
+    asked = {
+        "type": "group_notice",
+        "notice": "membership_approval_request",
+        "sender": "Budi",
+        "t": TODAY_0815,
+    }
+    assert messageText.isJoinRequest(asked)
+    assert not messageText.isJoinRequest({**asked, "notice": "add"})
+    assert messageText.announcement(asked, "Family", True, False) == "Family: Budi asked to join the group"
+    assert messageText.announcement(asked, "Family", True, True) == "Budi asked to join the group"
+
+
+def test_a_notice_about_the_user_and_others_names_the_others():
+    notice = {"type": "group_notice", "notice": "add", "sender": "Budi", "withMe": True}
+    assert messageText.content({**notice, "people": []}) == "Budi added you"
+    assert messageText.content({**notice, "people": ["Sari"]}) == "Budi added you, Sari"
+
+
+def test_the_list_of_requests_says_who_wants_them_added_and_when():
+    line = messageText.joinRequestLine({"name": "Sari", "addedBy": "Wati", "t": TODAY_0815}, now=NOW)
+    assert line == "Sari, Wati wants to add them, 08:15"
+
+
+def test_what_came_of_requests_to_join():
+    result = {"done": 2, "gone": 1, "failed": ["Sari"], "code": 412}
+    assert messageText.joinAnswerText(result, True) == (
+        "2 approved, 1 were no longer waiting, not approved, the group is full: Sari"
+    )
+    assert messageText.joinAnswerText({"done": 1}, False) == "1 declined"
+    assert messageText.joinAnswerText({"failed": ["Sari"], "code": 403}, False) == "WhatsApp refused: Sari"
+
+
+def test_a_link_that_is_no_address_is_no_video():
+    assert messageText.videoSiteName("https://[your-site].com/watch") == ""
+    assert messageText.videoLinksIn("see https://[your-site].com and https://youtu.be/x") == [
+        "https://youtu.be/x"
+    ]
+
+
+def test_a_quoted_voice_message_says_how_long_it_is():
+    message = {
+        "type": "chat",
+        "text": "ok",
+        "sender": "Budi",
+        "t": TODAY_0815,
+        "quoted": {"type": "ptt", "text": "", "duration": 65, "sender": "Sari"},
+    }
+    line = messageText.messageLine(message, True, now=NOW)
+    assert 'quoting Sari: "Voice message, 1 min 5 sec"' in line

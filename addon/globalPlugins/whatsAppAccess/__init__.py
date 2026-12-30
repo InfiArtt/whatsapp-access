@@ -42,7 +42,7 @@ from . import (
 )
 from .callWindow import CallAnnouncer
 from .chatWindow import ChatWindow, errorText
-from .configSpec import ANNOUNCE_CHOICES, CONFIG_SECTION, CONFIG_SPEC
+from .configSpec import ANNOUNCE_CHOICES, CONFIG_SECTION, CONFIG_SPEC, GROUP_EVENT_CHOICES
 from .localization import gettext as _
 from .questions import askYesNo
 from .setupDialogs import LinkDialog, SetupDialog
@@ -69,6 +69,8 @@ AUTO_START_RETRY_MS = 60000
 # The hidden browser is started again only after this long, and only if Windows is not shutting down by
 # then: at a restart, Windows may close the browser a moment before it says it is shutting down.
 RESTART_DELAY_MS = 3000
+# When NVDA exits while the hidden browser starts, it waits for it this long at most.
+EXIT_WAIT_SECONDS = 1.5
 # A lost connection is said only after this long, so a short drop stays silent.
 CONNECTION_LOST_DELAY_MS = 8000
 
@@ -170,6 +172,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		"""NVDA+Shift+W was pressed while a start was already on its way: open the window when it is done."""
 		self._autoStartTimer: wx.CallLater | None = None
 		self._autoStartRetries = 0
+		self._restarting = False
+		"""The user heard that WhatsApp stopped and is started again, so they hear it if that fails."""
+		self._startDialog: wx.Dialog | None = None
+		"""The setup or link dialog while it is open: there is one at a time."""
+		self._browserStopping: threading.Thread | None = None
+		"""Closes the last hidden browser; the next one starts after it, as both use the same profile."""
 		settings = config.conf[CONFIG_SECTION]
 		if settings["setupDone"] and settings["connection"] == "hidden":
 			if _brokerWaiting():
@@ -285,7 +293,11 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._stopping = True
 		self.session.close()
 		if self.hidden is not None:
-			if self.hidden.detach(shutdown=browserLauncher.windowsShuttingDown()):
+			if not self.hidden.waitUntilIdle(EXIT_WAIT_SECONDS):
+				# Still starting, which may take most of a minute: NVDA does not wait for that. The thread that
+				# starts it lets go of it, or it goes with NVDA.
+				log.info("WhatsApp Access: the hidden browser is still starting; not waiting for it")
+			elif self.hidden.detach(shutdown=browserLauncher.windowsShuttingDown()):
 				# The broker keeps the browser, and a call in it, while NVDA restarts; it closes it once no call
 				# goes on and the add-on has not come back, or when Windows shuts down.
 				log.info("WhatsApp Access: the hidden browser stays with the broker")
@@ -485,15 +497,26 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 	# The first time --------------------------------------------------------------------------------------
 
+	def _alreadyAsking(self) -> bool:
+		"""Whether the setup or link dialog is open; it comes to the front instead of opening again."""
+		if not self._startDialog:
+			return False
+		self._startDialog.Raise()
+		self._startDialog.SetFocus()
+		return True
+
 	def _runSetup(self) -> None:
+		if self._alreadyAsking():
+			return
 		browser = self._chooseHiddenBrowser()
-		dialog = SetupDialog(gui.mainFrame, browser.name if browser else None)
+		dialog = self._startDialog = SetupDialog(gui.mainFrame, browser.name if browser else None)
 		gui.mainFrame.prePopup()
 		dialog.Raise()
 		try:
 			result = dialog.ShowModal()
 			connection, startWithNVDA = dialog.connection, dialog.startBox.GetValue()
 		finally:
+			self._startDialog = None
 			dialog.Destroy()
 			gui.mainFrame.postPopup()
 		if result != wx.ID_OK:
@@ -548,7 +571,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			if self.hidden is not None:
 				self.hidden.stop()
 			self.hidden = browserLauncher.HiddenBrowser(browser, _profileDir(), dataFolder.addonDataPath())
-		hidden = self.hidden
+		hidden, stopping = self.hidden, self._browserStopping
 		self._connecting = True
 		self._connectingSince = time.monotonic()
 		self.session.quietWhatsAppNotifications = config.conf[CONFIG_SECTION]["replaceNotifications"]
@@ -563,14 +586,28 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			browserLauncher.WHATSAPP_URL,
 		)
 
+		def letGo() -> None:
+			"""NVDA stopped the plugin while the browser started: it must not stay behind, but under the broker it
+			does while NVDA restarts, as after terminate."""
+			self.session.close()
+			if not self._terminated:
+				hidden.stop()
+			elif not hidden.detach(shutdown=browserLauncher.windowsShuttingDown()):
+				hidden.stop(kept=False)
+
 		def work() -> None:
 			log.info(f"WhatsApp Access: starting hidden {browser.name} {'.'.join(map(str, browser.version))}")
 			self._dataMoved.join()
+			if stopping is not None:
+				stopping.join()
 			if self._terminated:
 				return
 			try:
 				try:
 					target = hidden.start()
+					if self._terminated:
+						letGo()
+						return
 					state = self.session.connect(target, options)
 				except (OSError, WhatsAppError) as e:
 					# Right after NVDA reloads, the last hidden browser may still be closing and hold the
@@ -601,19 +638,20 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 					log.info(f"WhatsApp Access: could not start: {e}")
 				else:
 					log.exception("WhatsApp Access: starting the hidden browser")
-				wx.CallAfter(self._connectFailed, e, browser.name, announce)
+				if self.hidden is hidden:
+					wx.CallAfter(self._connectFailed, e, browser.name, announce)
 				return
 			log.info(
 				f"WhatsApp Access: hidden browser connected, {state}{', taken up again' if target.resumed else ''}"
 			)
+			if state == "needsLink" and not self._terminated:
+				# Whether the login was lost here, or taken away by the phone or WhatsApp, shows in what is left.
+				log.info(
+					f"WhatsApp Access: WhatsApp's data: {self.session.storageState()}; "
+					f"{browserLauncher.freeGigabytes(_profileDir())} GB free on its drive"
+				)
 			if self._terminated or self.hidden is not hidden:
-				# NVDA stopped the plugin while the browser started; it must not stay behind, but under the broker
-				# it does while NVDA restarts, as after terminate.
-				self.session.close()
-				if not self._terminated:
-					hidden.stop()
-				elif not hidden.detach(shutdown=browserLauncher.windowsShuttingDown()):
-					hidden.stop(kept=False)
+				letGo()
 				return
 			call = None
 			if target.resumed and state == "ready":
@@ -629,6 +667,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def _hiddenStarted(self, state: str, thenShow: bool, call: dict | None = None) -> None:
 		self._connecting = False
 		self._autoStartRetries = 0
+		self._restarting = False
 		thenShow = thenShow or self._showWhenStarted
 		self._showWhenStarted = False
 		if self._terminated:
@@ -643,7 +682,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			self._showWindow()
 
 	def _showLink(self) -> None:
-		dialog = LinkDialog(
+		if self._alreadyAsking():
+			return
+		dialog = self._startDialog = LinkDialog(
 			gui.mainFrame,
 			self.session.requestLinkCode,
 			self.session.waitUntilLinked,
@@ -654,6 +695,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		try:
 			result = dialog.ShowModal()
 		finally:
+			self._startDialog = None
 			dialog.Destroy()
 			gui.mainFrame.postPopup()
 		if result == wx.ID_OK:
@@ -661,6 +703,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 	def _restartHidden(self) -> None:
 		"""The hidden browser stopped by itself: start it again, a few times at most."""
+		self._autoStartTimer = None
 		if self._terminated or self._stopping or browserLauncher.windowsShuttingDown():
 			return
 		if self.session.connected or self._connecting:
@@ -674,6 +717,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			return
 		# Translators: Reported when the hidden browser stopped and the add-on starts it again.
 		ui.message(_("WhatsApp stopped. Starting it again…"))
+		self._restarting = True
 		self._startHidden(announce=False, thenShow=False)
 
 	def _applyCallAudio(self, connect: bool = True) -> None:
@@ -699,15 +743,31 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def disconnectForChange(self) -> None:
 		"""The connection settings changed: drop the current connection; the next one uses the new way."""
 		self._stopping = True
+		self._cancelAutoStart()
+		self._connecting = self._showWhenStarted = self._restarting = False
 		self.calls.connectionGone()
 		self._forgetConnectionState()
 		if self.window:
 			self.window.Close()
 		self.session.close()
 		if self.hidden is not None:
-			self.hidden.stop()
+			# Not here: closing it waits for a start still going on, and NVDA would say nothing until then.
+			hidden, before = self.hidden, self._browserStopping
+
+			def stop() -> None:
+				if before is not None:
+					before.join()
+				hidden.stop()
+
 			self.hidden = None
+			self._browserStopping = threading.Thread(target=stop, name="whatsAppAccess.stop", daemon=True)
+			self._browserStopping.start()
 		self._stopping = False
+
+	def _cancelAutoStart(self) -> None:
+		if self._autoStartTimer is not None:
+			self._autoStartTimer.Stop()
+			self._autoStartTimer = None
 
 	def _forgetConnectionState(self) -> None:
 		"""The connection is gone: a "lost its connection" still waiting is not said, and the next
@@ -720,9 +780,17 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 	def unlink(self) -> None:
 		"""Log out of WhatsApp and delete the hidden browser's profile with everything WhatsApp kept."""
+		self._cancelAutoStart()
+		self.calls.connectionGone()
+		if self.window:
+			self.window.Close()
+		# Written for this account's chats; the next account linked here may be another.
+		self.session.unsent.clear()
 
 		def work() -> None:
 			self._dataMoved.join()
+			if self._browserStopping is not None:
+				self._browserStopping.join()
 			loggedOut = True
 			if self.session.connected and self.session.linked:
 				try:
@@ -803,7 +871,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		if self._terminated:
 			return
 		# The user asked for the window while it was starting, so they want to hear why it failed.
-		announce = announce or self._showWhenStarted
+		announce = announce or self._showWhenStarted or self._restarting
+		self._restarting = False
 		self._showWhenStarted = False
 		if announce:
 			ui.message(errorText(error, browserName))
@@ -882,7 +951,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			# Windows closed the browser on its way down: nothing stopped, and nothing is said.
 			return
 		if config.conf[CONFIG_SECTION]["connection"] == "hidden":
-			wx.CallLater(RESTART_DELAY_MS, self._restartHidden)
+			self._cancelAutoStart()
+			self._autoStartTimer = wx.CallLater(RESTART_DELAY_MS, self._restartHidden)
 			return
 		ui.message(errorText(WhatsAppError("disconnected")))
 
@@ -893,14 +963,21 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			message, chat = event.get("message", {}), event.get("chat", {})
 			inOpenChat = bool(window and window.onMessage(message, chat))
 			# Meta AI's answer is said when it is finished, which comes as this event again.
-			if (
+			settings = config.conf[CONFIG_SECTION]
+			rule = notifications.loadRules(settings["chatRules"]).get(chat.get("id", ""))
+			if messageText.isGroupNotice(message) and not messageText.isJoinRequest(message):
+				if not message.get("byMe") and notifications.saysGroupEvent(
+					rule, chat, inOpenChat, settings["groupEvents"]
+				):
+					ui.message(messageText.announcement(message, chat.get("title", ""), True, inOpenChat))
+			elif (
 				not message.get("fromMe")
+				and not message.get("byMe")
 				and not message.get("aiWriting")
 				and not message.get("describing")
-				and not messageText.isChatNotice(message)
+				# Someone who asks to join waits for an answer, like someone who writes.
+				and (not messageText.isChatNotice(message) or messageText.isJoinRequest(message))
 			):
-				settings = config.conf[CONFIG_SECTION]
-				rule = notifications.loadRules(settings["chatRules"]).get(chat.get("id", ""))
 				decision = notifications.decide(
 					rule,
 					chat,
@@ -929,8 +1006,14 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			window.onAck(event.get("messageId", ""), event.get("ack", 0))
 		elif kind == "presence" and window:
 			window.onPresence(event.get("chatId", ""), event.get("presence"))
-		elif kind == "chatMoved" and window:
-			window.onChatMoved(event.get("chatId", ""), event.get("chat") or {})
+		elif kind == "chatMoved":
+			self._chatMoved(event.get("chatId", ""), event.get("chat") or {})
+		elif kind == "pageReloaded" and window:
+			if event.get("ready"):
+				window.pageReloaded()
+			else:
+				# The phone unlinked this computer: opening the window again offers to link it.
+				window.Close()
 		elif kind == "edited" and window:
 			window.onEdited(event.get("message") or {})
 		elif kind == "reactions" and window:
@@ -940,12 +1023,25 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		elif kind == "playbackEnded" and window:
 			window.onPlaybackEnded(event.get("messageId"))
 		elif kind == "recordingLimit" and window:
-			window.onRecordingLimit()
+			window.onRecordingLimit(bool(event.get("microphoneGone")))
 		elif kind == "recordingFailed" and window:
 			log.warning(f"WhatsApp Access: recording failed: {event.get('error')}")
 			window.onRecordingFailed()
 		elif kind == "connection":
 			self._onConnection(event.get("state") or {})
+
+	def _chatMoved(self, oldId: str, chat: dict) -> None:
+		"""WhatsApp keeps a chat under another id now: how it is announced goes along."""
+		settings = config.conf[CONFIG_SECTION]
+		rules = notifications.loadRules(settings["chatRules"])
+		newId = chat.get("id", "")
+		if newId and newId != oldId and oldId in rules:
+			rules.setdefault(newId, rules.pop(oldId))
+			settings["chatRules"] = notifications.saveRules(rules)
+		if self.window:
+			self.window.onChatMoved(oldId, chat)
+		elif newId:
+			self.session.unsent.move(oldId, newId)
 
 	def _onConnection(self, state: dict) -> None:
 		"""Says when WhatsApp loses its connection and when it is back, so a message that waits makes sense.
@@ -1210,6 +1306,7 @@ SECTION_SETTINGS = (
 	"hiddenBrowser",
 	"replaceNotifications",
 	"readContent",
+	"groupEvents",
 	"showNumbers",
 	"hints",
 	"sayNextVoiceMessage",
@@ -1448,6 +1545,22 @@ class WhatsAppSettingsPanel(SettingsPanel):
 			# Translators: A checkbox in this add-on's settings.
 			_("Read out what new messages say, not only who they are &from"),
 		)
+		groupEventsChoice = section.helper.addLabeledControl(
+			# Translators: The label of a choice in this add-on's settings: from which groups NVDA reads out things
+			# that happen in them. Requests to join are always read out, as messages are.
+			_("Read out who &joins and leaves groups, and changes to them:"),
+			wx.Choice,
+			choices=[
+				# Translators: A choice for which groups' events NVDA reads out.
+				_("Only the chat open in the WhatsApp window"),
+				# Translators: A choice for which groups' events NVDA reads out.
+				_("All groups that are not muted"),
+				# Translators: A choice for which groups' events NVDA reads out.
+				_("None"),
+			],
+		)
+		groupEventsChoice.SetSelection(GROUP_EVENT_CHOICES.index(self.values["groupEvents"]))
+		section.readers["groupEvents"] = lambda: GROUP_EVENT_CHOICES[groupEventsChoice.GetSelection()]
 		self._addCheckBox(
 			section,
 			"showNumbers",

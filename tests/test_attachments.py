@@ -100,3 +100,31 @@ def test_the_size_is_known_even_when_windows_takes_too_long(tmp_path, monkeypatc
     items = [Attachment(str(path)), Attachment(str(tmp_path / "gone.txt"))]
     attachments.readDetails(items, timeout=0.01)
     assert [item.size for item in items] == [3, None]
+
+
+@pytest.mark.parametrize(
+    ("name", "mime"),
+    [
+        ("song.MP3", "audio/mpeg"),
+        ("note.opus", "audio/ogg; codecs=opus"),
+        ("memo.m4a", "audio/mp4"),
+        ("photo.webp", "image/webp"),
+        ("clip.mkv", "video/x-matroska"),
+        ("cv.pdf", "application/pdf"),
+        ("no extension", "application/octet-stream"),
+    ],
+)
+def test_whatsapp_is_told_what_a_file_is_whatever_windows_calls_it(name, mime, monkeypatch):
+    if not name.endswith(".pdf"):
+        monkeypatch.setattr(attachments.mimetypes, "guess_type", lambda path: (None, None))
+    assert attachments.mimeType(name) == mime
+
+
+def test_a_file_attached_again_goes_as_it_was_chosen_last():
+    song = Attachment(r"C:\a\song.amr", caption="listen")
+    items = [song]
+    other = Attachment(r"C:\a\other.mp3")
+    added = attachments.addTo(items, [Attachment(r"C:\A\SONG.amr", asDocument=True), other])
+    assert items == [song, other]
+    assert added == [other]
+    assert song.asDocument and song.caption == "listen"

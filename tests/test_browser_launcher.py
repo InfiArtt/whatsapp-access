@@ -214,3 +214,11 @@ def test_parts_nobody_uses_in_a_hidden_browser_are_off_but_not_what_keeps_sites_
     assert {"SpareRendererForSitePerProcess", "WebUIOmniboxPopup", "Translate"} <= set(names)
     assert len(names) == len(set(names))
     assert not {"IsolateOrigins", "SitePerProcess", "site-per-process"} & set(names)
+
+
+def test_exiting_does_not_wait_for_a_browser_that_is_still_starting(tmp_path):
+    hidden = browserLauncher.HiddenBrowser(None, str(tmp_path))
+    assert hidden.waitUntilIdle(0.01)
+    with hidden._lock:
+        assert not hidden.waitUntilIdle(0.01)
+    assert hidden.waitUntilIdle(0.01)
