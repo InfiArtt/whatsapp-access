@@ -9,6 +9,7 @@ import re
 import threading
 import time
 import urllib.parse
+import uuid
 import webbrowser
 from bisect import bisect_right
 from collections.abc import Callable
@@ -57,7 +58,7 @@ from .moreDialogs import (
 from .questions import askThreeWay, askYesNo
 from .statusSound import StatusSound
 from .textPositions import beforeCaret, length, toIndex
-from .unsent import Message, mentionsIn
+from .unsent import Message, VoiceNote, mentionsIn
 from .whatsApp import MAX_FILE_BYTES, WhatsAppError, WhatsAppSession
 
 # Progress comes from other threads; NVDA speaks from its main one.
@@ -385,6 +386,7 @@ class ChatWindow(wx.Dialog):
 		self._chatLines: list[tuple[str, str]] = []
 		self.chat: dict | None = None
 		self._memberProfileRequest: object | None = None
+		self._infoRequest: object | None = None
 		self._messages: list[dict] = []
 		self._pins: list[dict] = []
 		"""The open chat's pinned messages, oldest first, as the buttons above its messages show."""
@@ -392,6 +394,8 @@ class ChatWindow(wx.Dialog):
 		self._hasRecording = False
 		self._recordingChatId: str | None = None
 		"""The chat a voice note is recorded in. It can only be sent there."""
+		self._voiceNote: VoiceNote | None = None
+		"""The voice note waiting to be sent, when it is one that could not be sent before."""
 		self._recordingStarting = False
 		self._recordingStopping = False
 		self._recordingGeneration = 0
@@ -1361,6 +1365,7 @@ class ChatWindow(wx.Dialog):
 		self._editing: dict | None = None
 		self._editOriginal = ""
 		self._draftBeforeEdit = ""
+		self._mentionsBeforeEdit: dict[str, str] = {}
 		self._updateButtons()
 		self._unsent.onPutBack = self._onPutBack
 
@@ -2007,8 +2012,12 @@ class ChatWindow(wx.Dialog):
 			self.composeBox.SetInsertionPointEnd()
 			if draft.replyTo and self._replyTo is None:
 				self._setReply(draft.replyTo)
-		self._mentions = {**draft.mentions, **self._mentions}
+		if self._editing is not None:
+			self._mentionsBeforeEdit = {**draft.mentions, **self._mentionsBeforeEdit}
+		else:
+			self._mentions = {**draft.mentions, **self._mentions}
 		self._updateButtons()
+		self._takeVoiceNote(chatId)
 
 	def _onPutBack(self, chatId: str) -> None:
 		if self.chat and self.chat["id"] == chatId:
@@ -2033,7 +2042,7 @@ class ChatWindow(wx.Dialog):
 		self._keepDraft()
 		# A voice note belongs to the chat it was recorded in; one left behind could be sent to the next.
 		if self._recording or self._hasRecording or self._recordingStarting:
-			self._discardRecording()
+			self._leaveRecording()
 		self._stopPlayback()
 		if self.chat is not None:
 			sounds.play(sounds.CHAT_CLOSE)
@@ -2067,7 +2076,7 @@ class ChatWindow(wx.Dialog):
 		if (
 			self._recording or self._hasRecording or self._recordingStarting
 		) and self._recordingChatId != chat["id"]:
-			self._discardRecording()
+			self._leaveRecording()
 		self.chat = chat
 		sounds.play(sounds.CHAT_OPEN)
 		self.chatButton.SetLabel(self._headerLabel(chat, ""))
@@ -3250,6 +3259,7 @@ class ChatWindow(wx.Dialog):
 		else:
 			# After the caller has put its own things in order, such as the files that went out.
 			wx.CallAfter(self._followMovedChat, chatId)
+		self._takeVoiceNote(chatId)
 
 	def onChatMoved(self, oldId: str, chat: dict) -> None:
 		"""What was sent to a chat went to the one WhatsApp now keeps for that person, under another id."""
@@ -3999,6 +4009,7 @@ class ChatWindow(wx.Dialog):
 				return
 			self._recording = True
 			self._hasRecording = False
+			self._voiceNote = None
 			self._recordingChatId = chatId
 			self._paused = False
 			self._updateButtons()
@@ -4121,11 +4132,12 @@ class ChatWindow(wx.Dialog):
 			self._voiceRun = False
 			settings = config.conf[CONFIG_SECTION]
 			speed, volume = float(settings["playbackSpeed"]), int(settings["voiceVolume"])
+			noteId = self._voiceNote.id if self._voiceNote else ""
 			self._run(
 				lambda: (
 					self.session.setPlaybackRate(speed),
 					self.session.setPlaybackVolume(volume),
-					self.session.playRecording(),
+					self.session.playRecording(noteId),
 				)
 			)
 
@@ -4140,18 +4152,82 @@ class ChatWindow(wx.Dialog):
 			return
 		if not self._recording and not self._hasRecording:
 			return
+		noteId = self._voiceNote.id if self._voiceNote else ""
+		self._voiceNote = None
 		self._paused = False
 		self._recording = False
 		self._hasRecording = False
 		self._recordingChatId = None
 		self._recordingGeneration += 1
 		self._updateButtons()
-		self._run(self.session.cancelRecording)
+		self._run(lambda: self.session.cancelRecording(noteId))
 		self._run(self.session.stopAudio)
 		sounds.play(sounds.DISCARD)
 		# Translators: Reported when the user throws away a voice note.
 		ui.message(_("Voice note discarded"))
 		self.composeBox.SetFocus()
+
+	def _leaveRecording(self) -> None:
+		"""The user leaves the chat: a voice note that could not be sent waits there, any other is thrown away."""
+		if self._hasRecording and self._keepVoiceNote():
+			self._recordingGeneration += 1
+			self._updateButtons()
+		else:
+			self._discardRecording()
+
+	def _keepVoiceNote(self) -> bool:
+		"""Let go of the voice note without throwing it away, when it is one that could not be sent before."""
+		if self._voiceNote is None or not self._recordingChatId:
+			return False
+		self._voiceNote.replyTo = self._replyTo
+		self._unsent.keepVoiceNote(self._recordingChatId, self._voiceNote)
+		self._voiceNote = None
+		self._hasRecording = False
+		self._recordingChatId = None
+		return True
+
+	def _takeVoiceNote(self, chatId: str) -> None:
+		"""Offer the open chat's voice note that could not be sent again, unless something else goes first."""
+
+		def isFree() -> bool:
+			return (
+				bool(self.chat)
+				and self.chat["id"] == chatId
+				and self._editing is None
+				and not self._attachments
+				and not (self._recording or self._recordingStarting or self._hasRecording)
+			)
+
+		note = self._unsent.voiceNote(chatId)
+		if note is None or not isFree():
+			return
+
+		def found(isThere: bool) -> None:
+			if self._unsent.voiceNote(chatId) is not note or (isThere and not isFree()):
+				return
+			self._unsent.takeVoiceNote(chatId)
+			if not isThere:
+				# Translators: Said when a voice note that could not be sent before is lost, as after the hidden
+				# browser stopped.
+				ui.message(_("The voice note that was not sent is gone"))
+				return
+			self._voiceNote = note
+			self._hasRecording = True
+			self._recordingChatId = chatId
+			self._recordingGeneration += 1
+			if note.replyTo is not None and self._replyTo is None:
+				self._setReply(note.replyTo)
+			self._updateButtons()
+			ui.message(
+				withHint(
+					# Translators: Said in a chat with a voice note whose sending failed before.
+					_("A voice note was not sent"),
+					# Translators: A hint after recording a voice note stops.
+					_("Ctrl+Shift+R sends it, Ctrl+D throws it away"),
+				)
+			)
+
+		self._run(lambda: self.session.hasFailedRecording(note.id), found, ignoreError)
 
 	def _sendRecording(self) -> None:
 		if not self._hasRecording or not self.chat:
@@ -4167,12 +4243,14 @@ class ChatWindow(wx.Dialog):
 			return
 		reply = self._replyTo
 		quotedId = reply["id"] if reply else ""
+		title = self.chat.get("title", "")
+		note, self._voiceNote = self._voiceNote or VoiceNote(uuid.uuid4().hex), None
+		note.replyTo = reply
 		self._sendingIn.add(chatId)
 		# It is on its way: leaving the chat no longer throws it away, and another can be recorded.
 		self._hasRecording = False
 		self._recordingChatId = None
 		self._recordingGeneration += 1
-		generation = self._recordingGeneration
 		if reply is not None:
 			self._cancelReply(announce=False)
 		self._updateButtons()
@@ -4185,21 +4263,27 @@ class ChatWindow(wx.Dialog):
 			ui.message(_("Voice note sent"))
 
 		def failed(error: Exception) -> None:
-			if not _mayStillGo(error) and generation == self._recordingGeneration:
-				if self.chat and self.chat["id"] == chatId:
-					# The page still has it: it can be sent again.
-					self._hasRecording = True
-					self._recordingChatId = chatId
-					if reply is not None and self._replyTo is None and self._editing is None:
-						self._setReply(reply)
-					self._updateButtons()
-				else:
-					self._run(self.session.cancelRecording, onError=ignoreError)
-			self._sendingDone(chatId)
+			self._sendingIn.discard(chatId)
+			if not _mayStillGo(error):
+				# The page keeps it until it is sent or thrown away.
+				self._unsent.putBack(chatId, voiceNotes=[note])
+				if self and not (self.chat and self.chat["id"] == chatId):
+					# Translators: Reported when sending a voice note failed after the user went to another chat. It
+					# is kept in the chat it is for, named {chat}.
+					ui.message(_("The voice note waits in {chat}").format(chat=title))
+			if self:
+				self._sendingDone(chatId)
 
-		self._run(
-			lambda: (self.session.stopAudio(), self.session.sendRecording(chatId, quotedId)), sent, failed
-		)
+		def send() -> None:
+			try:
+				self.session.stopAudio()
+			except WhatsAppError as e:
+				if e.code == "disconnected":
+					raise
+				# The voice note goes all the same.
+			self.session.sendRecording(chatId, quotedId, note.id)
+
+		self._run(send, sent, failed, onLost=failed)
 
 	# Menus, as in WhatsApp ------------------------------------------------------------------------------
 
@@ -4433,6 +4517,7 @@ class ChatWindow(wx.Dialog):
 		self._cancelReply(announce=False)
 		if self._editing is None:
 			self._draftBeforeEdit = self.composeBox.GetValue()
+			self._mentionsBeforeEdit, self._mentions = self._mentions, {}
 		self._editing = message
 		self._editOriginal = actions.get("text", "")
 		self.composeBox.ChangeValue(self._editOriginal)
@@ -4485,6 +4570,7 @@ class ChatWindow(wx.Dialog):
 		self.composeBox.ChangeValue(self._draftBeforeEdit)
 		self.composeBox.SetInsertionPointEnd()
 		self._draftBeforeEdit = ""
+		self._mentions, self._mentionsBeforeEdit = self._mentionsBeforeEdit, {}
 		self._editOriginal = ""
 		self.replyingText.SetLabel("")
 		self._updateButtons()
@@ -5309,14 +5395,17 @@ class ChatWindow(wx.Dialog):
 
 	def _manageGroup(self, chat: dict) -> None:
 		chatId = chat["id"]
+		request = self._infoRequest = object()
 
 		def show(abilities: dict) -> None:
 			_logGroupAnswer(abilities)
-			if self.chat and self.chat["id"] == chatId:
+			if request is self._infoRequest and self.chat and self.chat["id"] == chatId:
 				# Unless the user went on to another chat while WhatsApp answered.
 				named = {**chat, "title": abilities.get("title") or chat.get("title", "")}
 				showThenAct(ManageGroupDialog(self, named, abilities))
 
+		# Translators: Announced while WhatsApp is asked how a group is now, which may take some seconds.
+		ui.message(_("Loading…"))
 		self._run(lambda: self.session.groupAbilities(chatId), show)
 
 	def _newGroup(self) -> None:
@@ -5739,15 +5828,22 @@ class ChatWindow(wx.Dialog):
 		if not chatId:
 			return
 		focus = source or self.messageList
+		request = self._infoRequest = object()
 
 		def show(info: dict) -> None:
 			_logGroupAnswer(info.get("abilities"))
+			if request is not self._infoRequest:
+				# Asked again meanwhile, as when WhatsApp was slow: only the last one opens.
+				return
 			if (self.chat["id"] if self.chat else "") != openId:
 				# The user opened another chat while WhatsApp answered.
 				return
 			presence = self._presenceText if chatId == openId else ""
 			showThenAct(ContactInfoDialog(self, info, presence, groupId=chatId), closed=focus.SetFocus)
 
+		if (chat or self.chat).get("isGroup"):
+			# Translators: Announced while WhatsApp is asked how a group is now, which may take some seconds.
+			ui.message(_("Loading…"))
 		self._run(lambda: self.session.contactInfo(chatId), show)
 
 	def _openMemberPrivateChat(self, groupId: str, memberId: str) -> None:
@@ -6561,7 +6657,9 @@ class ChatWindow(wx.Dialog):
 		for chatId, waiting in self._textQueue.items():
 			self._unsent.putBack(chatId, waiting)
 		self._textQueue.clear()
-		if self._recording or self._hasRecording or self._recordingStarting:
+		if not (self._hasRecording and self._keepVoiceNote()) and (
+			self._recording or self._hasRecording or self._recordingStarting
+		):
 			self._run(self.session.cancelRecording, onError=ignoreError)
 		self._stopPlayback()
 		if self._ackTimer is not None:

@@ -3418,6 +3418,8 @@
 	// Changes when a recording is thrown away, so a stop still finishing then keeps nothing.
 	let recordingGeneration = 0;
 	let recorded = null;
+	// Voice notes that could not be sent, by the id the add-on gave them, until they are sent or thrown away.
+	const failedRecordings = new Map();
 	// A recording left running stops by itself after this long, as if the user had stopped it, so a
 	// forgotten one does not keep the microphone open and fill the page's memory.
 	const MAX_RECORDING_MS = 30 * 60 * 1000;
@@ -3801,7 +3803,9 @@
 		return recording.paused;
 	}
 
-	async function cancelRecording() {
+	// noteId: one that could not be sent before, to forget too.
+	async function cancelRecording(noteId) {
+		failedRecordings.delete(noteId);
 		const state = recording;
 		recordingGeneration++;
 		recording = null;
@@ -3818,26 +3822,39 @@
 		return true;
 	}
 
-	async function sendRecording(chatId, quotedId) {
-		if (!recorded) {
+	function hasFailedRecording(noteId) {
+		return failedRecordings.has(noteId);
+	}
+
+	// When it fails it is kept under noteId, also when the user records another one meanwhile.
+	async function sendRecording(chatId, quotedId, noteId) {
+		const note = failedRecordings.get(noteId) || recorded;
+		if (!note) {
 			throw new Error("noRecording");
 		}
-		const asked = chatOrStatus(chatId);
-		const options = quotedId ? { quotedMsg: getMsg(quotedId) } : {};
-		const note = recorded;
-		const data = await req("WAWebMediaOpaqueData").createFromData(note.file, note.file.type);
-		const prep = req("WAWebPrepRawMedia").prepRawMedia(data, { isPtt: true });
-		const mediaData = await prep.waitForPrep();
 		try {
-			if (typeof mediaData.set === "function") {
-				mediaData.set({ waveform: note.waveform });
-			} else {
-				mediaData.waveform = note.waveform;
+			const asked = chatOrStatus(chatId);
+			const options = quotedId ? { quotedMsg: getMsg(quotedId) } : {};
+			const data = await req("WAWebMediaOpaqueData").createFromData(note.file, note.file.type);
+			const prep = req("WAWebPrepRawMedia").prepRawMedia(data, { isPtt: true });
+			const mediaData = await prep.waitForPrep();
+			try {
+				if (typeof mediaData.set === "function") {
+					mediaData.set({ waveform: note.waveform });
+				} else {
+					mediaData.waveform = note.waveform;
+				}
+			} catch (e) {
+				// WhatsApp still sends the voice note without its bars.
 			}
+			await sendIn(asked, (chat) => prep.sendToChat({ chat: chat, options: options }));
 		} catch (e) {
-			// WhatsApp still sends the voice note without its bars.
+			if (noteId) {
+				failedRecordings.set(noteId, note);
+			}
+			throw e;
 		}
-		await sendIn(asked, (chat) => prep.sendToChat({ chat: chat, options: options }));
+		failedRecordings.delete(noteId);
 		if (recorded === note) {
 			// Not one the user recorded while this one was going out.
 			recorded = null;
@@ -3997,6 +4014,9 @@
 	// A longer one would need more memory, unpacked, than the page can have.
 	const MAX_CONVERTED_SECONDS = 30 * 60;
 	const CONVERTED_BITRATE = 128000;
+	// From this length the sound is unpacked at half the rate, which takes half the memory: at the full rate
+	// half an hour in stereo takes almost 700 MB.
+	const HALF_RATE_SECONDS = 15 * 60;
 
 	// A sound to send as WhatsApp's Audio does. WhatsApp refuses some that Windows has plenty of, such as WAV,
 	// FLAC and Ogg Vorbis; those are made into Opus, what its voice messages are, and sent as that.
@@ -4033,10 +4053,11 @@
 	}
 
 	async function asOpus(file) {
-		if ((await soundLength(file)) > MAX_CONVERTED_SECONDS) {
+		const seconds = await soundLength(file);
+		if (seconds > MAX_CONVERTED_SECONDS) {
 			throw new Error("tooLong");
 		}
-		const rate = 48000;
+		const rate = seconds > HALF_RATE_SECONDS ? 24000 : 48000;
 		const sound = await new OfflineAudioContext(2, 1, rate).decodeAudioData(await file.arrayBuffer());
 		const state = { packets: [], preSkip: 312, error: null, channels: Math.min(2, sound.numberOfChannels), sampleRate: rate };
 		const encoder = opusEncoder(state, CONVERTED_BITRATE);
@@ -4617,11 +4638,12 @@
 		return starting && starting.messageId === messageId ? starting.started : false;
 	}
 
-	async function playRecording() {
-		if (!recorded) {
+	async function playRecording(noteId) {
+		const note = failedRecordings.get(noteId) || recorded;
+		if (!note) {
 			throw new Error("noRecording");
 		}
-		return play(recorded.file, null);
+		return play(note.file, null);
 	}
 
 	// Contact and group info, as WhatsApp shows it ---------------------------------------------------
@@ -6148,6 +6170,7 @@
 		startRecording: startRecording,
 		stopRecording: stopRecording,
 		cancelRecording: cancelRecording,
+		hasFailedRecording: hasFailedRecording,
 		pauseRecording: pauseRecording,
 		participants: participants,
 		mentionChoices: mentionChoices,

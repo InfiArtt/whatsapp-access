@@ -1744,7 +1744,7 @@ const fs = require("fs");
 const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
 const start = source.indexOf("\tasync function sendRecording(");
 const body = source.slice(start, source.indexOf("\n\t}\n", start) + 4);
-const quotedId = process.argv[2];
+const [quotedId, noteId] = [process.argv[2], process.argv[3]];
 const calls = [];
 const req = (name) => ({
     WAWebMediaOpaqueData: { createFromData: async (file) => file },
@@ -1766,17 +1766,28 @@ const getMsg = (id) => {
 };
 const bridge = new Function(
     "req", "getMsg", "chatOrStatus", "sendIn",
-    "let recorded = { file: { type: 'audio/ogg' }, waveform: [] };" + body +
-        "; return { sendRecording, kept: () => recorded !== null };"
+    "let recorded = { file: { type: 'audio/ogg' }, waveform: [] }; const failedRecordings = new Map();" + body +
+        "; return { sendRecording, hasFailedRecording: (id) => failedRecordings.has(id), " +
+        "kept: () => recorded !== null, another: () => { recorded = { file: { type: 'another' }, waveform: [] }; } };"
 )(req, getMsg, (id) => id, (chat, send) => send(chat));
-bridge.sendRecording("chat", quotedId).catch((e) => calls.push(e.message))
-    .then(() => process.stdout.write(JSON.stringify([calls, bridge.kept()])));
+(async () => {
+    await bridge.sendRecording("chat", quotedId, noteId).catch((e) => calls.push(e.message));
+    const out = [calls, bridge.kept()];
+    if (noteId) {
+        out.push(bridge.hasFailedRecording(noteId));
+        // The user records another one, then sends the first again.
+        bridge.another();
+        await bridge.sendRecording("chat", "", noteId);
+        out.push(bridge.hasFailedRecording(noteId), bridge.kept());
+    }
+    process.stdout.write(JSON.stringify(out));
+})();
 """
 
 
-def _sendRecording(quotedId):
+def _sendRecording(quotedId, *noteId):
     result = subprocess.run(
-        [NODE, "-e", VOICE_REPLY_HELPER, str(PACKAGE_DIR / "pageBridge.js"), quotedId],
+        [NODE, "-e", VOICE_REPLY_HELPER, str(PACKAGE_DIR / "pageBridge.js"), quotedId, *noteId],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -1795,6 +1806,12 @@ def test_a_voice_note_without_a_reply_quotes_nothing():
 
 def test_a_voice_note_is_kept_when_the_message_it_replies_to_is_gone():
     assert _sendRecording("gone") == [["noMessage"], True]
+
+
+def test_a_voice_note_that_failed_is_kept_beside_the_next_one_until_it_is_sent():
+    calls, _kept, waits, stillWaits, otherKept = _sendRecording("gone", "note")
+    assert calls == ["noMessage", [True, "chat", None]]
+    assert (waits, stillWaits, otherKept) == (True, False, True)
 
 
 # The real functions, with downloads that end when the test says, or when they are stopped.

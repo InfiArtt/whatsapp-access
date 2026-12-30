@@ -1,6 +1,6 @@
 from whatsAppAccess import textPositions
 from whatsAppAccess.attachments import Attachment
-from whatsAppAccess.unsent import Message, Unsent
+from whatsAppAccess.unsent import Message, Unsent, VoiceNote
 
 LAUGH = "\U0001f602"
 
@@ -55,3 +55,20 @@ def test_positions_after_an_emoji_are_those_windows_counts():
     # Between the halves of an emoji is before it.
     assert textPositions.toIndex(text, 1) == 0
     assert textPositions.toIndex("plain", 3) == 3
+
+
+def test_voice_notes_wait_for_their_chat_and_move_with_it():
+    unsent = Unsent()
+    told = []
+    unsent.onPutBack = told.append
+    first, second = VoiceNote("1"), VoiceNote("2", {"id": "m"})
+    unsent.putBack("old", voiceNotes=[second])
+    unsent.keepVoiceNote("old", first)
+    assert told == ["old"]
+    unsent.move("old", "new")
+    assert unsent.voiceNote("old") is None
+    assert unsent.voiceNote("new") is first
+    assert [unsent.takeVoiceNote("new") for _ in range(3)] == [first, second, None]
+    unsent.keepVoiceNote("new", first)
+    unsent.clear()
+    assert unsent.voiceNote("new") is None

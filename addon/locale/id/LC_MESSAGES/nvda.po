@@ -3808,3 +3808,15 @@ msgstr "Tidak ada unduhan atau kiriman yang sedang berjalan"
 #. Translators: In the keyboard shortcuts list.
 msgid "How far downloads and uploads are"
 msgstr "Sudah sampai mana unduhan dan kiriman file"
+
+#. Translators: Said when a voice note that could not be sent before is lost, as after the hidden browser stopped.
+msgid "The voice note that was not sent is gone"
+msgstr "Voice note yang belum terkirim sudah hilang"
+
+#. Translators: Said in a chat with a voice note whose sending failed before.
+msgid "A voice note was not sent"
+msgstr "Ada voice note yang belum terkirim"
+
+#. Translators: Reported when sending a voice note failed after the user went to another chat. It is kept in the chat it is for, named {chat}.
+msgid "The voice note waits in {chat}"
+msgstr "Voice note-nya menunggu di {chat}"

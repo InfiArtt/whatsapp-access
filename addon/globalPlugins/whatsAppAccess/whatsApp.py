@@ -1606,17 +1606,24 @@ class WhatsAppSession:
 		"""Report presence changes of this chat as "presence" events; an empty chatId stops watching."""
 		return self._bridge("watchPresence", chatId)
 
-	def cancelRecording(self) -> None:
-		self._bridge("cancelRecording")
+	def cancelRecording(self, noteId: str = "") -> None:
+		"""Throw away what is recorded, and the voice note noteId that could not be sent before."""
+		self._bridge("cancelRecording", noteId)
+
+	def hasFailedRecording(self, noteId: str) -> bool:
+		"""Whether the page still has a voice note that could not be sent."""
+		return bool(self._bridge("hasFailedRecording", noteId))
 
 	def isRecording(self) -> bool:
 		return bool(self._bridge("isRecording"))
 
-	def sendRecording(self, chatId: str, quotedId: str = "") -> None:
-		self._send("sendRecording", chatId, quotedId, timeout=300)
+	def sendRecording(self, chatId: str, quotedId: str = "", noteId: str = "") -> None:
+		"""Send what was recorded last, or the voice note noteId if it could not be sent before. When this fails,
+		the page keeps it under noteId."""
+		self._send("sendRecording", chatId, quotedId, noteId, timeout=300)
 
-	def playRecording(self) -> None:
-		self._bridge("playRecording")
+	def playRecording(self, noteId: str = "") -> None:
+		self._bridge("playRecording", noteId)
 
 	def playMessage(self, messageId: str, startAt: float = 0) -> None:
 		"""Play a voice message or a video's sound, from startAt seconds."""

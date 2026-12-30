@@ -28,17 +28,26 @@ class Message:
 		return [{"id": id_, "name": name} for name, id_ in self.mentions.items()]
 
 
+@dataclass
+class VoiceNote:
+	"""A voice note that could not be sent. WhatsApp's page has the sound, under this id."""
+
+	id: str
+	replyTo: dict | None = None
+
+
 def mentionsIn(text: str, mentions: dict[str, str]) -> dict[str, str]:
 	"""Those of mentions still written in text."""
 	return {name: id_ for name, id_ in mentions.items() if f"@{name}" in text}
 
 
 class Unsent:
-	"""Drafts and files by chat id. Only for NVDA's main thread."""
+	"""Drafts, files and voice notes by chat id. Only for NVDA's main thread."""
 
 	def __init__(self) -> None:
 		self.drafts: dict[str, Message] = {}
 		self.files: dict[str, list[Attachment]] = {}
+		self.voiceNotes: dict[str, list[VoiceNote]] = {}
 		self.onPutBack: Callable[[str], None] | None = None
 		"""Called with a chat's id after something came back to it, for a window that has it open."""
 
@@ -61,16 +70,35 @@ class Unsent:
 	def takeFiles(self, chatId: str) -> list[Attachment]:
 		return self.files.pop(chatId, [])
 
+	def voiceNote(self, chatId: str) -> VoiceNote | None:
+		"""The first voice note waiting in the chat, which stays there."""
+		return next(iter(self.voiceNotes.get(chatId, ())), None)
+
+	def takeVoiceNote(self, chatId: str) -> VoiceNote | None:
+		notes = self.voiceNotes.pop(chatId, [])
+		if notes[1:]:
+			self.voiceNotes[chatId] = notes[1:]
+		return notes[0] if notes else None
+
+	def keepVoiceNote(self, chatId: str, note: VoiceNote) -> None:
+		self.voiceNotes.setdefault(chatId, []).insert(0, note)
+
 	def putBack(
-		self, chatId: str, messages: Iterable[Message] = (), files: Iterable[Attachment] = ()
+		self,
+		chatId: str,
+		messages: Iterable[Message] = (),
+		files: Iterable[Attachment] = (),
+		voiceNotes: Iterable[VoiceNote] = (),
 	) -> None:
 		"""Keep what did not go out, in its order and ahead of what the chat has waiting already."""
-		messages, files = list(messages), list(files)
+		messages, files, voiceNotes = list(messages), list(files), list(voiceNotes)
 		if messages:
 			self.keep(chatId, joined([*messages, self.takeDraft(chatId)]))
 		if files:
 			self.files[chatId] = [*files, *self.takeFiles(chatId)]
-		if (messages or files) and self.onPutBack is not None:
+		if voiceNotes:
+			self.voiceNotes[chatId] = [*voiceNotes, *self.voiceNotes.get(chatId, [])]
+		if (messages or files or voiceNotes) and self.onPutBack is not None:
 			self.onPutBack(chatId)
 
 	def move(self, oldId: str, newId: str) -> None:
@@ -82,11 +110,14 @@ class Unsent:
 			self.keep(newId, joined([draft, self.takeDraft(newId)]))
 		if files:
 			self.files[newId] = [*files, *self.takeFiles(newId)]
+		if notes := self.voiceNotes.pop(oldId, []):
+			self.voiceNotes[newId] = [*notes, *self.voiceNotes.get(newId, [])]
 
 	def clear(self) -> None:
 		"""Another account: nothing of this one's stays."""
 		self.drafts.clear()
 		self.files.clear()
+		self.voiceNotes.clear()
 
 
 def joined(messages: Iterable[Message]) -> Message:

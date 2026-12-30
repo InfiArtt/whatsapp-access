@@ -19,7 +19,8 @@ Fixed in sending:
   the limit of new people you can write to, or a chat you may not write in. WhatsApp itself only said ERROR_UNKNOWN;
   what really went wrong inside is now said, and written to NVDA's log without anyone's number.
 - Audio sent with Attach, Audio works for more files. WAV, FLAC and other sounds WhatsApp does not take as audio are
-  turned into its own format first, up to 30 minutes long. For those that cannot be, such as AMR, the add-on says to
+  turned into its own format first, up to 30 minutes long; those over 15 minutes in a lower
+  quality, to take less memory. For those that cannot be, such as AMR, the add-on says to
   attach them as a document; choosing the same file again as a document now sends it as one.
 - Files are off the list as soon as they are being sent, so Enter meanwhile does not show or send them again. Those
   that fail come back, also when you went to another chat or closed the window: they wait in the chat they are for.
@@ -27,7 +28,7 @@ Fixed in sending:
 - Something that is still on its way after a long wait, as without a connection, is no longer reported as failed. It
   was offered to be sent again, and then could arrive twice. Large files have longer to be sent.
 - Leaving a chat, or closing the window, no longer throws away a voice note that is being sent. One that could not be
-  sent can be sent again.
+  sent waits in its chat, where it can be sent again.
 - Unplugging the microphone while recording keeps what was recorded. Recording stops a voice message that is playing,
   and closing the chat while the microphone opens no longer leaves it on.
 - Bold, italic, emoji and mentions go where the caret is, also after an emoji in the same message.
