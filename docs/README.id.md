@@ -162,8 +162,16 @@ pesan baru dan panggilan.
 - di **Permintaan bergabung** di sana, Spasi mencentang orangnya, lalu **Setujui** atau **Tolak** berlaku
   untuk semua yang dicentang. Permintaan baru dibacakan seperti pesan, dan Enter padanya di chat membuka
   daftar yang sama;
+- **Kunci chat**: chatnya keluar dari daftar chat, dan hanya kode rahasia Anda yang membukanya, lewat **Chat terkunci** di
+  Pengaturan. Begitu chatnya ditinggalkan, ia terkunci lagi. Kodenya dibuat di WhatsApp di ponsel. Pesan baru di chat
+  terkunci dibacakan tanpa menyebut namanya;
+- **Privasi chat lanjutan**, yang mencegah orang mengekspor chat: apakah sedang aktif, dan kalau WhatsApp mengizinkannya
+  di komputer, mengaktifkan atau menonaktifkannya;
 - blokir atau buka blokir, laporkan, bersihkan chat, keluar dari grup atau hapus chat, masing-masing
   ditanyakan dulu.
+
+Info grup juga menyebut **tag** yang dipasang tiap anggota untuk dirinya, misalnya pekerjaannya, dan **Tag anggota saya**
+mengubah milik Anda.
 
 ### Menulis dan mengirim
 
@@ -177,7 +185,7 @@ pesan baru dan panggilan.
   dibacakan tanpa tanda formatnya; Alt+C menampilkannya seperti yang ditulis.
 - Untuk membalas satu pesan, pilih pesannya lalu tekan **Alt+R**; Escape membatalkan balasan.
 - **Lampirkan** (Alt+A) membuka menu lampiran seperti di WhatsApp: **Dokumen**, **Foto dan video**,
-  **Audio**, **Kontak**, **Polling**, di grup **Acara**, **Stiker**, dan **Jadwalkan pesan**. File yang dipilih lewat
+  **Audio**, **Kontak**, **Polling**, di grup **Acara**, **Stiker**, **GIF**, dan **Jadwalkan pesan**. File yang dipilih lewat
   Dokumen dikirim sebagai dokumen, termasuk foto; lewat yang lain dikirim sebagai foto, video, atau
   audio. Anda juga bisa menyalin file di File Explorer, atau mengambil gambar layar dengan Print Screen, lalu
   menekan **Ctrl+V** di kotak pesan; gambar dikirim sebagai foto.
@@ -194,6 +202,10 @@ pesan baru dan panggilan.
   menjaga kualitas penuh foto atau video, **Tambah file** atau Ctrl+V menambah file lagi, dan **Buang**
   (Escape) tidak mengirim apa pun: Anda ditanya dulu kalau sudah menulis keterangan atau memilih beberapa
   file. Kalau pengiriman gagal, Enter di kotak pesan menampilkan lagi file yang belum terkirim.
+- **GIF**, di menu Lampirkan, dibuka dengan GIF yang populer. Ketik sebuah kata lalu tekan Enter untuk mencari yang lain,
+  pilih berdasarkan deskripsinya, lalu tekan **Kirim**. Kata itu dikirim ke GIPHY atau Klipy, layanan yang dipakai
+  WhatsApp sendiri untuk ini.
+- **Polling** juga menawarkan tanggal berakhir dan menyembunyikan siapa yang memilih, kalau WhatsApp mengizinkannya.
 - Selama Anda menulis, lawan bicara melihat "mengetik…", seperti di WhatsApp.
 - **Menerjemahkan**, hanya saat Anda minta: **Ctrl+T** di sebuah pesan membacakannya dalam bahasa Anda
   (tekan dua kali untuk menampilkan terjemahannya dan membacanya baris demi baris). **Ctrl+T** di kotak
@@ -272,6 +284,7 @@ Selama panggilan:
 - **Escape** menyembunyikan jendela panggilan dan panggilan tetap berjalan, jadi Anda bisa terus chat.
   Jendela WhatsApp lalu menampilkan baris di atas dengan **Kembali ke panggilan** dan **Bisukan
   mikrofon**.
+- **Chat** (Ctrl+T) di jendela panggilan membuka chat dengan orang atau grup itu; NVDA+Alt+A kembali ke panggilan.
 - NVDA+Alt+H mengakhiri panggilan. Kalau orang lain membisukan Anda, NVDA mengucapkannya.
 
 Untuk menelepon: **Ctrl+Shift+C** di chat, atau Opsi lainnya, **Mulai panggilan suara grup**, di grup.
@@ -331,6 +344,7 @@ WhatsApp Access dan [Telegram Access](https://github.com/InfiArtt/telegram-acces
 - **Privasi**: terakhir dilihat, online, foto profil, info, siapa yang bisa menambahkan Anda ke grup,
   tanda dibaca, dan membisukan penelepon tak dikenal.
 - **Kontak yang diblokir**: Enter membuka blokir.
+- **Chat terkunci**: meminta kode rahasia Anda, lalu menampilkan daftarnya.
 - **Pengaturan add-on**: membuka pengaturan di bawah ini.
 
 ## Notifikasi, suara, dan volume

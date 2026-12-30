@@ -158,7 +158,14 @@ background for new messages and calls.
   menu to make them an admin or remove them;
 - in **Join requests** there, Space checks people, and **Approve** or **Decline** answers for all that are
   checked. A new request is read out as a message is, and Enter on it in the chat opens the same list;
+- **Lock chat**: it leaves the chat list, and only your secret code opens it, from **Locked chats** in Settings. Leaving
+  the chat locks it again. You make the code in WhatsApp on your phone. A new message in a locked chat is read out
+  without its name;
+- **Advanced chat privacy**, which keeps people from exporting the chat: whether it is on, and where WhatsApp allows it
+  on a computer, turning it on or off;
 - block or unblock, report, clear chat, exit group or delete chat, each asked before it is done.
+
+A group's info also says the **tag** each member gave themselves, such as their job, and **My member tag** changes yours.
 
 ### Writing and sending
 
@@ -172,7 +179,7 @@ background for new messages and calls.
 - To answer one message, select it and press **Alt+R**, then write or record a voice note; Escape cancels
   the reply.
 - **Attach** (Alt+A) opens WhatsApp's attach menu: **Document**, **Photos and videos**, **Audio**,
-  **Contact**, **Poll**, in a group **Event**, **Sticker**, and **Schedule message**. Files chosen with Document go as
+  **Contact**, **Poll**, in a group **Event**, **Sticker**, **GIF**, and **Schedule message**. Files chosen with Document go as
   documents, even photos; with the others they go as photos, videos or audio. You can also copy files
   in File Explorer, or take a picture with Print Screen, and press **Ctrl+V** in the message box; a picture goes
   as a photo.
@@ -187,6 +194,9 @@ background for new messages and calls.
   caption, on the date and at the time you choose, from 10 minutes to 14 days ahead. WhatsApp sends it, so this
   computer may be off. **Scheduled messages**, in the chat's More options, lists those waiting; **Delete** cancels
   one. WhatsApp turns this on for one account after another, and the add-on says when yours does not have it yet.
+- **GIF**, in the Attach menu, opens with popular GIFs. Type a word and press Enter to find others, choose one by its
+  description, and press **Send**. The words go to GIPHY or Klipy, the services WhatsApp itself uses for this.
+- **Poll** also offers an end date and hiding who voted, where WhatsApp allows these.
 - While you write, the other person sees "typing…", as in WhatsApp.
 - **Translating**, only when you ask: **Ctrl+T** on a message reads it in your language (press it twice
   to show the translation to read line by line). **Ctrl+T** in the message box puts what you wrote
@@ -262,6 +272,7 @@ During a call:
   In the call window or the WhatsApp window, Ctrl+M does the same.
 - **Escape** hides the call window and the call goes on, so you can keep chatting. The WhatsApp
   window then shows a bar at the top with **Return to call** and **Mute microphone**.
+- **Chat** (Ctrl+T) in the call window opens the chat with that person or group; NVDA+Alt+A goes back to the call.
 - NVDA+Alt+H ends the call. If someone else mutes you, NVDA says so.
 
 To call: **Ctrl+Shift+C** in a chat, or More options, **Start a group voice call**, in a group.
@@ -316,6 +327,7 @@ WhatsApp Access and [Telegram Access](https://github.com/InfiArtt/telegram-acces
 - **Privacy**: last seen, online, profile photo, About, who can add you to groups, read receipts,
   and silencing unknown callers.
 - **Blocked contacts**: Enter unblocks one.
+- **Locked chats**: asks for your secret code, then lists them.
 - **Add-on settings**: opens the settings below.
 
 ## Notifications, sounds and volumes

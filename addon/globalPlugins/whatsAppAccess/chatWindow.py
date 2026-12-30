@@ -44,6 +44,7 @@ from .moreDialogs import (
 	ActsAfterClosing,
 	CreateEventDialog,
 	CreatePollDialog,
+	GifDialog,
 	ManageGroupDialog,
 	PrivacyDialog,
 	ProfileDialog,
@@ -342,6 +343,33 @@ def errorText(error: Exception, browserName: str = "") -> str:
 		return _(
 			"WhatsApp did not schedule it. Before you try again, check Scheduled messages in More options"
 		)
+	if code == "pollOptionOff":
+		# Translators: Reported when a poll was given an end or hidden voters, which WhatsApp does not allow here.
+		return _("WhatsApp does not allow an end or hidden voters for a poll in this chat yet")
+	if code == "pollEnded":
+		# Translators: Reported when the user votes in a poll that is over.
+		return _("This poll has ended")
+	if code == "chatLocked":
+		# Translators: Reported when a locked chat is opened. Locked chats is an item in the Settings section.
+		return _("This chat is locked. Open it from Locked chats, in Settings")
+	if code == "lockNoCode":
+		# Translators: Reported when the user locks a chat or opens the locked ones without having a secret code.
+		return _("Make a secret code for locked chats in WhatsApp on your phone first")
+	if code == "lockWrongCode":
+		# Translators: Reported when the secret code for locked chats is wrong.
+		return _("That is not the right secret code")
+	if code == "privacyFailed":
+		# Translators: Reported when WhatsApp did not turn advanced chat privacy on or off.
+		return _("WhatsApp did not change advanced chat privacy")
+	if code == "tagOff":
+		# Translators: Reported when WhatsApp does not let the user give themselves a tag in a group.
+		return _("WhatsApp has not turned on member tags for your account yet")
+	if code == "tagBad":
+		# Translators: Reported when a member tag is too long, too short, or has characters WhatsApp refuses.
+		return _("A tag is 2 to 30 letters, numbers or signs, without emoji")
+	if code == "gifFailed":
+		# Translators: Reported when GIFs could not be found or fetched.
+		return _("The GIFs could not be reached. Try again")
 	if code == "sendPending":
 		# Translators: Reported when a message or file has not gone out after a long wait, as without a
 		# connection. WhatsApp goes on trying, so the user need not send it again.
@@ -422,6 +450,8 @@ class ChatWindow(wx.Dialog):
 		"""Changes whenever a voice note starts or is thrown away, so late answers about an older one are
 		ignored."""
 		self._sendingIn: set[str] = set()
+		# The locked chat opened with the secret code; leaving it locks them all again.
+		self._unlockedId = ""
 		# Chats WhatsApp now keeps under another id, by their old id, until the window goes on there.
 		self._movedChats: dict[str, dict] = {}
 		# Messages written with Enter while one before them was still being sent, by chat.
@@ -696,6 +726,8 @@ class ChatWindow(wx.Dialog):
 			(_("Privacy: last seen, read receipts, groups and more"), self._editPrivacy),
 			# Translators: An item in the Settings section.
 			(_("Blocked contacts"), self._showBlocked),
+			# Translators: An item in the Settings section: opens the locked chats with the user's secret code.
+			(_("Locked chats"), self._showLocked),
 			(
 				# Translators: An item in the Settings section: the add-on's own settings in NVDA.
 				_("Add-on settings: language, sounds, volumes, microphone, notifications"),
@@ -1492,7 +1524,8 @@ class ChatWindow(wx.Dialog):
 		if current is not None and current is not self.chat:
 			self._openChatChanged(current)
 		self._updateTitle()
-		if focus:
+		# Not away from a chat opened meanwhile, as from the call window.
+		if focus and self.chat is None:
 			self.chatList.SetFocus()
 
 	def _openChatChanged(self, chat: dict) -> None:
@@ -2068,6 +2101,7 @@ class ChatWindow(wx.Dialog):
 			sounds.play(sounds.CHAT_CLOSE)
 			self._run(lambda: self.session.watchPresence(""))
 			self._closeInWhatsAppSoon(self.chat["id"])
+		self._lockAgain()
 		self.chat = None
 		self._messages = []
 		self.conversationPanel.Hide()
@@ -2086,6 +2120,84 @@ class ChatWindow(wx.Dialog):
 
 		wx.CallLater(CLOSE_IN_WHATSAPP_DELAY_MS, close)
 
+	# Locked chats ---------------------------------------------------------------------------------------
+
+	def _askCode(self) -> str:
+		"""The secret code for locked chats, or "" when the user cancels."""
+		dialog = wx.PasswordEntryDialog(
+			self,
+			# Translators: Asks for the code the user made on their phone for locked chats.
+			_("Your secret code for locked chats:"),
+			# Translators: The title of the dialog that asks for the secret code of locked chats.
+			_("Secret code"),
+		)
+		try:
+			return dialog.GetValue() if dialog.ShowModal() == wx.ID_OK else ""
+		finally:
+			dialog.Destroy()
+
+	def _withCode(self, use: Callable[[str], None]) -> None:
+		"""Ask for the secret code and use it. Without one on the phone there is nothing to ask for."""
+
+		def ask(hasCode: bool) -> None:
+			if not hasCode:
+				ui.message(errorText(WhatsAppError("lockNoCode")))
+			elif code := self._askCode():
+				use(code)
+
+		self._run(self.session.hasLockCode, ask)
+
+	def _showLocked(self) -> None:
+		self._withCode(lambda code: self._run(lambda: self.session.unlockChats(code), self._pickLocked))
+
+	def _pickLocked(self, chats: list[dict]) -> None:
+		if not chats:
+			self._run(self.session.lockChats, onError=ignoreError)
+			# Translators: Reported when the user has no locked chats.
+			ui.message(_("No locked chats"))
+			return
+		picker = ListDialog(
+			self,
+			# Translators: The title of the list of locked chats.
+			_("Locked chats"),
+			[self._chatLine(chat) for chat in chats],
+			# Translators: The button that opens the chosen locked chat.
+			okLabel=_("&Open"),
+		)
+		try:
+			chosen = chats[picker.selection()] if picker.ShowModal() == wx.ID_OK else None
+		finally:
+			picker.Destroy()
+		if chosen is None:
+			if not self._unlockedId:
+				self._run(self.session.lockChats, onError=ignoreError)
+			return
+		self._unlockedId = chosen["id"]
+		self.openChat(chosen)
+
+	def _lockAgain(self) -> None:
+		"""Lock the locked chats when one of them was open."""
+		if self._unlockedId:
+			self._unlockedId = ""
+			self._run(self.session.lockChats, onError=ignoreError)
+
+	def _setLocked(self, chat: dict, locked: bool) -> None:
+		chatId = chat["id"]
+
+		def done(result: Any) -> None:
+			# Translators: Reported after a chat was locked. Locked chats is an item in the Settings section.
+			ui.message(_("Locked. It is in Locked chats, in Settings") if locked else _("Unlocked"))
+			if not locked and self._unlockedId == chatId:
+				self._lockAgain()
+			if self.chat and self.chat["id"] == chatId:
+				self.chat["locked"] = locked
+				if locked:
+					self.showChats()
+					return
+			self.refreshChats()
+
+		self._withCode(lambda code: self._run(lambda: self.session.setChatLocked(chatId, locked, code), done))
+
 	# A conversation -------------------------------------------------------------------------------------
 
 	def openChat(self, chat: dict) -> None:
@@ -2097,6 +2209,8 @@ class ChatWindow(wx.Dialog):
 			self._recording or self._hasRecording or self._recordingStarting
 		) and self._recordingChatId != chat["id"]:
 			self._leaveRecording()
+		if chat["id"] != self._unlockedId:
+			self._lockAgain()
 		self.chat = chat
 		sounds.play(sounds.CHAT_OPEN)
 		self.chatButton.SetLabel(self._headerLabel(chat, ""))
@@ -3371,6 +3485,8 @@ class ChatWindow(wx.Dialog):
 			items.append((_("&Event…"), self._createEvent))
 		# Translators: An item in the Attach menu: sends one of the user's stickers.
 		items.append((_("&Sticker…"), self._sendSticker))
+		# Translators: An item in the Attach menu: finds a GIF and sends it.
+		items.append((_("&GIF…"), self._sendGif))
 		# Translators: An item in the Attach menu: writes a message for WhatsApp to send later.
 		items.append((_("Sc&hedule message…"), self._scheduleMessage))
 		for label, handler in items:
@@ -4718,6 +4834,12 @@ class ChatWindow(wx.Dialog):
 			# Translators: An item in a chat's menu, like WhatsApp's.
 			add(menu, _("&Archive chat"), lambda: self._chatAction(chat, "archive", _("Archived")))
 		self._addMuteItem(menu, chat, add)
+		if chat.get("locked"):
+			# Translators: An item in a chat's menu, like WhatsApp's.
+			add(menu, _("Unlock chat…"), lambda: self._setLocked(chat, False))
+		else:
+			# Translators: An item in a chat's menu, like WhatsApp's: only the secret code opens it then.
+			add(menu, _("Lock chat…"), lambda: self._setLocked(chat, True))
 		if chat.get("pinned"):
 			# Translators: An item in a chat's menu, like WhatsApp's.
 			add(menu, _("Unpin &chat"), lambda: self._chatAction(chat, "unpin", _("Unpinned")))
@@ -4840,6 +4962,46 @@ class ChatWindow(wx.Dialog):
 				)
 			# Translators: An item in a chat's More options menu, like WhatsApp's.
 			menu.AppendSubMenu(ephemeralMenu, _("&Disappearing messages"))
+		# Translators: An item in a chat's More options menu, like WhatsApp's: limits sharing from the chat.
+		add(menu, _("Advanced chat privacy…"), lambda: self._chatPrivacy(chatId))
+
+	def _chatPrivacy(self, chatId: str) -> None:
+		"""Say whether advanced chat privacy is on, and offer to change it where WhatsApp lets the user."""
+
+		def show(state: dict) -> None:
+			isOn = bool(state.get("on"))
+			said = (
+				# Translators: The state of WhatsApp's advanced chat privacy in a chat.
+				_("Advanced chat privacy is on")
+				if isOn
+				# Translators: The state of WhatsApp's advanced chat privacy in a chat.
+				else _("Advanced chat privacy is off")
+			)
+			if why := state.get("why"):
+				ui.message(f"{said}. {messageText.privacyReason(why)}")
+				return
+			meaning = _(
+				# Translators: What WhatsApp's advanced chat privacy does.
+				"While it is on, people in this chat cannot export it, their phones do not save its photos and "
+				"videos by themselves, and nobody can use Meta AI on it."
+			)
+			# Translators: Asks whether to turn off advanced chat privacy.
+			question = _("Turn it off?") if isOn else _("Turn it on?")
+			if not askYesNo(
+				self,
+				f"{said}. {meaning} {question}",
+				# Translators: The title of the question about advanced chat privacy.
+				_("Advanced chat privacy"),
+				warning=False,
+			):
+				return
+			self._run(
+				lambda: self.session.setChatPrivacy(chatId, not isOn),
+				# Translators: Reported after turning advanced chat privacy on or off.
+				lambda r: ui.message(_("Turned off") if isOn else _("Turned on")),
+			)
+
+		self._run(lambda: self.session.chatPrivacy(chatId), show)
 
 	def _conversationMenu(self) -> None:
 		"""More options in a chat's header, like WhatsApp's menu there."""
@@ -5163,21 +5325,30 @@ class ChatWindow(wx.Dialog):
 	def _createPoll(self) -> None:
 		if not self.chat:
 			return
-		dialog = CreatePollDialog(self)
+		chatId = self.chat["id"]
+
+		def ask(abilities: dict) -> None:
+			if self.chat and self.chat["id"] == chatId:
+				self._askPoll(chatId, abilities)
+
+		self._run(lambda: self.session.pollAbilities(chatId), ask)
+
+	def _askPoll(self, chatId: str, abilities: dict) -> None:
+		dialog = CreatePollDialog(self, abilities)
 		try:
 			if dialog.ShowModal() != wx.ID_OK:
 				return
 			question, options, single = dialog.values()
+			endTime, hideVoters = dialog.endTime() or 0, dialog.hideVoters.GetValue()
 		finally:
 			dialog.Destroy()
-		chatId = self.chat["id"]
 
 		def done(result: Any) -> None:
 			sounds.play(sounds.SENT)
 			# Translators: Reported after a poll was sent.
 			ui.message(_("Poll sent"))
 
-		self._run(lambda: self.session.sendPoll(chatId, question, options, single), done)
+		self._run(lambda: self.session.sendPoll(chatId, question, options, single, endTime, hideVoters), done)
 
 	def _sendContact(self) -> None:
 		if not self.chat:
@@ -5242,6 +5413,29 @@ class ChatWindow(wx.Dialog):
 			)
 
 		self._run(self.session.stickers, pick)
+
+	def _sendGif(self) -> None:
+		if not self.chat:
+			return
+		chatId = self.chat["id"]
+
+		def show(gifs: list[dict]) -> None:
+			if not self.chat or self.chat["id"] != chatId:
+				return
+			dialog = GifDialog(self, gifs)
+			try:
+				if dialog.ShowModal() != wx.ID_OK:
+					return
+				gifId = dialog.chosen()
+			finally:
+				dialog.Destroy()
+			self._run(
+				lambda: self.session.sendGif(chatId, gifId),
+				# Translators: Reported after a GIF was sent.
+				lambda r: (sounds.play(sounds.SENT), ui.message(_("Sent"))),
+			)
+
+		self._run(lambda: self.session.findGifs(""), show)
 
 	def _createEvent(self) -> None:
 		if not self.chat:
@@ -6795,6 +6989,7 @@ class ChatWindow(wx.Dialog):
 		if self.chat is not None:
 			chatId = self.chat["id"]
 			self._run(lambda: self.session.closeInWhatsApp(chatId), onError=ignoreError)
+		self._lockAgain()
 		self._onClosed()
 		self.Destroy()
 
@@ -6847,6 +7042,12 @@ class ContactInfoDialog(ActsAfterClosing, wx.Dialog):
 				manage = wx.Button(self, label=_("Manage &group\u2026"))
 				manage.Bind(wx.EVT_BUTTON, lambda evt: self._manage())
 				sizer.Add(manage, 0, wx.BOTTOM, 6)
+			if info.get("canSetTag"):
+				# Translators: A button in the group info: a short text about the user that the group's members see
+				# beside their name, called a member tag in WhatsApp.
+				tagButton = wx.Button(self, label=_("My member &tag…"))
+				tagButton.Bind(wx.EVT_BUTTON, lambda evt: self._changeTag())
+				sizer.Add(tagButton, 0, wx.BOTTOM, 6)
 			self._memberLabels: dict[str, str] = {}
 			self._aboutCache: dict[str, str] = {}
 			self._setPeople(info)
@@ -7024,6 +7225,9 @@ class ContactInfoDialog(ActsAfterClosing, wx.Dialog):
 			if person.get("admin"):
 				# Translators: A group member who is an admin, in the group info's list.
 				name = _("{name}, admin").format(name=name)
+			if tag := person.get("tag"):
+				# The tag a member gave themselves, such as their job.
+				name = f"{name}, {tag}"
 			self._memberLabels[person["id"]] = name
 			if about := person.get("about"):
 				self._aboutCache[person["id"]] = about
@@ -7034,6 +7238,32 @@ class ContactInfoDialog(ActsAfterClosing, wx.Dialog):
 			self._window, chat, self._info["abilities"], parent=self, onChanged=self._readAgain
 		)
 		showThenAct(dialog, self)
+
+	def _changeTag(self) -> None:
+		mine = next((person.get("tag", "") for person in self._people if person.get("isMe")), "")
+		dialog = wx.TextEntryDialog(
+			self,
+			# Translators: Asks for the user's member tag in a group.
+			_("What members of this group see beside your name, up to 30 characters. Empty removes it:"),
+			# Translators: The title of the dialog for the user's member tag in a group.
+			_("My member tag"),
+			mine,
+		)
+		try:
+			if dialog.ShowModal() != wx.ID_OK:
+				return
+			tag = dialog.GetValue().strip()
+		finally:
+			dialog.Destroy()
+		if tag == mine:
+			return
+
+		def done(result: Any) -> None:
+			# Translators: Reported after the user changed or removed their member tag in a group.
+			ui.message(_("Tag saved") if tag else _("Tag removed"))
+			self._readAgain()
+
+		self._window._run(lambda: self._window.session.setMyTag(self._groupId, tag), done)
 
 	def _readAgain(self) -> None:
 		"""Show what was changed in Manage group."""
@@ -7253,6 +7483,12 @@ class PollDialog(wx.Dialog):
 		heading = _("{question}. {howMany}. {count} voted.").format(
 			question=poll.get("question", ""), howMany=howMany, count=poll.get("voters", 0)
 		)
+		if poll.get("ended"):
+			# Translators: Added to a poll's question when voting is over.
+			heading += " " + _("This poll has ended.")
+		elif poll.get("endTime"):
+			# Translators: Added to a poll's question: when voting ends, with the date and time.
+			heading += " " + _("Ends {when}.").format(when=messageText.scheduledWhen(poll["endTime"] / 1000))
 		sizer.Add(wx.StaticText(self, label=heading), 0, wx.BOTTOM, 6)
 		# Translators: The label of a poll's options. Space checks one.
 		sizer.Add(wx.StaticText(self, label=_("&Options:")))
@@ -7270,7 +7506,9 @@ class PollDialog(wx.Dialog):
 		sizer.Add(self.votersBox, 0, wx.EXPAND | wx.BOTTOM, 6)
 		buttons = wx.StdDialogButtonSizer()
 		# Translators: The button that sends the user's choice in a poll.
-		buttons.AddButton(wx.Button(self, wx.ID_OK, label=_("&Vote")))
+		vote = wx.Button(self, wx.ID_OK, label=_("&Vote"))
+		vote.Enable(not poll.get("ended"))
+		buttons.AddButton(vote)
 		# Translators: The button that closes a poll without voting.
 		buttons.AddButton(wx.Button(self, wx.ID_CANCEL, label=_("Close")))
 		buttons.Realize()
@@ -7285,7 +7523,7 @@ class PollDialog(wx.Dialog):
 		self.optionList.SetFocus()
 
 	def _line(self, option: dict) -> str:
-		count = len(option.get("voters") or []) + (1 if option.get("mine") else 0)
+		count = option.get("count", 0)
 		# Translators: One poll option and how many people chose it, such as "SAB, 15.00 WIB, 5 votes".
 		return _("{option}, {count} votes").format(option=option.get("name", ""), count=count)
 
@@ -7302,6 +7540,10 @@ class PollDialog(wx.Dialog):
 		if index == wx.NOT_FOUND:
 			return
 		option = self.options[index]
+		if self.poll.get("hideVoters"):
+			# Translators: Shown in place of the names of who voted, in a poll that hides them.
+			self.votersBox.SetValue(_("This poll does not show who voted"))
+			return
 		names = list(option.get("voters") or [])
 		if option.get("mine"):
 			names.insert(0, messageText.sender({"fromMe": True}))

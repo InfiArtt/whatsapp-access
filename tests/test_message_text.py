@@ -819,3 +819,12 @@ def test_scheduled_messages_say_when_and_what():
     assert line.startswith("Not scheduled, ") and line.endswith(": photo")
     message = {"at": NOW, "failed": False, "type": "", "text": ""}
     assert messageText.scheduledLine(message, NOW).endswith("message written on another device")
+
+
+def test_a_message_in_a_locked_chat_names_nobody():
+    said = messageText.announcement({"type": "chat"}, "", isGroup=True, inOpenChat=False, isLocked=True)
+    assert said == "New message in a locked chat"
+
+
+def test_a_gif_is_not_called_a_video():
+    assert messageText.content({"type": "video", "gif": True}) == "GIF"

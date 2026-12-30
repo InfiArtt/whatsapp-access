@@ -3932,3 +3932,219 @@ msgstr "besok jam {time}"
 #. Translators: When a scheduled message goes out, such as "25/12/2026 at 10:00".
 msgid "{date} at {time}"
 msgstr "{date} jam {time}"
+
+#. Translators: The label of the date a poll ends, typed as day/month/year.
+msgid "&End date (day/month/year), or empty for no end:"
+msgstr "&Tanggal berakhir (hari/bulan/tahun), atau kosong kalau tidak berakhir:"
+
+#. Translators: An item in the Attach menu: finds a GIF and sends it.
+msgid "&GIF…"
+msgstr "&GIF…"
+
+#. Translators: The label of the list of GIFs found.
+msgid "&GIFs:"
+msgstr "&GIF:"
+
+#. Translators: A checkbox in the poll dialog, like WhatsApp's: nobody sees who chose what.
+msgid "&Hide who voted"
+msgstr "&Sembunyikan siapa yang memilih"
+
+#. Translators: Reported when a member tag is too long, too short, or has characters WhatsApp refuses.
+msgid "A tag is 2 to 30 letters, numbers or signs, without emoji"
+msgstr "Tag terdiri dari 2 sampai 30 huruf, angka, atau tanda baca, tanpa emoji"
+
+#. Translators: The title of the question about advanced chat privacy.
+msgid "Advanced chat privacy"
+msgstr "Privasi chat lanjutan"
+
+#. Translators: The state of WhatsApp's advanced chat privacy in a chat.
+msgid "Advanced chat privacy is off"
+msgstr "Privasi chat lanjutan nonaktif"
+
+#. Translators: The state of WhatsApp's advanced chat privacy in a chat.
+msgid "Advanced chat privacy is on"
+msgstr "Privasi chat lanjutan aktif"
+
+#. Translators: An item in a chat's More options menu, like WhatsApp's: limits sharing from the chat.
+msgid "Advanced chat privacy…"
+msgstr "Privasi chat lanjutan…"
+
+#. Translators: A button in a call: opens the chat with the other person or the group. The call goes on.
+msgid "C&hat (Ctrl+T)"
+msgstr "C&hat (Ctrl+T)"
+
+#. Translators: Reported when a poll would end in the past.
+msgid "Choose an end that is still to come"
+msgstr "Pilih waktu berakhir yang belum lewat"
+
+#. Translators: The label of the time a poll ends, typed as hours:minutes.
+msgid "End &time (hours:minutes):"
+msgstr "&Jam berakhir (jam:menit):"
+
+#. Translators: Added to a poll's question: when voting ends, with the date and time.
+msgid "Ends {when}."
+msgstr "Berakhir {when}."
+
+#. Translators: Why advanced chat privacy cannot be changed on this computer.
+msgid "For now WhatsApp only lets you change it on your phone"
+msgstr "Untuk sekarang WhatsApp hanya mengizinkannya diubah di ponsel"
+
+#. Translators: A GIF, a short moving picture without sound, sent in a chat.
+msgid "GIF"
+msgstr "GIF"
+
+#. Translators: A GIF without a description, in the list of GIFs, with its number.
+msgid "GIF {number}"
+msgstr "GIF {number}"
+
+#. Translators: Why advanced chat privacy cannot be turned on in a group.
+msgid "It cannot be on while an AI is in the group"
+msgstr "Tidak bisa diaktifkan selama ada AI di grup ini"
+
+#. Translators: An item in a chat's menu, like WhatsApp's: only the secret code opens it then.
+msgid "Lock chat…"
+msgstr "Kunci chat…"
+
+#. Translators: The title of the list of locked chats.
+msgid "Locked chats"
+msgstr "Chat terkunci"
+
+#. Translators: Reported after a chat was locked. Locked chats is an item in the Settings section.
+msgid "Locked. It is in Locked chats, in Settings"
+msgstr "Terkunci. Chatnya ada di Chat terkunci, di Pengaturan"
+
+#. Translators: Reported when the user locks a chat or opens the locked ones without having a secret code.
+msgid "Make a secret code for locked chats in WhatsApp on your phone first"
+msgstr "Buat dulu kode rahasia untuk chat terkunci di WhatsApp di ponsel Anda"
+
+#. Translators: A button in the group info: a short text about the user that the group's members see beside their name, called a member tag in WhatsApp.
+msgid "My member &tag…"
+msgstr "&Tag anggota saya…"
+
+#. Translators: The title of the dialog for the user's member tag in a group.
+msgid "My member tag"
+msgstr "Tag anggota saya"
+
+#. Translators: Read out when a message arrives in a locked chat, whose name is not said.
+msgid "New message in a locked chat"
+msgstr "Pesan baru di chat terkunci"
+
+#. Translators: Reported when Send is pressed with no GIF in the list.
+msgid "No GIF chosen"
+msgstr "Belum ada GIF yang dipilih"
+
+#. Translators: Reported when a search found no GIFs.
+msgid "No GIFs found"
+msgstr "GIF tidak ditemukan"
+
+#. Translators: Reported when the user has no locked chats.
+msgid "No locked chats"
+msgstr "Tidak ada chat terkunci"
+
+#. Translators: Why advanced chat privacy cannot be changed in a group.
+msgid "Only the group's admins can change it"
+msgstr "Hanya admin grup yang bisa mengubahnya"
+
+#. Translators: In the keyboard shortcuts list: works in the call window.
+msgid "Open the call's chat, in the call window"
+msgstr "Buka chat panggilan ini, di jendela panggilan"
+
+#. Translators: The label of the box that finds GIFs. Enter in it searches.
+msgid "Se&arch GIFs, then press Enter:"
+msgstr "C&ari GIF, lalu tekan Enter:"
+
+#. Translators: The title of the dialog that asks for the secret code of locked chats.
+msgid "Secret code"
+msgstr "Kode rahasia"
+
+#. Translators: The title of the dialog that finds and sends a GIF.
+msgid "Send a GIF"
+msgstr "Kirim GIF"
+
+#. Translators: Reported after the user changed or removed their member tag in a group.
+msgid "Tag removed"
+msgstr "Tag dihapus"
+
+#. Translators: Reported after the user changed or removed their member tag in a group.
+msgid "Tag saved"
+msgstr "Tag disimpan"
+
+#. Translators: Reported when the secret code for locked chats is wrong.
+msgid "That is not the right secret code"
+msgstr "Kode rahasianya salah"
+
+#. Translators: Reported when GIFs could not be found or fetched.
+msgid "The GIFs could not be reached. Try again"
+msgstr "GIF tidak bisa diambil. Coba lagi"
+
+#. Translators: Why advanced chat privacy cannot be turned off on this computer.
+msgid "The other person turned it on. You can turn it off on your phone"
+msgstr "Lawan bicara Anda yang mengaktifkannya. Anda bisa menonaktifkannya di ponsel"
+
+#. Translators: Reported when a locked chat is opened. Locked chats is an item in the Settings section.
+msgid "This chat is locked. Open it from Locked chats, in Settings"
+msgstr "Chat ini terkunci. Buka lewat Chat terkunci, di Pengaturan"
+
+#. Translators: Shown in place of the names of who voted, in a poll that hides them.
+msgid "This poll does not show who voted"
+msgstr "Polling ini tidak menampilkan siapa yang memilih"
+
+#. Translators: Reported when the user votes in a poll that is over.
+msgid "This poll has ended"
+msgstr "Polling ini sudah berakhir"
+
+#. Translators: Added to a poll's question when voting is over.
+msgid "This poll has ended."
+msgstr "Polling ini sudah berakhir."
+
+#. Translators: Asks whether to turn off advanced chat privacy.
+msgid "Turn it off?"
+msgstr "Nonaktifkan?"
+
+#. Translators: Asks whether to turn off advanced chat privacy.
+msgid "Turn it on?"
+msgstr "Aktifkan?"
+
+#. Translators: Reported after turning advanced chat privacy on or off.
+msgid "Turned off"
+msgstr "Dinonaktifkan"
+
+#. Translators: Reported after turning advanced chat privacy on or off.
+msgid "Turned on"
+msgstr "Diaktifkan"
+
+#. Translators: An item in a chat's menu, like WhatsApp's.
+msgid "Unlock chat…"
+msgstr "Buka kunci chat…"
+
+#. Translators: Reported after a chat was locked. Locked chats is an item in the Settings section.
+msgid "Unlocked"
+msgstr "Kunci dibuka"
+
+#. Translators: Reported when WhatsApp did not turn advanced chat privacy on or off.
+msgid "WhatsApp did not change advanced chat privacy"
+msgstr "WhatsApp tidak mengubah privasi chat lanjutan"
+
+#. Translators: Reported when a poll was given an end or hidden voters, which WhatsApp does not allow here.
+msgid "WhatsApp does not allow an end or hidden voters for a poll in this chat yet"
+msgstr "WhatsApp belum mengizinkan waktu berakhir atau pemilih tersembunyi untuk polling di chat ini"
+
+#. Translators: Why advanced chat privacy cannot be changed, as in chats with some businesses.
+msgid "WhatsApp does not offer it in this chat"
+msgstr "WhatsApp tidak menyediakannya di chat ini"
+
+#. Translators: Reported when WhatsApp does not let the user give themselves a tag in a group.
+msgid "WhatsApp has not turned on member tags for your account yet"
+msgstr "WhatsApp belum mengaktifkan tag anggota untuk akun Anda"
+
+#. Translators: Asks for the user's member tag in a group.
+msgid "What members of this group see beside your name, up to 30 characters. Empty removes it:"
+msgstr "Yang dilihat anggota grup ini di samping nama Anda, paling banyak 30 karakter. Kosongkan untuk menghapusnya:"
+
+#. Translators: The state of WhatsApp's advanced chat privacy in a chat.
+msgid "While it is on, people in this chat cannot export it, their phones do not save its photos and videos by themselves, and nobody can use Meta AI on it."
+msgstr "Selama aktif, orang di chat ini tidak bisa mengekspornya, ponsel mereka tidak otomatis menyimpan foto dan videonya, dan tidak ada yang bisa memakai Meta AI di sini."
+
+#. Translators: Asks for the code the user made on their phone for locked chats.
+msgid "Your secret code for locked chats:"
+msgstr "Kode rahasia Anda untuk chat terkunci:"

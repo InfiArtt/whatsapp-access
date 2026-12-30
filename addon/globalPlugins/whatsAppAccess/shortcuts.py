@@ -225,6 +225,8 @@ def sections() -> list[tuple[str, list[tuple[str, str]]]]:
 				("Ctrl+H", _("Raise or lower hand")),
 				# Translators: In the keyboard shortcuts list.
 				("Ctrl+Shift+G", _("Who is speaking")),
+				# Translators: In the keyboard shortcuts list: works in the call window.
+				("Ctrl+T", _("Open the call's chat, in the call window")),
 				# Translators: In the keyboard shortcuts list.
 				("Escape", _("Hide the call window; the call goes on")),
 			],

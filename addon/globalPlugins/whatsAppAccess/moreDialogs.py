@@ -147,10 +147,22 @@ def _okCancel(
 	sizer.Add(buttons, 0, wx.ALIGN_RIGHT | wx.ALL, 8)
 
 
-class CreatePollDialog(wx.Dialog):
-	"""A question, its options one per line, and whether several answers are allowed, as WhatsApp's poll."""
+def _typedTime(date: str, clock: str) -> int | None:
+	"""Unix seconds for a date typed as day/month/year and a time as hours:minutes, or None."""
+	try:
+		return int(time.mktime(time.strptime(f"{date.strip()} {clock.strip()}", "%d/%m/%Y %H:%M")))
+	except (ValueError, OverflowError):
+		return None
 
-	def __init__(self, parent: wx.Window) -> None:
+
+class CreatePollDialog(wx.Dialog):
+	"""A question, its options one per line, and whether several answers are allowed, as WhatsApp's poll. An end
+	and hidden voters are offered where WhatsApp has them."""
+
+	def __init__(self, parent: wx.Window, abilities: dict) -> None:
+		"""
+		:param abilities: What WhatsAppSession.pollAbilities returned.
+		"""
 		# Translators: The title of the dialog that makes a poll.
 		super().__init__(parent, title=_("Create poll"))
 		sizer = wx.BoxSizer(wx.VERTICAL)
@@ -167,8 +179,28 @@ class CreatePollDialog(wx.Dialog):
 		self.multiple = wx.CheckBox(self, label=_("Allow &multiple answers"))
 		self.multiple.SetValue(True)
 		sizer.Add(self.multiple, 0, wx.ALL, 8)
+		# Translators: A checkbox in the poll dialog, like WhatsApp's: nobody sees who chose what.
+		self.hideVoters = wx.CheckBox(self, label=_("&Hide who voted"))
+		self.hideVoters.Show(bool(abilities.get("hideVoters")))
+		sizer.Add(self.hideVoters, 0, wx.ALL, 8)
+		self.date = self.time = None
+		if abilities.get("endTime"):
+			self.date = _labeled(
+				self,
+				sizer,
+				# Translators: The label of the date a poll ends, typed as day/month/year.
+				_("&End date (day/month/year), or empty for no end:"),
+				lambda: wx.TextCtrl(self),
+			)
+			self.time = _labeled(
+				self,
+				sizer,
+				# Translators: The label of the time a poll ends, typed as hours:minutes.
+				_("End &time (hours:minutes):"),
+				lambda: wx.TextCtrl(self, value="20:00"),
+			)
 		# Translators: The button that sends a poll.
-		_okCancel(self, sizer, _("&Send"), lambda: messageText.pollProblem(*self.values()[:2]))
+		_okCancel(self, sizer, _("&Send"), self._problem)
 		self.SetSizerAndFit(sizer)
 		self.CentreOnParent()
 		self.question.SetFocus()
@@ -176,6 +208,93 @@ class CreatePollDialog(wx.Dialog):
 	def values(self) -> tuple[str, list[str], bool]:
 		options = [line.strip() for line in self.options.GetValue().splitlines() if line.strip()]
 		return self.question.GetValue().strip(), options, not self.multiple.GetValue()
+
+	def endTime(self) -> int | None:
+		"""When voting ends, in Unix seconds; 0 for never, None when what was typed cannot be read."""
+		if self.date is None or not self.date.GetValue().strip():
+			return 0
+		return _typedTime(self.date.GetValue(), self.time.GetValue())
+
+	def _problem(self) -> str:
+		if text := messageText.pollProblem(*self.values()[:2]):
+			return text
+		end = self.endTime()
+		if end is None:
+			# Translators: Reported when the date or time of a message to schedule, or a poll's end, cannot be read.
+			return _("Type the date and time like 25/12/2026 and 10:00")
+		if end and end <= time.time():
+			# Translators: Reported when a poll would end in the past.
+			return _("Choose an end that is still to come")
+		return ""
+
+
+class GifDialog(wx.Dialog):
+	"""Finds GIFs by a word and sends the chosen one. It opens with the popular ones."""
+
+	def __init__(self, window: "ChatWindow", gifs: list[dict]) -> None:
+		# Translators: The title of the dialog that finds and sends a GIF.
+		super().__init__(window, title=_("Send a GIF"), style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+		self._window = window
+		self._gifs: list[dict] = []
+		# Which search is the newest: an older one that answers late is left out.
+		self._searches = 0
+		sizer = wx.BoxSizer(wx.VERTICAL)
+		self.search = _labeled(
+			self,
+			sizer,
+			# Translators: The label of the box that finds GIFs. Enter in it searches.
+			_("Se&arch GIFs, then press Enter:"),
+			lambda: wx.TextCtrl(self, style=wx.TE_PROCESS_ENTER, size=(500, -1)),
+		)
+		self.search.Bind(wx.EVT_TEXT_ENTER, lambda evt: self._find())
+		self.list = _labeled(
+			self,
+			sizer,
+			# Translators: The label of the list of GIFs found.
+			_("&GIFs:"),
+			lambda: wx.ListBox(self, size=(500, 260)),
+		)
+		self.list.Bind(wx.EVT_LISTBOX_DCLICK, lambda evt: self.EndModal(wx.ID_OK) if self._gifs else None)
+		# Translators: The button that sends the chosen GIF.
+		_okCancel(self, sizer, _("&Send"), self._problem)
+		self._show(gifs)
+		self.SetSizerAndFit(sizer)
+		self.CentreOnParent()
+		self.search.SetFocus()
+
+	def _problem(self) -> str:
+		# Translators: Reported when Send is pressed with no GIF in the list.
+		return "" if self._gifs else _("No GIF chosen")
+
+	def _show(self, gifs: list[dict]) -> None:
+		self._gifs = gifs
+		# Translators: A GIF without a description, in the list of GIFs, with its number.
+		lines = [gif["name"] or _("GIF {number}").format(number=n) for n, gif in enumerate(gifs, 1)]
+		self.list.Set(lines)
+		if lines:
+			self.list.SetSelection(0)
+
+	def _find(self) -> None:
+		query = self.search.GetValue().strip()
+		self._searches += 1
+		search = self._searches
+
+		def found(gifs: list[dict]) -> None:
+			if not self or search != self._searches:
+				return
+			self._show(gifs)
+			if gifs:
+				self.list.SetFocus()
+			else:
+				# Translators: Reported when a search found no GIFs.
+				ui.message(_("No GIFs found"))
+
+		# Translators: Said while GIFs are looked for.
+		ui.message(_("Searching…"))
+		self._window._run(lambda: self._window.session.findGifs(query), found)
+
+	def chosen(self) -> str:
+		return self._gifs[max(0, self.list.GetSelection())]["id"]
 
 
 class CreateEventDialog(wx.Dialog):
@@ -323,16 +442,7 @@ class ScheduleMessageDialog(wx.Dialog):
 		self.Fit()
 
 	def _at(self) -> int | None:
-		try:
-			return int(
-				time.mktime(
-					time.strptime(
-						f"{self.date.GetValue().strip()} {self.time.GetValue().strip()}", "%d/%m/%Y %H:%M"
-					)
-				)
-			)
-		except (ValueError, OverflowError):
-			return None
+		return _typedTime(self.date.GetValue(), self.time.GetValue())
 
 	def _problem(self) -> str:
 		if not self.text.GetValue().strip() and not self.path:
@@ -340,7 +450,7 @@ class ScheduleMessageDialog(wx.Dialog):
 			return _("Write a message first")
 		at = self._at()
 		if at is None:
-			# Translators: Reported when the date or time of a message to schedule cannot be read.
+			# Translators: Reported when the date or time of a message to schedule, or a poll's end, cannot be read.
 			return _("Type the date and time like 25/12/2026 and 10:00")
 		if not self._state["soonest"] <= at - time.time() <= self._state["latest"]:
 			return scheduleTimeText(self._state["soonest"], self._state["latest"])
