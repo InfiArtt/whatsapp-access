@@ -138,8 +138,9 @@ def isJoinRequest(message: dict) -> bool:
 
 
 def isGroupNotice(message: dict) -> bool:
-	"""A line about the group rather than a message in it: who came or left, or what was changed."""
-	return message.get("type") in ("group_departure", "group_notice")
+	"""A line of WhatsApp's own rather than a message: who came to the group or left, what was changed in it, or
+	that the user scheduled a message."""
+	return message.get("type") in ("group_departure", "group_notice", "schedule_notice", "chat_line")
 
 
 def _shorten(text: str, limit: int) -> str:
@@ -472,11 +473,95 @@ def joinAnswerText(result: dict, approve: bool) -> str:
 	return ", ".join(parts)
 
 
+def _kindName(kind: str) -> str:
+	"""What a message is when WhatsApp gives no words for it, or "" for a kind not known yet."""
+	if kind == "album":
+		# Translators: In place of a message: photos and videos sent as one album; each follows as a message.
+		return _("Photos and videos sent together")
+	if kind == "multi_vcard":
+		# Translators: In place of a message: several contact cards in one message.
+		return _("Several contacts")
+	if kind == "groups_v4_invite":
+		# Translators: In place of a message: an invitation to a group.
+		return _("Invitation to a group")
+	if kind in ("newsletter_admin_invite", "newsletter_follower_invite"):
+		# Translators: In place of a message: an invitation to a channel.
+		return _("Invitation to a channel")
+	if kind == "sharable_event_invite":
+		# Translators: In place of a message: an invitation to an event.
+		return _("Invitation to an event")
+	if kind == "instant_image":
+		# Translators: In place of a message: a photo taken and sent at once.
+		return _("Instant photo")
+	if kind == "instant_video":
+		# Translators: In place of a message: a video taken and sent at once.
+		return _("Instant video")
+	if kind == "music":
+		# Translators: In place of a message: a song shared in a chat.
+		return _("Music")
+	if kind == "sticker-pack":
+		# Translators: In place of a message: a set of stickers.
+		return _("Sticker pack")
+	if kind == "poll_result_snapshot":
+		# Translators: In place of a message: the results of a poll, forwarded.
+		return _("Poll results")
+	if kind == "product":
+		# Translators: In place of a message: something a business sells.
+		return _("Product")
+	if kind == "order":
+		# Translators: In place of a message: an order sent to a business.
+		return _("Order")
+	if kind == "payment":
+		# Translators: In place of a message: a payment or a request for one.
+		return _("Payment")
+	if kind == "request_phone_number":
+		# Translators: In place of a message: someone asks for the user's phone number.
+		return _("Request for a phone number")
+	if kind in (
+		"interactive",
+		"native_flow",
+		"hsm",
+		"list",
+		"automated_greeting_message",
+		"biz_content_placeholder",
+		"biz-cover-photo",
+	):
+		# Translators: In place of a message: a business message, such as with buttons to choose from.
+		return _("Message from a business")
+	if kind in ("interactive_response", "buttons_response", "list_response", "template_button_reply"):
+		# Translators: In place of a message: what someone chose in a business's message.
+		return _("Answer to a business")
+	if kind in ("group-history", "message_history_notice"):
+		# Translators: In place of a message: a group's older messages were given to someone new.
+		return _("Earlier messages shared with a new member")
+	if kind == "comment":
+		# Translators: In place of a message: a reply to a community announcement.
+		return _("Reply to an announcement")
+	if kind in ("status", "status_notification"):
+		# Translators: In place of a message: about a status.
+		return _("Status update")
+	if kind == "rich_response":
+		# Translators: In place of a message: an answer from Meta AI that has no text.
+		return _("Answer from Meta AI")
+	if kind in ("oversized", "quarantined", "unknown"):
+		# Translators: In place of a message: a message WhatsApp Web cannot show.
+		return _("Message that can only be opened on your phone")
+	return ""
+
+
 def content(message: dict) -> str:
 	"""What a message says or holds, without who sent it."""
 	kind = message.get("type", "")
 	if kind == "group_notice":
 		return groupNoticeText(message)
+	if kind == "chat_line":
+		return plainText(message.get("text", ""))
+	if kind == "schedule_notice":
+		if message.get("notice") == "deleted":
+			# Translators: A line in a chat, as WhatsApp's: the user canceled a message that was to be sent later.
+			return _("You deleted a scheduled message")
+		# Translators: A line in a chat, as WhatsApp's: the user had a message sent later. Enter lists those waiting.
+		return _("You scheduled a message")
 	if kind == "group_departure":
 		if message.get("sender"):
 			# Translators: In a group's message list, when a member leaves the group.
@@ -544,6 +629,8 @@ def content(message: dict) -> str:
 	elif kind == "newsletter_notification":
 		# Translators: A notice from a channel, such as a change to its name or settings.
 		label = _("Channel update")
+	elif name := _kindName(kind):
+		label = name
 	else:
 		# Translators: A message of a kind this add-on cannot show yet, with WhatsApp's name for the kind.
 		label = _("Message of type {type}").format(type=kind)

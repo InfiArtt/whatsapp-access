@@ -828,3 +828,33 @@ def test_a_message_in_a_locked_chat_names_nobody():
 
 def test_a_gif_is_not_called_a_video():
     assert messageText.content({"type": "video", "gif": True}) == "GIF"
+
+
+def test_scheduling_a_message_is_not_a_message_from_the_other_person():
+    line = messageText.messageLine({"type": "schedule_notice", "notice": "created", "t": 0}, isGroup=False)
+    assert line.startswith("You scheduled a message")
+    deleted = {"type": "schedule_notice", "notice": "deleted"}
+    assert messageText.content(deleted) == "You deleted a scheduled message"
+    assert messageText.isChatNotice(deleted)
+
+
+@pytest.mark.parametrize(
+    ("kind", "said"),
+    [
+        ("album", "Photos and videos sent together"),
+        ("groups_v4_invite", "Invitation to a group"),
+        ("interactive", "Message from a business"),
+        ("unknown", "Message that can only be opened on your phone"),
+    ],
+)
+def test_kinds_whatsapp_has_no_words_for_are_named(kind, said):
+    assert messageText.content({"type": kind}) == said
+    # WhatsApp's own words come first.
+    assert messageText.content({"type": kind, "text": "Halo"}) == "Halo"
+
+
+def test_a_line_about_the_chat_has_no_sender():
+    line = messageText.messageLine(
+        {"type": "chat_line", "text": "Budi pinned a message", "sender": "Sari"}, False
+    )
+    assert line.startswith("Budi pinned a message")

@@ -911,6 +911,10 @@ const bridge = window.__waAccess;
     try {
         listeners.get("add")(departure);
         listeners.get("add")(kicked);
+        // Whatever else WhatsApp writes there for itself is not shown as a message.
+        for (const type of ["notification", "pinned_message", "broadcast_notification"]) {
+            listeners.get("add")(record(type, type, 27, { isNewMsg: true }));
+        }
         process.stdout.write(JSON.stringify({
             newest: newest.map((m) => m.id),
             earlier: earlier.map((m) => m.id),
@@ -3147,3 +3151,48 @@ def test_a_new_message_in_a_locked_chat_tells_nothing_of_it():
     assert json.loads(result.stdout)["chat"]["locked"]
     for word in ("halo", "Budi", "Rahasia"):
         assert word not in result.stdout
+
+
+def test_a_scheduled_message_leaves_a_notice_of_the_users_own():
+    # Not new to WhatsApp when it comes, and in a chat with one person.
+    helper = (
+        TIMELINE_HELPER.replace("test@g.us", "1@c.us")
+        .replace('server: "g.us"', 'server: "c.us"')
+        .replace(
+            'listeners.get("add")(departure);',
+            'for (const subtype of ["scheduled_message_created", "scheduled_message_deleted"])'
+            ' listeners.get("add")(record(subtype, "notification", Date.now() / 1000, { subtype }));',
+        )
+    )
+    result = subprocess.run(
+        [NODE, "-e", helper, str(PACKAGE_DIR / "pageBridge.js"), "false"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=10,
+    )
+    notices = json.loads(result.stdout)["notices"]
+    assert [(n["type"], n["notice"], n["byMe"]) for n in notices] == [
+        ("schedule_notice", "created", True),
+        ("schedule_notice", "deleted", True),
+    ]
+
+
+def test_a_pinned_message_is_a_line_in_whatsapps_words():
+    helper = TIMELINE_HELPER.replace(
+        "throw new Error(",
+        'if (name === "WAWebFormatMsgText")'
+        ' return ({ msg }) => (msg.type === "pinned_message" ? "Budi pinned a message" : ""); throw new Error(',
+        1,
+    )
+    result = subprocess.run(
+        [NODE, "-e", helper, str(PACKAGE_DIR / "pageBridge.js"), "false"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=10,
+    )
+    lines = [n for n in json.loads(result.stdout)["notices"] if n["type"] == "chat_line"]
+    assert [line["text"] for line in lines] == ["Budi pinned a message"]
