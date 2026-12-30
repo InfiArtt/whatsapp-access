@@ -1263,6 +1263,9 @@ msgstr "bukan kontak"
 msgid "Check for updates now"
 msgstr "Periksa pembaruan sekarang"
 
+msgid "&Donate to support WhatsApp Access (opens PayPal)"
+msgstr "&Donasi untuk mendukung WhatsApp Access (membuka PayPal)"
+
 msgid "Checking for updates…"
 msgstr "Memeriksa pembaruan…"
 

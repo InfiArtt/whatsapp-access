@@ -7,6 +7,8 @@ notes the add-on shows before it installs an update.
 
 - Downloads and files you send say how far they are: at 25, 50 and 75 percent when they take more than a few
   seconds, and whenever you press Ctrl+J in the WhatsApp window.
+- A **Donate** button in the add-on's settings, for those who want to support WhatsApp Access through PayPal.
+  The guide also has a QRIS code, for donations from Indonesia.
 
 ## [0.14.2]
 

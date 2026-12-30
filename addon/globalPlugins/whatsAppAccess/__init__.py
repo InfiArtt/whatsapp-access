@@ -13,6 +13,7 @@ import os
 import shutil
 import threading
 import time
+import webbrowser
 from collections.abc import Callable
 from typing import Any
 
@@ -50,6 +51,7 @@ from .whatsApp import HiddenOptions, WhatsAppError, WhatsAppSession
 
 # Translators: The name of the category of this add-on's commands in the Input Gestures dialog.
 SCRCAT_WHATSAPP = _("WhatsApp Access")
+DONATE_URL = "https://paypal.me/rafli23115"
 # A connection attempt that has not finished after this long is given up, so the user can try again.
 # The browser waits up to three minutes for its question to be answered.
 CONNECT_STALE_SECONDS = 240
@@ -1342,6 +1344,11 @@ class WhatsAppSettingsPanel(SettingsPanel):
 		# Translators: A button in this add-on's settings that looks for a new version now.
 		checkNow = helper.addItem(wx.Button(self, label=_("Check for updates now")))
 		checkNow.Bind(wx.EVT_BUTTON, lambda evt: updateCheck.check(manual=True))
+		donateButton = helper.addItem(
+			# Translators: A button in this add-on's settings that opens the author's PayPal page in a web browser.
+			wx.Button(self, label=_("&Donate to support WhatsApp Access (opens PayPal)"))
+		)
+		donateButton.Bind(wx.EVT_BUTTON, lambda evt: webbrowser.open(DONATE_URL))
 		self._listDevices()
 
 	def _addSection(
