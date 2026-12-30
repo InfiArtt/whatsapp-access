@@ -221,7 +221,7 @@ dinyalakan di sana untuk mikrofon dua kanal, tetapi WhatsApp di iPhone tidak mem
 | Alt+Y | Memberi reaksi emoji. |
 | Alt+R | Membalasnya. |
 | Alt+F | Meneruskannya ke satu chat atau lebih, sama seperti **Teruskan** di menunya (tombol Applications). Pesan Anda maupun pesan orang lain, apa pun yang boleh diteruskan menurut WhatsApp: tidak untuk panggilan, pemberitahuan, atau pesan yang dihapus. |
-| Alt+D | Menyimpan filenya ke folder pilihan Anda. |
+| Alt+D | Menyimpan filenya ke folder pilihan Anda. File yang butuh waktu memberi tahu sudah sampai mana di 25, 50, dan 75 persen, begitu juga file yang Anda kirim; **Ctrl+J** di mana saja di jendela langsung menyebutkannya. |
 | Alt+L | Membuka tautan di dalamnya, di browser biasa Anda. Di pesan bertautan, Tab dari daftar pesan juga menuju tombol untuk setiap tautan. Link WhatsApp dibuka di sini: link undangan grup menanyakan apakah Anda ingin bergabung, link channel apakah Anda ingin mengikutinya, dan link wa.me membuka chat itu. |
 | Alt+I | Untuk pesan Anda: siapa yang menerima, membaca, dan memutarnya, dan kapan. |
 | Alt+P | Meta AI mendeskripsikan foto, lalu deskripsinya dibacakan. Foto dikirim ke chat Anda dengan Meta AI beserta pertanyaannya, seperti yang bisa Anda lakukan di WhatsApp, dan tetap tersimpan di sana bersama jawabannya. Pertanyaannya ada di pengaturan add-on, dan Anda bisa menulis pertanyaan sendiri. |
@@ -419,6 +419,17 @@ diterjemahkan dengan sendirinya.
 WhatsApp tidak menyediakan akses seperti ini secara resmi. Add-on memakai WhatsApp Web seperti Anda
 memakainya, dari akun Anda sendiri, tetapi ketentuan WhatsApp tidak mengizinkan mengubah cara kerja
 aplikasinya. Gunakan dengan pertimbangan Anda sendiri.
+
+## Dukung WhatsApp Access
+
+WhatsApp Access gratis, dan dibuat di waktu luang. Jika add-on ini membantu Anda, Anda bisa mendukung
+pengembangannya dengan berdonasi melalui [PayPal](https://paypal.me/rafli23115). Ada juga tombol
+**Donasi** di Pengaturan NVDA, kategori WhatsApp Access.
+
+Anda juga bisa berdonasi lewat QRIS, dari aplikasi bank atau dompet digital mana pun: simpan
+[gambar kode QRIS](qris.jpg), lalu pilih gambar itu dari galeri di pemindai QRIS aplikasi Anda. Donasi
+QRIS untuk WhatsApp Access diterima atas nama **QISTI AJA** (NMID ID1026662077126); pastikan nama itu yang
+muncul di aplikasi Anda sebelum membayar.
 
 ## Lisensi
 

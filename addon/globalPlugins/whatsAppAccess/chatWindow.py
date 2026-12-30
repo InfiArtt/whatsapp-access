@@ -30,6 +30,7 @@ from . import (
 	notifications,
 	shortcuts,
 	sounds,
+	transfers,
 	volumes,
 )
 from . import translate as translator
@@ -58,6 +59,9 @@ from .statusSound import StatusSound
 from .textPositions import beforeCaret, length, toIndex
 from .unsent import Message, mentionsIn
 from .whatsApp import MAX_FILE_BYTES, WhatsAppError, WhatsAppSession
+
+# Progress comes from other threads; NVDA speaks from its main one.
+transfers.current.say = lambda text: wx.CallAfter(ui.message, text)
 
 MESSAGES_TO_LOAD = 50
 MAX_MESSAGES_TO_REACH_UNREAD = 400
@@ -2338,8 +2342,15 @@ class ChatWindow(wx.Dialog):
 
 		# Translators: Reported while a photo, video or document is downloaded before it opens.
 		ui.message(_("Opening…"))
+
 		# The mark from the internet is required: without it, Office opens macros and SmartScreen is silent.
-		self._run(lambda: self.session.download(message["id"], folder=folder, requireMark=True), opened)
+		def download() -> str:
+			with transfers.current.begin(message.get("filename", "")) as transfer:
+				return self.session.download(
+					message["id"], folder=folder, requireMark=True, onProgress=transfer.report
+				)
+
+		self._run(download, opened)
 
 	def _saveFile(self, message: dict | None = None, parent: wx.Window | None = None) -> None:
 		"""Alt+D: save the message's file where the user chooses, under WhatsApp's name for it."""
@@ -2378,7 +2389,11 @@ class ChatWindow(wx.Dialog):
 					)
 				)
 
-			self._run(lambda: self.session.download(message["id"], path=path), saved)
+			def download() -> str:
+				with transfers.current.begin(os.path.basename(path)) as transfer:
+					return self.session.download(message["id"], path=path, onProgress=transfer.report)
+
+			self._run(download, saved)
 
 		self._run(lambda: self.session.suggestedFileName(message["id"]), ask)
 
@@ -3517,16 +3532,18 @@ class ChatWindow(wx.Dialog):
 		def send() -> int:
 			for index, item in enumerate(items):
 				try:
-					self.session.sendFile(
-						chatId,
-						item.path,
-						item.kind,
-						attachments.mimeType(item.path),
-						item.caption.strip() if item.takesCaption else "",
-						# WhatsApp puts the reply on the first file.
-						reply["id"] if reply and index == 0 else "",
-						item.mentions,
-					)
+					with transfers.current.begin(os.path.basename(item.path), upload=True) as transfer:
+						self.session.sendFile(
+							chatId,
+							item.path,
+							item.kind,
+							attachments.mimeType(item.path),
+							item.caption.strip() if item.takesCaption else "",
+							# WhatsApp puts the reply on the first file.
+							reply["id"] if reply and index == 0 else "",
+							item.mentions,
+							onProgress=transfer.report,
+						)
 				except WhatsAppError as e:
 					if _mayStillGo(e):
 						waiting.remove(item)
@@ -5411,7 +5428,14 @@ class ChatWindow(wx.Dialog):
 
 		# Translators: Reported while a status photo or video is sent.
 		ui.message(_("Posting…"))
-		self._run(lambda: self.session.sendFile("status@broadcast", path, kind, mime, caption), done)
+
+		def post() -> None:
+			with transfers.current.begin(os.path.basename(path), upload=True) as transfer:
+				self.session.sendFile(
+					"status@broadcast", path, kind, mime, caption, onProgress=transfer.report
+				)
+
+		self._run(post, done)
 
 	def _showMyStatus(self) -> None:
 		def show(statuses: list[dict]) -> None:
@@ -6399,6 +6423,9 @@ class ChatWindow(wx.Dialog):
 				return
 		if modifiers == wx.MOD_CONTROL and key in (ord("/"), wx.WXK_NUMPAD_DIVIDE, wx.WXK_DIVIDE):
 			self._showShortcuts()
+			return
+		if modifiers == wx.MOD_CONTROL and key == ord("J"):
+			ui.message(transfers.current.statusText())
 			return
 		if modifiers == wx.MOD_CONTROL and ord("1") <= key <= ord("8"):
 			self.showTab(key - ord("1"))

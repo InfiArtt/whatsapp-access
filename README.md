@@ -216,7 +216,7 @@ play stereo voice notes.
 | Alt+Y | React with an emoji. |
 | Alt+R | Reply to it. |
 | Alt+F | Forward it to one or more chats, and so does **Forward** in its menu (the Applications key). Your messages and others' alike, whatever WhatsApp lets be forwarded: not calls, notices or deleted messages. |
-| Alt+D | Save its file to a folder you choose. |
+| Alt+D | Save its file to a folder you choose. A file that takes a while says how far it is at 25, 50 and 75 percent, and so does one you send; **Ctrl+J** anywhere in the window says it at once. |
 | Alt+L | Open a link in it, in your usual browser. On a message with links, Tab from the messages also reaches a button for each. WhatsApp links open here: a group's invite link asks whether to join, a channel's whether to follow, and a wa.me link opens that chat. |
 | Alt+I | For your own message: who received, read and played it, and when. |
 | Alt+P | Meta AI describes the photo, and the description is read out. The photo is sent to your chat with Meta AI with a question, as you could in WhatsApp, and stays there with the answer. The question is in the add-on's settings, where you can write your own. |
@@ -400,6 +400,17 @@ each time: Ctrl+T sends the text it translates to Google Translate. Nothing is t
 WhatsApp does not offer this kind of access officially. The add-on uses WhatsApp Web the way you do,
 from your own account, but WhatsApp's terms do not allow changing how its apps work. Use it at your
 own judgement.
+
+## Support WhatsApp Access
+
+WhatsApp Access is free, and made in spare time. If it helps you, you can support its development with a
+donation through [PayPal](https://paypal.me/rafli23115). There is also a **Donate** button in NVDA's
+Settings, WhatsApp Access category.
+
+In Indonesia you can also donate with QRIS, from any bank or e-wallet app: save the
+[picture of the QRIS code](docs/qris.jpg) and choose it from your gallery in the app's QRIS scanner. QRIS
+donations for WhatsApp Access are received under the name **QISTI AJA** (NMID ID1026662077126); check that
+your app shows this name before you pay.
 
 ## License
 

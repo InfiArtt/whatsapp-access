@@ -3888,6 +3888,67 @@
 		return true;
 	}
 
+	// How far files are, for the add-on to ask with transferProgress while downloadStart or sendFile runs:
+	// {done, total} in bytes, by message id for downloads and upload id for files being sent.
+	const transfers = new Map();
+	const sendingFiles = new Set();
+
+	function transferProgress(id) {
+		return transfers.get(id) || null;
+	}
+
+	function noteUploaded(bytes) {
+		// WhatsApp does not say which file the bytes are of, so with several at once none is guessed.
+		if (sendingFiles.size !== 1 || !(bytes > 0)) {
+			return;
+		}
+		const [id] = sendingFiles;
+		const transfer = transfers.get(id);
+		if (transfer) {
+			transfer.done = Math.max(transfer.done, Math.min(bytes, transfer.total));
+		}
+	}
+
+	// WhatsApp counts the bytes it uploads but shows them nowhere. These two functions are where it is told of
+	// them, uploading from the page or from its worker. They are only listened to: WhatsApp's own calls go on
+	// unchanged, and if it changes them, files are sent as before, only without their progress.
+	function watchUploads() {
+		if (window.__waAccessUploads) {
+			window.__waAccessUploads = noteUploaded;
+			return;
+		}
+		window.__waAccessUploads = noteUploaded;
+		const listen = (callback, bytesOf) =>
+			function (...args) {
+				try {
+					window.__waAccessUploads(bytesOf(args[0]));
+				} catch (e) {}
+				return callback.apply(this, args);
+			};
+		try {
+			const http = req("WAWebHttpExtendedFetch");
+			const extendedFetch = http.extendedFetch;
+			http.extendedFetch = function (url, options, ...rest) {
+				let given = options;
+				if (options && typeof options.onProgress === "function" && /^post$/i.test(options.method || "")) {
+					given = { ...options, onProgress: listen(options.onProgress, (event) => event.loaded) };
+				}
+				return extendedFetch.call(this, url, given, ...rest);
+			};
+		} catch (e) {}
+		try {
+			const worker = req("WAWebMainThreadUploadManagerHandler");
+			const register = worker.registerUploadCallbacks;
+			worker.registerUploadCallbacks = function (id, callbacks, ...rest) {
+				let given = callbacks;
+				if (callbacks && typeof callbacks.handleUploadProgress === "function") {
+					given = { ...callbacks, handleUploadProgress: listen(callbacks.handleUploadProgress, (bytes) => bytes) };
+				}
+				return register.call(this, id, given, ...rest);
+			};
+		} catch (e) {}
+	}
+
 	// kind is photo, video, audio or document, as the add-on decided from the file's name.
 	async function sendFile(chatId, uploadId, name, mime, kind, caption, quotedId, mentions) {
 		const parts = uploads.get(uploadId);
@@ -3899,13 +3960,21 @@
 		const asked = chatOrStatus(chatId);
 		const options = quotedId ? { quotedMsg: getMsg(quotedId) } : {};
 		const file = new File(parts, name, { type: mime || "application/octet-stream" });
-		const { prep } = await (kind === "audio" ? prepareSound(file) : prepareFile(file, kind));
-		await sendIn(asked, (chat) => {
-			if (caption && kind !== "audio") {
-				options.caption = mentionInto(options, chat, caption, mentions);
-			}
-			return prep.sendToChat({ chat: chat, options: options });
-		});
+		const { prep, size } = await (kind === "audio" ? prepareSound(file) : prepareFile(file, kind));
+		watchUploads();
+		transfers.set(uploadId, { done: 0, total: size });
+		sendingFiles.add(uploadId);
+		try {
+			await sendIn(asked, (chat) => {
+				if (caption && kind !== "audio") {
+					options.caption = mentionInto(options, chat, caption, mentions);
+				}
+				return prep.sendToChat({ chat: chat, options: options });
+			});
+		} finally {
+			sendingFiles.delete(uploadId);
+			transfers.delete(uploadId);
+		}
 		return true;
 	}
 
@@ -3913,7 +3982,7 @@
 		const data = await req("WAWebMediaOpaqueData").createFromData(file, file.type);
 		const prep = req("WAWebPrepRawMedia").prepRawMedia(data, kind === "document" ? { asDocument: true } : {});
 		try {
-			return { prep: prep, media: await prep.waitForPrep() };
+			return { prep: prep, media: await prep.waitForPrep(), size: file.size };
 		} catch (e) {
 			if (kind === "document") {
 				throw e;
@@ -4146,7 +4215,7 @@
 	// Reads a response's body, giving up once it is longer than limit bytes. The size a message gives is
 	// whatever its sender wrote, so it is not trusted: the bytes are counted as they arrive, and a file
 	// too large never fills the page's memory.
-	async function readLimited(response, limit) {
+	async function readLimited(response, limit, onRead) {
 		const length = Number(response.headers && response.headers.get("content-length"));
 		if (length > limit) {
 			throw new Error("mediaGone:tooLarge");
@@ -4168,6 +4237,9 @@
 				throw new Error("mediaGone:tooLarge");
 			}
 			parts.push(value);
+			if (onRead) {
+				onRead(total, length);
+			}
 		}
 		const bytes = new Uint8Array(total);
 		let at = 0;
@@ -4178,8 +4250,9 @@
 		return bytes;
 	}
 
-	// maxBytes is the most the file may have once decrypted. signal, if given, stops the download.
-	async function downloadMedia(m, maxBytes, signal) {
+	// maxBytes is the most the file may have once decrypted. signal, if given, stops the download. onRead, if
+	// given, is told how many bytes came and how many there are.
+	async function downloadMedia(m, maxBytes, signal, onRead) {
 		const info = MEDIA_KEY_INFO[m.type];
 		if (!info || !m.directPath || !m.mediaKey) {
 			throw new Error("noMedia");
@@ -4195,7 +4268,7 @@
 			throw new Error("mediaGone:" + response.status);
 		}
 		// Encryption adds up to 16 bytes of padding, and the MAC 10 more.
-		const encrypted = await readLimited(response, maxBytes + 26);
+		const encrypted = await readLimited(response, maxBytes + 26, onRead);
 		if (encrypted.length < 26) {
 			throw new Error("mediaGone:short");
 		}
@@ -4348,12 +4421,17 @@
 		}
 		let blob;
 		try {
-			blob = await downloadMedia(m, MAX_FILE_BYTES);
+			// The length the server gives, or else the size the message claims.
+			blob = await downloadMedia(m, MAX_FILE_BYTES, undefined, (done, length) => {
+				transfers.set(messageId, { done: done, total: length || m.size || 0 });
+			});
 		} catch (e) {
 			if (e.message === "mediaGone:tooLarge") {
 				throw new Error("fileTooLarge:" + MAX_FILE_BYTES / 1024 / 1024);
 			}
 			throw e;
+		} finally {
+			transfers.delete(messageId);
 		}
 		if (blob.size > MAX_FILE_BYTES) {
 			throw new Error("fileTooLarge:" + MAX_FILE_BYTES / 1024 / 1024);
@@ -6109,6 +6187,7 @@
 		uploadChunk: uploadChunk,
 		uploadCancel: uploadCancel,
 		sendFile: sendFile,
+		transferProgress: transferProgress,
 		playRecording: playRecording,
 		audioDevices: audioDevices,
 		emojiSuggestions: emojiSuggestions,

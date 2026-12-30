@@ -43,6 +43,7 @@ gerekir. Örneğin Chrome, Brave veya Microsoft Edge kullanabilirsiniz.
 | NVDA+Alt+M | Arama sırasında mikrofonu açar veya kapatır. |
 | NVDA+Ctrl+Tab | Telegram Access penceresine geçer ve geri döner (yalnızca bu iki pencerede). Telegram Access de kuruluysa arama tuşları hangisinde arama varsa onda çalışır. |
 | Escape | Açık sohbeti veya pencereyi kapatır. WhatsApp arka planda çalışmayı sürdürür. |
+| Ctrl+J | İndirme ve göndermelerin ne kadar ilerlediğini söyler. Uzun sürenler yüzde 25, 50 ve 75'te kendiliğinden de söylenir. |
 | Ctrl+/ | Kısayolların tamamını gösterir. |
 
 ## Telegram Access ile birlikte
@@ -67,5 +68,9 @@ Boşluk ile işaretleyip onaylayabilir veya reddedebilir; sohbetteki istekte Ent
 Aramalar veya başka bir özellik çalışmazsa Ctrl+8 bölümündeki **WhatsApp özelliklerini denetle**
 öğesini çalıştırabilirsiniz. Bu araç, eklentinin kullandığı WhatsApp Web özelliklerini kontrol eder.
 WhatsApp Web değişiklikleri eklentide güncelleme gerektirebilir.
+
+WhatsApp Access ücretsizdir. Size yardımcı oluyorsa geliştirilmesini
+[PayPal](https://paypal.me/rafli23115) üzerinden bağış yaparak destekleyebilirsiniz. NVDA ayarlarındaki
+WhatsApp Access bölümünde de bir **bağış** düğmesi vardır.
 
 Ayrıntılar için [İngilizce kullanım kılavuzuna](https://github.com/InfiArtt/whatsapp-access#readme) bakın.
