@@ -418,7 +418,7 @@ const req = (name) => modules[name];
 const getMsg = (id) => Object.assign({ key: id, id: { fromMe: !!messages[id].fromMe } }, messages[id]);
 const getChat = (id) => id;
 const reactionsOf = () => [];
-const code = ["messageActions", "messagesActions", "forward"].map(take).join("\n") +
+const code = ["chatToSendTo", "messageActions", "messagesActions", "forward"].map(take).join("\n") +
     "; return { messagesActions, forward };";
 const bridge = new Function("req", "getMsg", "getChat", "reactionsOf", "withMentionNames", code)(
     req, getMsg, getChat, reactionsOf, (m, text) => text);
@@ -1632,10 +1632,10 @@ const getMsg = (id) => {
     return "message " + id;
 };
 const bridge = new Function(
-    "req", "getMsg", "chatOrStatus",
+    "req", "getMsg", "chatOrStatus", "sendIn",
     "let recorded = { file: { type: 'audio/ogg' }, waveform: [] };" + body +
         "; return { sendRecording, kept: () => recorded !== null };"
-)(req, getMsg, (id) => id);
+)(req, getMsg, (id) => id, (chat, send) => send(chat));
 bridge.sendRecording("chat", quotedId).catch((e) => calls.push(e.message))
     .then(() => process.stdout.write(JSON.stringify([calls, bridge.kept()])));
 """
@@ -2087,4 +2087,113 @@ def test_a_call_is_followed_by_whatsapps_events_and_not_drawn_where_nobody_looks
         "ended": [[["ended", False]], True],
         "over": [[None], 0, True],
         "unhooked": [0, 0, True],
+    }
+
+
+# WhatsApp as it is after moving chats from phone numbers to lids: a chat in memory whose row is not in the
+# database cannot be sent to, and WhatsApp's own lookup finds or makes the chat that can.
+MOVED_CHAT_HELPER = r"""
+const fs = require("fs");
+const [chatId, what, mode] = JSON.parse(process.argv[2]);
+const wid = (value) => {
+    const [user, server] = value.split("@");
+    return { user, server, _serialized: value, toString: () => value };
+};
+const LIDS = { "62812@c.us": "900@lid", "62813@c.us": "901@lid" };
+const PHONES = Object.fromEntries(Object.entries(LIDS).map(([phone, lid]) => [lid, phone]));
+const chat = (id) => ({ id: wid(id), formattedTitle: "Budi" });
+const chats = new Map(["62812@c.us", "62813@c.us", "group@g.us"].map((id) => [id, chat(id)]));
+const rows = new Set(mode === "in-database" ? ["62812@c.us"] : []);
+const lookups = [], sent = [], events = [];
+const send = async (to, text) => {
+    const id = String(to.id);
+    if (id.endsWith("@c.us") && !rows.has(id)) throw new Error("Lid is missing in chat table");
+    sent.push([id, text]);
+    return { messageSendResult: "OK" };
+};
+const modules = {
+    WAWebCollections: { Chat: { get: (id) => chats.get(String(id)) }, Contact: { get: () => null } },
+    WAWebWidFactory: { createWid: wid },
+    WAWebUserPrefsMeUser: {},
+    WAWebApiContact: {
+        getCurrentLid: (id) => LIDS[String(id)] && wid(LIDS[String(id)]),
+        getPhoneNumber: (id) => PHONES[String(id)] && wid(PHONES[String(id)]),
+    },
+    WAWebFindChatAction: {
+        findOrCreateLatestChat: async (id) => {
+            lookups.push(String(id));
+            if (mode === "no-lid") throw new Error("No LID for user");
+            if (rows.has(String(id))) return { chat: chats.get(String(id)) };
+            const lid = mode === "someone-else" ? "901@lid" : LIDS[String(id)];
+            chats.set(lid, chat(lid));
+            return { chat: chats.get(lid) };
+        },
+    },
+    WAWebSendTextMsgChatAction: { sendTextMsgToChat: send },
+    WAWebMediaOpaqueData: { createFromData: async () => ({}) },
+    WAWebPrepRawMedia: {
+        prepRawMedia: () => ({
+            waitForPrep: async () => ({}),
+            sendToChat: ({ chat, options }) => send(chat, options.caption),
+        }),
+    },
+    WAWebStatusJidUtils: { getStatusChat: () => ({ id: wid("status@broadcast") }) },
+};
+globalThis.window = {
+    __waAccessEvent: (event) => events.push(JSON.parse(event)),
+    require(name) {
+        if (!(name in modules)) throw new Error("Unavailable module: " + name);
+        return modules[name];
+    },
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const bridge = window.__waAccess;
+(async () => {
+    let error = "";
+    try {
+        if (what === "file") {
+            bridge.uploadStart("u");
+            await bridge.sendFile(chatId, "u", "a.jpg", "image/jpeg", "photo", "halo", "", []);
+        } else {
+            await bridge.sendText(chatId, "halo", "", []);
+        }
+    } catch (e) {
+        error = e.message;
+    }
+    const moved = events.filter((e) => e.type === "chatMoved").map((e) => [e.chatId, e.chat.id, e.chat.title]);
+    process.stdout.write(JSON.stringify({ sent, moved, lookups: lookups.length, error }));
+})();
+"""
+
+
+@pytest.mark.parametrize(
+    ("chat_id", "what", "mode", "sent_to", "moved", "lookups", "error"),
+    [
+        # The message arrives once, in the chat WhatsApp keeps now, and the add-on is told which that is.
+        ("62812@c.us", "text", "moved", ["900@lid"], [["62812@c.us", "900@lid", "Budi"]], 1, ""),
+        ("62812@c.us", "file", "moved", ["900@lid"], [["62812@c.us", "900@lid", "Budi"]], 1, ""),
+        # A chat that is where it was stays the one written to.
+        ("62812@c.us", "text", "in-database", ["62812@c.us"], [], 1, ""),
+        # Never to another person, and WhatsApp's own reason is what is reported.
+        ("62812@c.us", "text", "someone-else", [], [], 1, "Lid is missing in chat table"),
+        ("62812@c.us", "text", "no-lid", [], [], 1, "Lid is missing in chat table"),
+        # Groups and the user's status have no lid of a person.
+        ("group@g.us", "text", "moved", ["group@g.us"], [], 0, ""),
+        ("status@broadcast", "file", "moved", ["status@broadcast"], [], 0, ""),
+    ],
+)
+def test_messages_go_to_the_chat_whatsapp_keeps_now(chat_id, what, mode, sent_to, moved, lookups, error):
+    result = subprocess.run(
+        [NODE, "-e", MOVED_CHAT_HELPER, str(PACKAGE_DIR / "pageBridge.js"), json.dumps([chat_id, what, mode])],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=10,
+    )
+    assert json.loads(result.stdout) == {
+        "sent": [[to, "halo"] for to in sent_to],
+        "moved": moved,
+        "lookups": lookups,
+        "error": error,
     }

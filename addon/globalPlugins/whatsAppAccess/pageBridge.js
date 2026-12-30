@@ -150,6 +150,50 @@
 		return chat;
 	}
 
+	// Whether two ids are the same person's: WhatsApp knows people by a phone number id and a newer "lid".
+	function isSamePerson(a, b) {
+		const idsOf = (id) => [String(id), alternateStatusId(id)].filter(Boolean);
+		const ids = idsOf(a);
+		const me = myIdSet();
+		return idsOf(b).some((id) => ids.includes(id)) || (me.has(String(a)) && me.has(String(b)));
+	}
+
+	// The chat to send to. WhatsApp moves chats with one person from their phone number to their lid, and the
+	// one in memory can then be missing from its database: sending to it fails with "Lid is missing in chat
+	// table". So the chat is looked up as WhatsApp does when the user opens one, which also asks its server
+	// for a lid it does not know yet. This comes before sending, never after a failure: by then the message
+	// may already be in the chat, and it would go out twice.
+	async function chatToSendTo(chat) {
+		if (!["c.us", "lid"].includes(chat.id?.server) || isAiChat(chat)) {
+			return chat;
+		}
+		try {
+			const result = await req("WAWebFindChatAction").findOrCreateLatestChat(chat.id);
+			const found = (result && result.chat) || result;
+			const current = found && found.id && (collections().Chat.get(String(found.id)) || found);
+			// Never to someone else, whatever WhatsApp answers.
+			return current && isSamePerson(chat.id, current.id) ? current : chat;
+		} catch (e) {
+			// WhatsApp then says itself why this chat cannot be sent to.
+			return chat;
+		}
+	}
+
+	// Sends with the chat to send to. When that is another one than the add-on asked for, the add-on is told
+	// once it is sent, so its window goes on in the chat the message is in.
+	async function sendIn(asked, send) {
+		const chat = await chatToSendTo(asked);
+		const result = await send(chat);
+		if (String(chat.id) !== String(asked.id)) {
+			try {
+				emit({ type: "chatMoved", chatId: String(asked.id), chat: chatInfo(chat) });
+			} catch (e) {
+				// It is sent: failing now would make the user send it again.
+			}
+		}
+		return result;
+	}
+
 	// Newer WhatsApp versions no longer fill in _serialized for message ids; toString() gives the same text.
 	function msgId(m) {
 		return m.id._serialized || m.id.toString();
@@ -926,14 +970,14 @@
 		if (typeof text !== "string" || !text.trim()) {
 			throw new Error("emptyMessage");
 		}
-		const chat = getChat(chatId);
 		const options = quotedId ? { quotedMsg: getMsg(quotedId) } : {};
-		text = mentionInto(options, chat, text, mentions);
 		if ((mentions || []).some((mention) => mention.id === EVERYONE_ID)) {
 			// WhatsApp then looks for "@all" in the text itself. One message tells everyone; nobody is listed.
 			options.maybeNonJidMentioned = true;
 		}
-		const result = await req("WAWebSendTextMsgChatAction").sendTextMsgToChat(chat, text, options);
+		const result = await sendIn(getChat(chatId), (chat) =>
+			req("WAWebSendTextMsgChatAction").sendTextMsgToChat(chat, mentionInto(options, chat, text, mentions), options)
+		);
 		const status = result && result.messageSendResult;
 		if (status && status !== "OK") {
 			throw new Error("sendFailed:" + status);
@@ -1145,7 +1189,7 @@
 		if (msgs.length === 0) {
 			throw new Error("cannotForward");
 		}
-		const chats = chatIds.map(getChat);
+		const chats = await Promise.all(chatIds.map(getChat).map(chatToSendTo));
 		await req("WAWebForwardMessagesToChat").forwardMessagesToChats({
 			msgs: msgs,
 			chats: chats,
@@ -2210,18 +2254,20 @@
 				.__setRef("WAWebPollsCreatePollModalLoadable.react")
 				.load();
 		} catch (e) {}
-		await req("WAWebPollsSendPollCreationMsgAction").sendPollCreation({
-			chat: getChat(chatId),
-			poll: {
-				name: String(question),
-				options: options.map((name) => ({ name: String(name) })),
-				selectableOptionsCount: single ? 1 : 0,
-				contentType: "TEXT",
-				pollType: "POLL",
-				endTime: undefined,
-				hideVoterNames: undefined,
-			},
-		});
+		await sendIn(getChat(chatId), (chat) =>
+			req("WAWebPollsSendPollCreationMsgAction").sendPollCreation({
+				chat: chat,
+				poll: {
+					name: String(question),
+					options: options.map((name) => ({ name: String(name) })),
+					selectableOptionsCount: single ? 1 : 0,
+					contentType: "TEXT",
+					pollType: "POLL",
+					endTime: undefined,
+					hideVoterNames: undefined,
+				},
+			})
+		);
 		return true;
 	}
 
@@ -2334,12 +2380,14 @@
 		await req("WAWebAttachVcardsFlowLoadable").requireBundle();
 		const contacts = contactsOf(contactIds);
 		// As WhatsApp's own attach menu sends them: each card with its phone number and username.
-		await settled(
-			req("WAWebSendContactsAction")({
-				chat: getChat(chatId),
-				contacts: contacts,
-				options: contacts.map(() => ({ includePhoneNumber: true, includeUsername: true })),
-			})
+		await sendIn(getChat(chatId), (chat) =>
+			settled(
+				req("WAWebSendContactsAction")({
+					chat: chat,
+					contacts: contacts,
+					options: contacts.map(() => ({ includePhoneNumber: true, includeUsername: true })),
+				})
+			)
 		);
 		return true;
 	}
@@ -2384,9 +2432,11 @@
 		try {
 			await sticker.downloadMedia();
 		} catch (e) {}
-		await req("WAWebSendStickerAction").sendStickerToChat(getChat(chatId), sticker, {
-			stickerSendOrigin: kind === "favorite" ? 4 : 3,
-		});
+		await sendIn(getChat(chatId), (chat) =>
+			req("WAWebSendStickerAction").sendStickerToChat(chat, sticker, {
+				stickerSendOrigin: kind === "favorite" ? 4 : 3,
+			})
+		);
 		return true;
 	}
 
@@ -2504,7 +2554,9 @@
 		if (options.callType) {
 			opts.callType = options.callType;
 		}
-		await req("WAWebSendEventCreationMsgAction").sendEventCreationMessage({ chat: getChat(chatId), eventCreationOpts: opts });
+		await sendIn(getChat(chatId), (chat) =>
+			req("WAWebSendEventCreationMsgAction").sendEventCreationMessage({ chat: chat, eventCreationOpts: opts })
+		);
 		return true;
 	}
 
@@ -3192,7 +3244,7 @@
 		if (!recorded) {
 			throw new Error("noRecording");
 		}
-		const chat = chatOrStatus(chatId);
+		const asked = chatOrStatus(chatId);
 		const options = quotedId ? { quotedMsg: getMsg(quotedId) } : {};
 		const note = recorded;
 		const data = await req("WAWebMediaOpaqueData").createFromData(note.file, note.file.type);
@@ -3207,7 +3259,7 @@
 		} catch (e) {
 			// WhatsApp still sends the voice note without its bars.
 		}
-		const result = await prep.sendToChat({ chat: chat, options: options });
+		const result = await sendIn(asked, (chat) => prep.sendToChat({ chat: chat, options: options }));
 		const status = result && result.messageSendResult;
 		if (status && status !== "OK") {
 			throw new Error("sendFailed:" + status);
@@ -3267,20 +3319,19 @@
 		if (!parts) {
 			throw new Error("noUpload");
 		}
-		const chat = chatOrStatus(chatId);
+		const asked = chatOrStatus(chatId);
 		const file = new File(parts, name, { type: mime || "application/octet-stream" });
 		const prepOptions = kind === "document" ? { asDocument: true } : kind === "audio" ? { isAudio: true } : {};
 		const data = await req("WAWebMediaOpaqueData").createFromData(file, file.type);
 		const prep = req("WAWebPrepRawMedia").prepRawMedia(data, prepOptions);
 		await prep.waitForPrep();
-		const options = {};
-		if (caption && kind !== "audio") {
-			options.caption = mentionInto(options, chat, caption, mentions);
-		}
-		if (quotedId) {
-			options.quotedMsg = getMsg(quotedId);
-		}
-		const result = await prep.sendToChat({ chat: chat, options: options });
+		const options = quotedId ? { quotedMsg: getMsg(quotedId) } : {};
+		const result = await sendIn(asked, (chat) => {
+			if (caption && kind !== "audio") {
+				options.caption = mentionInto(options, chat, caption, mentions);
+			}
+			return prep.sendToChat({ chat: chat, options: options });
+		});
 		const status = result && result.messageSendResult;
 		if (status && status !== "OK") {
 			throw new Error("sendFailed:" + status);

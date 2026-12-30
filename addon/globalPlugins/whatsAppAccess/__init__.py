@@ -929,6 +929,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			window.onAck(event.get("messageId", ""), event.get("ack", 0))
 		elif kind == "presence" and window:
 			window.onPresence(event.get("chatId", ""), event.get("presence"))
+		elif kind == "chatMoved" and window:
+			window.onChatMoved(event.get("chatId", ""), event.get("chat") or {})
 		elif kind == "edited" and window:
 			window.onEdited(event.get("message") or {})
 		elif kind == "reactions" and window:

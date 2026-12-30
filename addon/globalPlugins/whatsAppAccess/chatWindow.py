@@ -330,6 +330,8 @@ class ChatWindow(wx.Dialog):
 		"""Changes whenever a voice note starts or is thrown away, so late answers about an older one are
 		ignored."""
 		self._sendingIn: set[str] = set()
+		# Chats WhatsApp now keeps under another id, by their old id, until the window goes on there.
+		self._movedChats: dict[str, dict] = {}
 		# Messages written with Enter while one before them was still being sent, by chat.
 		self._textQueue: dict[str, list[tuple[str, str, list[dict]]]] = {}
 		"""Chats with a message, files or a voice note on the way, so a second key press sends nothing."""
@@ -3063,6 +3065,38 @@ class ChatWindow(wx.Dialog):
 		self._sendingIn.discard(chatId)
 		if self._textQueue.get(chatId):
 			self._sendNextText(chatId)
+		else:
+			# After the caller has put its own things in order, such as the files that went out.
+			wx.CallAfter(self._followMovedChat, chatId)
+
+	def onChatMoved(self, oldId: str, chat: dict) -> None:
+		"""What was sent to a chat went to the one WhatsApp now keeps for that person, under another id."""
+		if oldId and chat.get("id"):
+			self._movedChats[oldId] = chat
+			self._followMovedChat(oldId)
+
+	def _followMovedChat(self, oldId: str) -> None:
+		"""Go on in the chat that took the place of the open one, once nothing is left to send from the old."""
+		if not self or oldId not in self._movedChats or oldId in self._sendingIn:
+			return
+		if not self.chat or self.chat["id"] != oldId:
+			# Not open: the chat list shows where the message went.
+			del self._movedChats[oldId]
+			return
+		if self._attachments or self._recording or self._recordingStarting or self._hasRecording:
+			# Opening a chat lets go of these. They still arrive when sent from here; it follows after that.
+			return
+		if self._editing is not None or self._replyTo is not None:
+			return
+		chat = self._movedChats.pop(oldId)
+		typed = self.composeBox.GetValue()
+		self.openChat(chat)
+		# What was typed while the message went out goes along, and is no draft of the old chat.
+		self._drafts.pop(oldId, None)
+		if typed:
+			self.composeBox.ChangeValue(typed)
+			self.composeBox.SetInsertionPointEnd()
+		self._updateButtons()
 
 	def _saySendingBusy(self) -> None:
 		# Translators: Said when files or a voice note cannot be sent yet, because a message, file or
@@ -3074,6 +3108,7 @@ class ChatWindow(wx.Dialog):
 		if not queue:
 			self._textQueue.pop(chatId, None)
 			self._sendingIn.discard(chatId)
+			self._followMovedChat(chatId)
 			return
 		text, quotedId, mentions = queue.pop(0)
 		self._sendingIn.add(chatId)

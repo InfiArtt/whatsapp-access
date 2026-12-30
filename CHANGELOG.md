@@ -5,6 +5,12 @@ notes the add-on shows before it installs an update.
 
 ## [Unreleased]
 
+Fixed in sending:
+
+- Messages, files and voice notes to a person could fail with "Something went wrong" (in NVDA's log: "Lid is
+  missing in chat table") after WhatsApp moved the chat from their phone number to its newer hidden id. They now go
+  to the chat WhatsApp keeps for that person, and the window goes on in it.
+
 Lighter on slow computers and slow connections:
 
 - A chat opens as soon as its messages are read from this computer. It used to wait for WhatsApp to draw the
