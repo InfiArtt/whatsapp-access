@@ -149,6 +149,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		self._connectingSince = 0.0
 		self.hidden: browserLauncher.HiddenBrowser | None = None
 		self.calls = CallAnnouncer(self.session, lambda: config.conf[CONFIG_SECTION]["hints"])
+		self.calls.openChat = self._openChatOfCall
 		# With Telegram Access: the same call keys for both, and NVDA+Control+Tab between the two windows.
 		self.infiArttCompanion = companion.Companion(
 			addonName="whatsAppAccess",
@@ -929,6 +930,10 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			return
 		self.window.SetFocus()
 
+	def _openChatOfCall(self, chatId: str) -> None:
+		self._showWindow()
+		self.window._openChatById(chatId)
+
 	def _windowClosed(self) -> None:
 		self.window = None
 		self.session.setWindowOpen(False)
@@ -999,6 +1004,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 							chat.get("isGroup", False),
 							inOpenChat,
 							decision.withContent,
+							bool(chat.get("locked")),
 						)
 					)
 		elif kind == "chatsChanged":

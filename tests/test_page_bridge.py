@@ -2727,3 +2727,423 @@ def test_uploads_are_listened_to_without_changing_them(mode, progress):
         "none": None,
         "heard": [40, 70, "other"],
     }
+
+
+SCHEDULE_HELPER = r"""
+const fs = require("fs");
+const [what, mode] = [process.argv[2], process.argv[3]];
+const now = Math.floor(Date.now() / 1000);
+const wid = (value) => {
+    const [user, server] = value.split("@");
+    return { user, server, _serialized: value, toString: () => value };
+};
+const chat = { id: wid("1-2@g.us"), formattedTitle: "Keluarga" };
+const calls = [];
+const flags = {
+    scheduled_messages_sender_enabled: mode !== "off",
+    scheduled_messages_window_duration_min_seconds: 600,
+    scheduled_messages_window_duration_max_seconds: 1209600,
+};
+const modules = {
+    WAWebCollections: {
+        Chat: { get: (id) => (String(id) === "1-2@g.us" ? chat : undefined) },
+        Contact: { get: () => null },
+    },
+    WAWebWidFactory: { createWid: wid },
+    WAWebABProps: { getABPropConfigValue: (name) => flags[name] },
+    WAWebIsScheduledMessagesAvailableForChat: {
+        isScheduledMessagesAvailableForChat: () => mode !== "not-here",
+        isScheduledMediaAvailableForChat: () => mode !== "no-media",
+    },
+    WAWebWidToJid: { widToChatJid: (id) => "jid:" + id },
+    "WAWebViewMode.flow": { ViewModeType: { SCHEDULED_MESSAGE: "SCHEDULED", VISIBLE: "VISIBLE" } },
+    WAWebScheduledMsgStore: {
+        isChatAtScheduleLimit: async () => mode === "full",
+        getScheduledMessagesForChat: async () => [
+            { msgId: "a", scheduledTimestampS: 5, status: "PENDING" },
+            { msgId: "b", scheduledTimestampS: 6, status: "FAILED" },
+            { msgId: "c", scheduledTimestampS: 7, status: "PENDING" },
+        ],
+        getScheduledMsgDataForChat: async () => [
+            { msgId: "a", msgData: { type: "chat", body: "halo" } },
+            { msgId: "b", msgData: { type: "image", body: "thumbnail", caption: "foto" } },
+        ],
+    },
+    WAWebSendScheduledMsgAction: {
+        sendScheduledTextMsgToChat: async (sent) => {
+            calls.push([sent.text, sent.scheduledTimestampS - now]);
+            return mode !== "refused";
+        },
+    },
+    WAWebUnscheduleMsgAction: { unscheduleMsgAction: async (jid, id) => calls.push([jid, id]) },
+    WAWebMediaOpaqueData: { createFromData: async () => ({}) },
+    WAWebPrepRawMedia: {
+        prepRawMedia: () => ({
+            waitForPrep: async () => ({ type: mode === "odd-file" ? "document" : "image" }),
+            sendToChat: async ({ options }) => {
+                const { type, caption, isScheduledMsg, viewMode, scheduledTimestampS } = options;
+                calls.push([type, caption, isScheduledMsg, viewMode, scheduledTimestampS - now]);
+                return { messageSendResult: "OK" };
+            },
+        }),
+    },
+};
+globalThis.window = {
+    __waAccessEvent: () => {},
+    require(name) {
+        if (!(name in modules)) throw new Error("Unavailable module: " + name);
+        return modules[name];
+    },
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const bridge = window.__waAccess;
+const at = now + { soon: 60, late: 1300000 }[mode] || now + 7200;
+(async () => {
+    let result = "";
+    try {
+        if (what === "text") {
+            result = await bridge.scheduleText("1-2@g.us", "halo", at, "", []);
+        } else if (what === "photo") {
+            bridge.uploadStart("u");
+            result = await bridge.sendFile("1-2@g.us", "u", "a.jpg", "image/jpeg", "photo", "halo", "", [], at);
+        } else if (what === "cancel") {
+            result = await bridge.cancelScheduled("1-2@g.us", "a");
+        } else if (what === "state") {
+            result = await bridge.scheduleState("1-2@g.us");
+        } else {
+            result = await bridge.scheduledMessages("1-2@g.us");
+        }
+    } catch (e) {
+        result = e.message;
+    }
+    process.stdout.write(JSON.stringify([result, calls]));
+})();
+"""
+
+
+def _schedule(what, mode=""):
+    result = subprocess.run(
+        [NODE, "-e", SCHEDULE_HELPER, str(PACKAGE_DIR / "pageBridge.js"), what, mode],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def test_a_message_or_photo_is_scheduled():
+    assert _schedule("text") == [True, [["halo", 7200]]]
+    assert _schedule("photo") == [True, [["image", "halo", True, "SCHEDULED", 7200]]]
+
+
+@pytest.mark.parametrize(
+    ("what", "mode", "error"),
+    [
+        ("text", "off", "scheduleOff"),
+        ("text", "not-here", "scheduleNotHere"),
+        ("text", "soon", "scheduleTime"),
+        ("text", "late", "scheduleTime"),
+        ("text", "full", "scheduleLimit"),
+        ("photo", "off", "scheduleOff"),
+        ("photo", "no-media", "scheduleNotHere"),
+        ("photo", "full", "scheduleLimit"),
+        ("photo", "odd-file", "notAccepted:schedule document"),
+    ],
+)
+def test_nothing_is_sent_when_it_cannot_be_scheduled(what, mode, error):
+    # Above all not at once, which is what a photo without the schedule would do.
+    assert _schedule(what, mode) == [error, []]
+
+
+def test_whatsapp_not_scheduling_a_message_is_said():
+    assert _schedule("text", "refused")[0] == "scheduleFailed"
+
+
+def test_scheduled_messages_are_listed_and_cancelled():
+    assert _schedule("list")[0] == [
+        {"id": "a", "at": 5, "failed": False, "type": "chat", "text": "halo"},
+        {"id": "b", "at": 6, "failed": True, "type": "image", "text": "foto"},
+        {"id": "c", "at": 7, "failed": False, "type": "", "text": ""},
+    ]
+    assert _schedule("cancel") == [True, [["jid:1-2@g.us", "a"]]]
+    assert _schedule("state", "off")[0] == {"on": False}
+
+
+EXTRAS_HELPER = r"""
+const fs = require("fs");
+const [mode, script] = [process.argv[2], process.argv[3]];
+const wid = (value) => {
+    const [user, server] = value.split("@");
+    return { user, server, _serialized: value, toString: () => value };
+};
+const calls = [];
+const makeChat = (id, title, more) => ({
+    id: wid(id), formattedTitle: title, t: 1, unreadCount: 1, markedUnread: false,
+    msgs: { getModelsArray: () => [], length: 0 }, ...more,
+});
+const family = makeChat("1-2@g.us", "Keluarga", {
+    limitSharing: { sharingLimited: false },
+    groupMetadata: { participants: { iAmAdmin: () => mode !== "not-admin", getModelsArray: () => [] } },
+});
+const secret = makeChat("3-4@g.us", "Rahasia", { isLocked: true });
+const all = [family, secret];
+let open = false;
+const flags = {
+    member_name_tag_web_sender_enabled: mode !== "off",
+    limit_sharing_update_enabled_web: mode !== "off",
+};
+const poll = {
+    id: { _serialized: "poll", remote: family.id }, type: "poll_creation", pollName: "Makan?",
+    pollOptions: [{ localId: 0, name: "Nasi" }, { localId: 1, name: "Mie" }],
+    pollEndTime: mode === "ended" ? Date.now() - 1000 : Date.now() + 100000,
+    pollHideVoterNames: true,
+};
+class MsgKey {
+    constructor(parts) { Object.assign(this, parts); }
+    static async newId() { return "new"; }
+}
+const modules = {
+    WAWebCollections: {
+        Chat: { get: (id) => all.find((c) => String(c.id) === String(id)), getModelsArray: () => all },
+        Contact: { get: () => null },
+        Msg: { get: (id) => (id === "poll" ? poll : undefined) },
+    },
+    WAWebWidFactory: { createWid: wid },
+    WAWebABProps: { getABPropConfigValue: (name) => flags[name] },
+    WAWebChatLockUtils: {
+        hasChatlockSecretCode: () => mode !== "no-code",
+        chatIsAccessible: () => open,
+        validateSecretCode: async (code, options) => {
+            const right = code === "rahasia ";
+            open = open || (right && options.unlockAppOnSuccess);
+            return right;
+        },
+        lockChats: () => { open = false; },
+    },
+    WAWebWamEnumUnlockEntryPoint: { UNLOCK_ENTRY_POINT: { CHAT_LIST: 1 } },
+    WAWebWamEnumLandingSurface: { LANDING_SURFACE: { FOLDER: 1 } },
+    WAWebBackendRuntime: { isWebDiBackendEnabled: () => false },
+    WAWebChatLockAction: {
+        setChatAsLocked: async (id) => calls.push(["lock", String(id)]),
+        setChatAsUnlocked: async (id) => calls.push(["unlock", String(id)]),
+    },
+    WAWebPollsGatingUtils: {
+        isPollEndTimeSendingEnabled: () => mode !== "off",
+        isPollHideVotersSendingEnabled: () => mode !== "off",
+    },
+    WAWebPollsSendPollCreationMsgAction: {
+        sendPollCreation: async ({ poll }) => {
+            calls.push([poll.name, poll.endTime ?? null, poll.hideVoterNames ?? null]);
+            return { messageSendResult: "OK" };
+        },
+    },
+    WAWebLimitSharingGatingUtils: { isChatAcp2Restricted: () => false },
+    WAWebLimitSharingUIUtils: { getAcpSettingRow: () => (mode === "not-here" ? null : "limitSharing") },
+    WAWebLimitSharingAIGroupBlock: { getLimitSharingAIGroupBlock: () => null },
+    WAWebGroupConstants: { GROUP_SETTING_TYPE: { LIMIT_SHARING: "limit" } },
+    WAWebSetPropertyGroupAction: {
+        setGroupProperty: async (chat, name, value) => {
+            calls.push([name, value]);
+            chat.limitSharing = { sharingLimited: !!value };
+        },
+    },
+    WAWebMemberLabelCommonUtils: { isMemberLabelStrValid: (text) => text === "" || text.length >= 2 },
+    WAWebMsgKey: MsgKey,
+    WAWebUserUtils: { getMeLidUserOrThrow: () => wid("9@lid") },
+    WAWebSendMsgChatAction: {
+        addAndSendMsgToChat: async (chat, message) => {
+            calls.push([String(chat.id), message.subtype, message.memberLabelData.label]);
+            return [Promise.resolve(), Promise.resolve({ messageSendResult: mode === "refused" ? "ERROR_UNKNOWN" : "OK" })];
+        },
+    },
+    WAWebHandleMemberLabelChange: {
+        handleMemberLabelChange: async ({ memberLabel }) => calls.push(["shown", memberLabel.label]),
+    },
+    WAWebGifProvider: { getGifPanelProvider: () => "giphy", getGifAttribution: (provider) => "from " + provider },
+    "WAWebGifPanelGifSearch.react": {
+        searchGiphy: async (text) => {
+            calls.push(["search", text]);
+            return mode === "no-gifs" ? null : [
+                { gifId: "g1", url: "https://gifs.test/1", accessibilityLabel: " Kucing ", provider: "giphy" },
+                { gifId: "g2", url: "https://gifs.test/2", provider: "giphy" },
+            ];
+        },
+    },
+    WAWebMediaOpaqueData: { createFromData: async (file, type) => ({ type, size: file.size }) },
+    WAWebPrepRawMedia: {
+        prepRawMedia: (data, options) => ({
+            waitForPrep: async () => ({}),
+            sendToChat: async ({ chat }) => {
+                calls.push([String(chat.id), data.type, data.size, options.asGif, options.gifAttribution]);
+                return { messageSendResult: "OK" };
+            },
+        }),
+    },
+};
+globalThis.fetch = async (url) => ({ ok: mode !== "gone", status: 404, blob: async () => new Blob(["1234"]) });
+globalThis.window = {
+    __waAccessEvent: () => {},
+    require(name) {
+        if (!(name in modules)) throw new Error("Unavailable module: " + name);
+        return modules[name];
+    },
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const bridge = window.__waAccess;
+(async () => {
+    const results = [];
+    for (const [name, ...args] of JSON.parse(script)) {
+        try {
+            const result = await bridge[name](...args);
+            results.push(Array.isArray(result) && result[0]?.title ? result.map((c) => c.title) : result);
+        } catch (e) {
+            results.push(e.message);
+        }
+    }
+    process.stdout.write(JSON.stringify([results, calls]));
+    process.exit(0);
+})();
+"""
+
+FAMILY, SECRET = "1-2@g.us", "3-4@g.us"
+
+
+def _extras(*script, mode=""):
+    result = subprocess.run(
+        [NODE, "-e", EXTRAS_HELPER, str(PACKAGE_DIR / "pageBridge.js"), mode, json.dumps(script)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def test_a_poll_can_end_and_hide_who_voted():
+    assert _extras(["sendPoll", FAMILY, "Makan?", ["a", "b"], True, 5000, True]) == [
+        [True],
+        [["Makan?", 5000, True]],
+    ]
+
+
+def test_a_poll_is_not_sent_without_what_was_asked_for():
+    asked = ["sendPoll", FAMILY, "Makan?", ["a", "b"], True]
+    assert _extras([*asked, 5000, False], [*asked, 0, True], mode="off") == [["pollOptionOff"] * 2, []]
+    assert _extras([*asked, 0, False], mode="off") == [[True], [["Makan?", None, None]]]
+
+
+def test_nobody_votes_in_a_poll_that_has_ended():
+    assert _extras(["vote", "poll", [0]], mode="ended") == [["pollEnded"], []]
+
+
+def test_locked_chats_open_only_with_the_code():
+    results, _calls = _extras(
+        ["chats", {}],
+        ["chats", {"locked": True}],
+        ["chatState", SECRET],
+        # The code is used as it was typed, spaces included.
+        ["unlockChats", "rahasia"],
+        ["chats", {"locked": True}],
+        ["unlockChats", "rahasia "],
+        ["chats", {}],
+        ["lockChats"],
+        ["chats", {"locked": True}],
+        ["chatState", SECRET],
+    )
+    assert results == [
+        ["Keluarga"], [], "chatLocked", "lockWrongCode", [], ["Rahasia"], ["Keluarga"], True, [], "chatLocked",
+    ]  # fmt: skip
+
+
+def test_locking_a_chat_needs_the_code_and_opens_none():
+    assert _extras(
+        ["setChatLocked", FAMILY, True, "salah"],
+        ["setChatLocked", FAMILY, True, "rahasia "],
+        ["setChatLocked", SECRET, False, "rahasia "],
+        ["chatState", SECRET],
+    ) == [["lockWrongCode", True, True, "chatLocked"], [["lock", FAMILY], ["unlock", SECRET]]]
+    assert _extras(["setChatLocked", FAMILY, True, "x"], ["hasLockCode"], mode="no-code") == [
+        ["lockNoCode", False],
+        [],
+    ]
+
+
+def test_advanced_privacy_is_changed_where_whatsapp_allows_it():
+    assert _extras(["chatPrivacy", FAMILY], ["setChatPrivacy", FAMILY, True], ["chatPrivacy", FAMILY]) == [
+        [{"on": False, "why": ""}, True, {"on": True, "why": ""}],
+        [["limit", 1]],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("mode", "why"), [("off", "phoneOnly"), ("not-admin", "admins"), ("not-here", "notHere")]
+)
+def test_advanced_privacy_says_why_it_cannot_be_changed(mode, why):
+    assert _extras(["chatPrivacy", FAMILY], ["setChatPrivacy", FAMILY, True], mode=mode) == [
+        [{"on": False, "why": why}, "privacyFailed"],
+        [],
+    ]
+
+
+def test_the_users_member_tag_is_set_and_removed():
+    assert _extras(["setMyTag", FAMILY, " Bendahara "], ["setMyTag", FAMILY, ""]) == [
+        [True, True],
+        [
+            [FAMILY, "member_label", "Bendahara"],
+            ["shown", "Bendahara"],
+            [FAMILY, "member_label", ""],
+            ["shown", ""],
+        ],
+    ]
+
+
+def test_a_tag_whatsapp_would_refuse_is_not_sent():
+    assert _extras(["setMyTag", FAMILY, "x"], ["setMyTag", FAMILY, "x" * 31]) == [["tagBad"] * 2, []]
+    assert _extras(["setMyTag", FAMILY, "Bendahara"], mode="off") == [["tagOff"], []]
+
+
+def test_a_tag_that_was_not_sent_is_not_shown():
+    results, calls = _extras(["setMyTag", FAMILY, "Bendahara"], mode="refused")
+    assert results[0].startswith("sendFailed")
+    assert ["shown", "Bendahara"] not in calls
+
+
+def test_a_gif_is_found_and_sent():
+    assert _extras(["findGifs", " "], ["findGifs", "kucing"], ["sendGif", FAMILY, "g1"]) == [
+        [[{"id": "g1", "name": "Kucing"}, {"id": "g2", "name": ""}]] * 2 + [True],
+        [["search", "TRENDING"], ["search", "kucing"], [FAMILY, "video/mp4", 4, True, "from giphy"]],
+    ]
+
+
+def test_gifs_that_cannot_be_reached_are_said():
+    assert _extras(["findGifs", "x"], mode="no-gifs")[0] == ["gifFailed"]
+    assert _extras(["findGifs", "x"], ["sendGif", FAMILY, "g1"], mode="gone")[0][1] == "gifFailed"
+    assert _extras(["sendGif", FAMILY, "unknown"])[0] == ["gifFailed"]
+
+
+LOCKED_MESSAGE_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const start = source.indexOf("\tfunction emitMessage(");
+const body = source.slice(start, source.indexOf("\n\t}\n", start) + 4);
+const f = new Function("isShut", "emit", "msgId", "messageTime", "isRegularMessage", "isGroupChat", "isMutedChat",
+    body + "; return emitMessage;");
+const message = { id: { id: "m" }, type: "chat", body: "halo", author: "Budi" };
+const chat = { id: { _serialized: "3-4@g.us" }, formattedTitle: "Rahasia" };
+f(() => true, (event) => process.stdout.write(JSON.stringify(event)), () => "m", () => 5, () => true, () => true,
+    () => false)(message, chat);
+"""
+
+
+def test_a_new_message_in_a_locked_chat_tells_nothing_of_it():
+    result = subprocess.run(
+        [NODE, "-e", LOCKED_MESSAGE_HELPER, str(PACKAGE_DIR / "pageBridge.js")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    assert json.loads(result.stdout)["chat"]["locked"]
+    for word in ("halo", "Budi", "Rahasia"):
+        assert word not in result.stdout

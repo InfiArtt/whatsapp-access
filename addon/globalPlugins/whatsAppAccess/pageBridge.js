@@ -178,13 +178,33 @@
 	}
 
 	// Channels are not in Chat but in their own collection; they open, read and react like chats.
-	function getChat(chatId) {
+	function anyChat(chatId) {
 		const C = collections();
 		const chat = C.Chat.get(chatId) || (C.WAWebNewsletterCollection && C.WAWebNewsletterCollection.get(chatId));
 		if (!chat) {
 			throw new Error("chatNotFound");
 		}
 		return chat;
+	}
+
+	// Not a locked chat, until the user gave their secret code.
+	function getChat(chatId) {
+		const chat = anyChat(chatId);
+		if (isShut(chat)) {
+			throw new Error("chatLocked");
+		}
+		return chat;
+	}
+
+	function isShut(chat) {
+		if (!chat.isLocked) {
+			return false;
+		}
+		try {
+			return !req("WAWebChatLockUtils").chatIsAccessible(chat);
+		} catch (e) {
+			return true;
+		}
 	}
 
 	// Whether two ids are the same person's: WhatsApp knows people by a phone number id and a newer "lid".
@@ -701,6 +721,9 @@
 		if ((m.mentionedJidList || []).length) {
 			info.mentions = mentionedPeople(m);
 		}
+		if (m.isGif) {
+			info.gif = true;
+		}
 		if (m.isViewOnce) {
 			info.viewOnce = true;
 		}
@@ -784,6 +807,7 @@
 			t: chat.t || 0,
 			pinned: !!chat.pin,
 			archived: !!chat.archive,
+			locked: !!chat.isLocked,
 			muted: isMutedChat(chat),
 			favorite: !!chat.isFavorite,
 			// Meta AI: no presence to watch, and its answers are said once written.
@@ -829,8 +853,10 @@
 		return info;
 	}
 
+	// Locked chats are in neither list but in one of their own, as in WhatsApp, which needs the secret code.
 	function chats(options) {
 		const archived = !!(options && options.archived);
+		const locked = !!(options && options.locked);
 		const C = collections();
 		let statuses = new Map();
 		try {
@@ -839,7 +865,7 @@
 			// The chat list still works if the status store has not loaded.
 		}
 		return C.Chat.getModelsArray()
-			.filter((c) => isListedChat(c) && !!c.archive === archived)
+			.filter((c) => isListedChat(c) && !!c.isLocked === locked && (locked ? !isShut(c) : !!c.archive === archived))
 			.sort((a, b) => (b.pin || 0) - (a.pin || 0) || (b.t || 0) - (a.t || 0))
 			.map((chat) => {
 				const info = chatInfo(chat);
@@ -849,6 +875,18 @@
 				}
 				return info;
 			});
+	}
+
+	// Messages from different chats, each with its chat's name, without those in chats that are locked now.
+	function outsideLockedChats(messages) {
+		const result = [];
+		for (const m of messages) {
+			const chat = req("WAWebFrontendMsgGetters").getChat(m);
+			if (!chat || !isShut(chat)) {
+				result.push({ ...messageInfo(m), chatTitle: chat ? chatTitle(chat) : "" });
+			}
+		}
+		return result;
 	}
 
 	// Messages -------------------------------------------------------------------------------------------
@@ -991,8 +1029,13 @@
 		};
 	}
 
+	// WhatsApp keeps a scheduled message among the chat's own until its time, marked so its page leaves it out.
+	function isWaitingScheduled(m) {
+		return !!m.isScheduledMsg && m.viewMode === req("WAWebViewMode.flow").ViewModeType.SCHEDULED_MESSAGE;
+	}
+
 	function isRegularMessage(m) {
-		return !HIDDEN_TYPES.has(m.type) && !m.isNotification && !isAiPlaceholder(m);
+		return !HIDDEN_TYPES.has(m.type) && !m.isNotification && !isAiPlaceholder(m) && !isWaitingScheduled(m);
 	}
 
 	function isVisibleMessage(m, chat) {
@@ -1265,6 +1308,119 @@
 		return true;
 	}
 
+	// Scheduled messages ---------------------------------------------------------------------------------
+
+	// Whether WhatsApp lets the user schedule in this chat, which it turns on for one account after another,
+	// and how many seconds ahead a message may go.
+	async function scheduleState(chatId) {
+		const chat = getChat(chatId);
+		let props;
+		try {
+			props = req("WAWebABProps");
+			if (!props.getABPropConfigValue("scheduled_messages_sender_enabled")) {
+				return { on: false };
+			}
+		} catch (e) {
+			// A WhatsApp without scheduled messages.
+			return { on: false };
+		}
+		const available = req("WAWebIsScheduledMessagesAvailableForChat");
+		return {
+			on: true,
+			here: !!available.isScheduledMessagesAvailableForChat(chat),
+			media: !!available.isScheduledMediaAvailableForChat(chat),
+			soonest: Number(props.getABPropConfigValue("scheduled_messages_window_duration_min_seconds")) || 600,
+			latest: Number(props.getABPropConfigValue("scheduled_messages_window_duration_max_seconds")) || 1209600,
+		};
+	}
+
+	// Asked before sending: where WhatsApp refuses, it only opens a dialog in its own page, which nobody sees.
+	async function checkSchedule(chat, at, isMedia) {
+		const state = await scheduleState(String(chat.id));
+		if (!state.on) {
+			throw new Error("scheduleOff");
+		}
+		if (!state.here || (isMedia && !state.media)) {
+			throw new Error("scheduleNotHere");
+		}
+		const ahead = at - Date.now() / 1000;
+		if (!(ahead >= state.soonest && ahead <= state.latest)) {
+			throw new Error("scheduleTime");
+		}
+		const jid = req("WAWebWidToJid").widToChatJid(chat.id);
+		if (await req("WAWebScheduledMsgStore").isChatAtScheduleLimit(jid)) {
+			throw new Error("scheduleLimit");
+		}
+	}
+
+	async function scheduleText(chatId, text, at, quotedId, mentions) {
+		if (typeof text !== "string" || !text.trim()) {
+			throw new Error("emptyMessage");
+		}
+		const options = quotedId ? { quotedMsg: getMsg(quotedId) } : {};
+		if ((mentions || []).some((mention) => mention.id === EVERYONE_ID)) {
+			options.maybeNonJidMentioned = true;
+		}
+		await sendIn(getChat(chatId), async (chat) => {
+			await checkSchedule(chat, at, false);
+			const isScheduled = await req("WAWebSendScheduledMsgAction").sendScheduledTextMsgToChat({
+				chat: chat,
+				text: mentionInto(options, chat, text, mentions),
+				scheduledTimestampS: at,
+				options: options,
+			});
+			if (!isScheduled) {
+				// It says no more than that, and may have kept the message in its list.
+				throw new Error("scheduleFailed");
+			}
+		});
+		return true;
+	}
+
+	// What sendToChat needs besides a photo's or video's own options for it to wait until its time.
+	function scheduleOptions(at) {
+		return {
+			isScheduledMsg: true,
+			scheduledTimestampS: at,
+			viewMode: req("WAWebViewMode.flow").ViewModeType.SCHEDULED_MESSAGE,
+		};
+	}
+
+	async function scheduledMessages(chatId) {
+		const chat = getChat(chatId);
+		let store;
+		try {
+			store = req("WAWebScheduledMsgStore");
+		} catch (e) {
+			return [];
+		}
+		const jid = req("WAWebWidToJid").widToChatJid(chat.id);
+		const waiting = await store.getScheduledMessagesForChat(jid);
+		const known = new Map((await store.getScheduledMsgDataForChat(jid)).map((s) => [s.msgId, s.msgData]));
+		return waiting.map((s) => {
+			// One this computer cannot read can still be cancelled.
+			const data = known.get(s.msgId) || {};
+			let text = String((data.type === "chat" ? data.body : data.caption) || "");
+			for (const wid of data.mentionedJidList || []) {
+				text = text.split("@" + wid.user).join("@" + contactName(wid));
+			}
+			return {
+				id: s.msgId,
+				at: s.scheduledTimestampS,
+				failed: s.status === "FAILED",
+				type: data.type || "",
+				text: text,
+			};
+		});
+	}
+
+	async function cancelScheduled(chatId, messageId) {
+		const chat = getChat(chatId);
+		const jid = req("WAWebWidToJid").widToChatJid(chat.id);
+		await req("WAWebUnscheduleMsgAction").unscheduleMsgAction(jid, messageId);
+		return true;
+	}
+
 	// Marks the chat read and sends read receipts, as opening it in WhatsApp does. WhatsApp normally waits
 	// until its page is being looked at ("afterAvailable"); the add-on's user reads it here instead, with
 	// the browser in the background, so it is sent now. It is sent even when WhatsApp's count is already
@@ -1286,6 +1442,10 @@
 		} catch (e) {
 			return [];
 		}
+	}
+
+	function pollEnded(m) {
+		return Number(m.pollEndTime) > 0 && Number(m.pollEndTime) <= Date.now();
 	}
 
 	function pollInfo(messageId) {
@@ -1324,7 +1484,15 @@
 			question: m.pollName || "",
 			multiple: (m.pollSelectableOptionsCount || 0) !== 1,
 			voters: votes.length,
-			options: options,
+			// In milliseconds; 0 for a poll that stays open.
+			endTime: Number(m.pollEndTime) || 0,
+			ended: pollEnded(m),
+			options: options.map((o) => ({
+				...o,
+				count: o.voters.length + (o.mine ? 1 : 0),
+				voters: m.pollHideVoterNames ? [] : o.voters,
+			})),
+			hideVoters: !!m.pollHideVoterNames,
 		};
 	}
 
@@ -1333,6 +1501,9 @@
 		const m = getMsg(messageId);
 		if (m.type !== "poll_creation") {
 			throw new Error("notAPoll");
+		}
+		if (pollEnded(m)) {
+			throw new Error("pollEnded");
 		}
 		const valid = new Set((m.pollOptions || []).map((o) => o.localId));
 		const chosen = (optionIds || []).filter((id) => valid.has(id));
@@ -1357,7 +1528,7 @@
 
 	// Closes the chat in WhatsApp's own view, which otherwise keeps its messages drawn, and in memory.
 	function closeInWhatsApp(chatId) {
-		req("WAWebCmd").Cmd.closeChat(getChat(chatId));
+		req("WAWebCmd").Cmd.closeChat(anyChat(chatId));
 		return true;
 	}
 
@@ -1712,7 +1883,7 @@
 	async function markAllRead() {
 		const unread = collections()
 			.Chat.getModelsArray()
-			.filter((c) => isListedChat(c) && ((c.unreadCount || 0) !== 0 || c.markedUnread));
+			.filter((c) => isListedChat(c) && !isShut(c) && ((c.unreadCount || 0) !== 0 || c.markedUnread));
 		let done = 0;
 		for (const chat of unread) {
 			try {
@@ -2100,12 +2271,7 @@
 				break;
 			}
 		}
-		return starred.getModelsArray().map((m) => {
-			const info = messageInfo(m);
-			const chat = req("WAWebFrontendMsgGetters").getChat(m);
-			info.chatTitle = chat ? chatTitle(chat) : "";
-			return info;
-		});
+		return outsideLockedChats(starred.getModelsArray());
 	}
 
 	const FOLLOWING = new Set(["subscriber", "admin", "owner"]);
@@ -2171,7 +2337,9 @@
 			} catch (e) {
 				// The groups already known are shown.
 			}
-			const joined = (parent.joinedSubgroups || []).map((id) => metadata.get(id)).filter(Boolean);
+			const joined = (parent.joinedSubgroups || [])
+				.map((id) => metadata.get(id))
+				.filter((g) => g && !isShut(C.Chat.get(g.id) || {}));
 			const groupInfo = (g) => {
 				const chat = C.Chat.get(g.id);
 				const info = chat ? chatInfo(chat) : { id: g.id.toString(), title: g.subject || "", unread: 0 };
@@ -2726,6 +2894,237 @@
 
 	// More for messages: polls, pins, private replies, contacts, stickers, search, media ---------------
 
+	// Chat lock -------------------------------------------------------------------------------------------
+
+	// The secret code is made on the phone, which sends it here scrambled; WhatsApp's page checks it.
+	async function checkCode(code, unlock) {
+		const lock = req("WAWebChatLockUtils");
+		if (!lock.hasChatlockSecretCode()) {
+			throw new Error("lockNoCode");
+		}
+		const isRight = await lock.validateSecretCode(String(code), {
+			unlockAppOnSuccess: unlock,
+			unlockEntryPoint: req("WAWebWamEnumUnlockEntryPoint").UNLOCK_ENTRY_POINT.CHAT_LIST,
+			landingSurface: req("WAWebWamEnumLandingSurface").LANDING_SURFACE.FOLDER,
+		});
+		if (!isRight) {
+			throw new Error("lockWrongCode");
+		}
+	}
+
+	// Whether there is a code to ask for at all.
+	function hasLockCode() {
+		return !!req("WAWebChatLockUtils").hasChatlockSecretCode();
+	}
+
+	// Opens the locked chats until lockChats, and returns them.
+	async function unlockChats(code) {
+		await checkCode(code, true);
+		return chats({ locked: true });
+	}
+
+	function lockChats() {
+		req("WAWebChatLockUtils").lockChats({ showToast: false });
+		return true;
+	}
+
+	async function setChatLocked(chatId, locked, code) {
+		const chat = anyChat(chatId);
+		await checkCode(code, false);
+		const runtime = req("WAWebBackendRuntime");
+		const actions = runtime.isWebDiBackendEnabled()
+			? runtime.runtime(req("WAWebChatSettingsService").ChatSettingsService)
+			: req("WAWebChatLockAction");
+		await (locked ? actions.setChatAsLocked(chat.id) : actions.setChatAsUnlocked(chat.id));
+		return true;
+	}
+
+	// Advanced chat privacy -------------------------------------------------------------------------------
+
+	// Whether it is on, and in why the reason it cannot be changed here, or "".
+	function chatPrivacy(chatId) {
+		const chat = getChat(chatId);
+		const gating = req("WAWebLimitSharingGatingUtils");
+		const people = isGroupChat(chat) && chat.groupMetadata && chat.groupMetadata.participants;
+		let why = "";
+		if (req("WAWebLimitSharingUIUtils").getAcpSettingRow(chat, chat.limitSharing, chat.acp2Setting) !== "limitSharing") {
+			why = "notHere";
+		} else if (!req("WAWebABProps").getABPropConfigValue("limit_sharing_update_enabled_web")) {
+			why = "phoneOnly";
+		} else if (isGroupChat(chat) && !(people && people.iAmAdmin())) {
+			why = "admins";
+		} else if (req("WAWebLimitSharingAIGroupBlock").getLimitSharingAIGroupBlock(chat) != null) {
+			why = "ai";
+		} else if (isPrivacyOn(chat) && !isGroupChat(chat) && !isPrivacyMine(chat)) {
+			// WhatsApp's page asks once more here, in a dialog of its own that nobody sees.
+			why = "theirs";
+		}
+		return { on: isPrivacyOn(chat) || !!gating.isChatAcp2Restricted(chat), why: why };
+	}
+
+	function isPrivacyOn(chat) {
+		return !!(chat.limitSharing && chat.limitSharing.sharingLimited);
+	}
+
+	function isPrivacyMine(chat) {
+		const by = chat.limitSharing.initiatedBy;
+		return !!by && myIdSet().has(`${by.user}@${by.server}`);
+	}
+
+	const PRIVACY_WAIT_MS = 15000;
+
+	async function setChatPrivacy(chatId, on) {
+		const chat = getChat(chatId);
+		const state = chatPrivacy(chatId);
+		if (state.why) {
+			throw new Error("privacyFailed");
+		}
+		if (isPrivacyOn(chat) === !!on) {
+			return true;
+		}
+		if (isGroupChat(chat)) {
+			await req("WAWebSetPropertyGroupAction").setGroupProperty(
+				chat,
+				req("WAWebGroupConstants").GROUP_SETTING_TYPE.LIMIT_SHARING,
+				on ? 1 : 0
+			);
+		} else {
+			await req("WAWebLimitSharingUIUtils").toggleLimitSharing(chat);
+		}
+		// Neither says how it went, only a message on the hidden page; the chat itself does.
+		for (const end = Date.now() + PRIVACY_WAIT_MS; isPrivacyOn(chat) !== !!on; ) {
+			if (Date.now() > end) {
+				throw new Error("privacyFailed");
+			}
+			await new Promise((resolve) => setTimeout(resolve, 100));
+		}
+		return true;
+	}
+
+	// Member tags -----------------------------------------------------------------------------------------
+
+	const TAG_CHARS = 30;
+
+	function unwrapped(module) {
+		return (module && module.default) || module;
+	}
+
+	function canSendTags() {
+		try {
+			return !!req("WAWebABProps").getABPropConfigValue("member_name_tag_web_sender_enabled");
+		} catch (e) {
+			return false;
+		}
+	}
+
+	// A function that says what tag a member of the group gave themselves, or "".
+	async function memberTags(chat) {
+		try {
+			const tags = unwrapped(req("WAWebMemberLabelCollection"));
+			await tags.initializeLabelsForChat(req("WAWebWidToJid").widToGroupJid(chat.id));
+			const keys = req("WAWebMemberLabelsFrontendUtils");
+			return (id) => {
+				try {
+					const key = keys.memberLabelKeyFrom({ from: "chat_and_member", chatId: chat.id, member: id });
+					const tag = key && tags.get(key);
+					return String((tag && tag.label) || "").trim();
+				} catch (e) {
+					return "";
+				}
+			};
+		} catch (e) {
+			return () => "";
+		}
+	}
+
+	// The user's own tag in a group; an empty one takes it away. It goes out as a message nobody sees.
+	async function setMyTag(chatId, text) {
+		const tag = String(text || "").trim();
+		const chat = getChat(chatId);
+		if (!isGroupChat(chat) || !canSendTags()) {
+			throw new Error("tagOff");
+		}
+		if (tag.length > TAG_CHARS || !req("WAWebMemberLabelCommonUtils").isMemberLabelStrValid(tag)) {
+			throw new Error("tagBad");
+		}
+		const MsgKey = unwrapped(req("WAWebMsgKey"));
+		const me = req("WAWebUserUtils").getMeLidUserOrThrow();
+		const now = Math.floor(Date.now() / 1000);
+		const change = { label: tag, labelTimestamp: now };
+		const id = new MsgKey({ id: await MsgKey.newId(), remote: chat.id, fromMe: true, participant: me });
+		await sendIn(chat, async (to) =>
+			(
+				await req("WAWebSendMsgChatAction").addAndSendMsgToChat(to, {
+					id: id,
+					from: me,
+					to: to.id,
+					t: now,
+					type: "protocol",
+					subtype: "member_label",
+					kind: "protocol",
+					isNewMsg: true,
+					viewMode: "VISIBLE",
+					memberLabelData: change,
+				})
+			)[1]
+		);
+		// What WhatsApp does with one from someone else, so it shows here as well.
+		await req("WAWebHandleMemberLabelChange").handleMemberLabelChange({ baseMessage: { id: id }, memberLabel: change });
+		return true;
+	}
+
+	// GIFs ------------------------------------------------------------------------------------------------
+
+	const GIFS_LISTED = 50;
+	// Those found last, by the id the add-on knows them by.
+	let foundGifs = new Map();
+
+	// GIFs from the service WhatsApp's own panel uses; the popular ones when nothing is typed.
+	async function findGifs(query) {
+		const text = String(query || "").trim() || "TRENDING";
+		let gifs;
+		if (req("WAWebGifProvider").getGifPanelProvider() === "klipy") {
+			const klipy = await req("JSResourceForInteraction")("WAWebGifPanelKlipySearch")
+				.__setRef("WAWebGifPanelGifSearch.react")
+				.load();
+			gifs = await klipy.searchKlipy(text, new AbortController().signal);
+		} else {
+			gifs = await req("WAWebGifPanelGifSearch.react").searchGiphy(text);
+		}
+		if (!gifs) {
+			throw new Error("gifFailed");
+		}
+		foundGifs = new Map(gifs.slice(0, GIFS_LISTED).map((gif) => [String(gif.gifId), gif]));
+		return [...foundGifs].map(([id, gif]) => ({ id: id, name: String(gif.accessibilityLabel || "").trim() }));
+	}
+
+	async function sendGif(chatId, gifId) {
+		const gif = foundGifs.get(String(gifId));
+		if (!gif) {
+			throw new Error("gifFailed");
+		}
+		let blob;
+		try {
+			const answer = await fetch(gif.url, { headers: { Accept: "video/mp4" }, referrerPolicy: "no-referrer" });
+			if (!answer.ok) {
+				throw new Error("HTTP " + answer.status);
+			}
+			blob = await answer.blob();
+		} catch (e) {
+			throw new Error("gifFailed");
+		}
+		const file = new File([blob], "gif.mp4", { type: "video/mp4" });
+		const data = await req("WAWebMediaOpaqueData").createFromData(file, file.type);
+		const prep = req("WAWebPrepRawMedia").prepRawMedia(data, {
+			asGif: true,
+			gifAttribution: req("WAWebGifProvider").getGifAttribution(gif.provider),
+			accessibilityLabel: gif.accessibilityLabel,
+		});
+		await prep.waitForPrep();
+		await sendIn(getChat(chatId), (chat) => prep.sendToChat({ chat: chat, options: {} }));
+		return true;
+	}
+
 	async function loadBundle(name) {
 		try {
 			await req("JSResourceForInteraction")(name).load();
@@ -2734,7 +3133,25 @@
 		}
 	}
 
-	async function sendPoll(chatId, question, options, single) {
+	// What WhatsApp lets a poll in this chat have, which it turns on for one account or group after another.
+	function pollAbilities(chatId) {
+		const id = getChat(chatId).id;
+		const ask = (name) => {
+			try {
+				return !!req("WAWebPollsGatingUtils")[name](id);
+			} catch (e) {
+				return false;
+			}
+		};
+		return { endTime: ask("isPollEndTimeSendingEnabled"), hideVoters: ask("isPollHideVotersSendingEnabled") };
+	}
+
+	// endTime is in milliseconds, 0 for none.
+	async function sendPoll(chatId, question, options, single, endTime, hideVoters) {
+		const can = pollAbilities(chatId);
+		if ((endTime && !can.endTime) || (hideVoters && !can.hideVoters)) {
+			throw new Error("pollOptionOff");
+		}
 		try {
 			await req("JSResourceForInteraction")("WAWebPollsCreatePollModal")
 				.__setRef("WAWebPollsCreatePollModalLoadable.react")
@@ -2749,8 +3166,8 @@
 					selectableOptionsCount: single ? 1 : 0,
 					contentType: "TEXT",
 					pollType: "POLL",
-					endTime: undefined,
-					hideVoterNames: undefined,
+					endTime: endTime || undefined,
+					hideVoterNames: hideVoters || undefined,
 				},
 			})
 		);
@@ -2933,12 +3350,7 @@
 		const found = await req("WAWebMsgCollection").MsgCollection.search(String(query), page || 1, 40);
 		return {
 			done: !!found.eof,
-			messages: (found.messages || []).map((m) => {
-				const info = messageInfo(m);
-				const chat = req("WAWebFrontendMsgGetters").getChat(m);
-				info.chatTitle = chat ? chatTitle(chat) : "";
-				return info;
-			}),
+			messages: outsideLockedChats(found.messages || []),
 		};
 	}
 
@@ -3966,8 +4378,9 @@
 		} catch (e) {}
 	}
 
-	// kind is photo, video, audio or document, as the add-on decided from the file's name.
-	async function sendFile(chatId, uploadId, name, mime, kind, caption, quotedId, mentions) {
+	// kind is photo, video, audio or document, as the add-on decided from the file's name. With at, a time in
+	// seconds, a photo or video is scheduled for then.
+	async function sendFile(chatId, uploadId, name, mime, kind, caption, quotedId, mentions, at) {
 		const parts = uploads.get(uploadId);
 		uploads.delete(uploadId);
 		bufferStarted.delete(uploadId);
@@ -3977,12 +4390,22 @@
 		const asked = chatOrStatus(chatId);
 		const options = quotedId ? { quotedMsg: getMsg(quotedId) } : {};
 		const file = new File(parts, name, { type: mime || "application/octet-stream" });
-		const { prep, size } = await (kind === "audio" ? prepareSound(file) : prepareFile(file, kind));
+		const { prep, size, media } = await (kind === "audio" ? prepareSound(file) : prepareFile(file, kind));
+		if (at) {
+			if (!["image", "video"].includes(media && media.type)) {
+				throw new Error("notAccepted:schedule " + (media && media.type));
+			}
+			options.type = media.type;
+			Object.assign(options, scheduleOptions(at));
+		}
 		watchUploads();
 		transfers.set(uploadId, { done: 0, total: size });
 		sendingFiles.add(uploadId);
 		try {
-			await sendIn(asked, (chat) => {
+			await sendIn(asked, async (chat) => {
+				if (at) {
+					await checkSchedule(chat, at, true);
+				}
 				if (caption && kind !== "audio") {
 					options.caption = mentionInto(options, chat, caption, mentions);
 				}
@@ -4807,6 +5230,7 @@
 			const myIds = myIdSet();
 			const owner = gm.owner ? contactName(gm.owner) : "";
 			const now = Date.now();
+			const tagOf = await memberTags(chat);
 			return {
 				kind: "group",
 				title: chatTitle(chat),
@@ -4814,17 +5238,20 @@
 				created: gm.creation || 0,
 				creator: owner,
 				abilities: abilities,
+				canSetTag: !!abilities.member && canSendTags(),
 				participants: people
 					.map((p) => {
 						const id = String(p.id);
 						const about = cachedMemberAbout(id, now);
 						const phone = memberPhone(p.id);
 						const username = contactUsername(C.Contact.get(p.id));
+						const tag = tagOf(p.id);
 						return {
 							id: id,
 							name: contactName(p.id),
 							admin: !!(p.isAdmin || p.isSuperAdmin),
 							isMe: myIds.has(id),
+							...(tag ? { tag } : {}),
 							...(about ? { about } : {}),
 							...(phone ? { phone } : {}),
 							...(username ? { username } : {}),
@@ -4863,11 +5290,13 @@
 		try {
 			if (contact) {
 				const C = collections();
-				common = (await req("WAWebFindCommonGroupsContactAction").findCommonGroups(contact)).map((g) => {
-					const groupChat = C.Chat.get(g.id);
-					// id is empty for a group whose chat is not here to open.
-					return { id: groupChat ? String(g.id) : "", title: groupChat ? chatTitle(groupChat) : String(g.id) };
-				});
+				common = (await req("WAWebFindCommonGroupsContactAction").findCommonGroups(contact))
+					.filter((g) => !isShut(C.Chat.get(g.id) || {}))
+					.map((g) => {
+						const groupChat = C.Chat.get(g.id);
+						// id is empty for a group whose chat is not here to open.
+						return { id: groupChat ? String(g.id) : "", title: groupChat ? chatTitle(groupChat) : String(g.id) };
+					});
 			}
 		} catch (e) {
 			// Leave the list empty.
@@ -5377,6 +5806,8 @@
 			group: !!call.isGroup,
 			name: name || (peer && peer.user ? "+" + peer.user : ""),
 			chatId: peer ? String(peer) : "",
+			// Where to write during the call: a call with several people outside a group has no such chat.
+			textChatId: call.isGroup ? String(call.groupJid || "") : peer ? String(peer) : "",
 			since: call.offerTime || 0,
 			muted: !!call.selfMicMuted,
 			participants: call.isGroup ? callParticipants(call) : [],
@@ -5898,9 +6329,25 @@
 			}
 			emitMessage(m, chat);
 		});
+		// One the user scheduled was among the messages already, and shows once its time has come.
+		on(C.Msg, "change:viewMode", (m) => {
+			const chat = m.isScheduledMsg && m.id && m.id.remote && C.Chat.get(m.id.remote);
+			if (chat && isListedChat(chat) && isVisibleMessage(m, chat)) {
+				emitMessage(m, chat);
+			}
+		});
 	}
 
 	function emitMessage(m, chat) {
+		if (isShut(chat)) {
+			// Neither who wrote nor what, as in WhatsApp's own notification.
+			emit({
+				type: "message",
+				message: { id: msgId(m), type: "chat", t: messageTime(m), fromMe: !!m.id.fromMe, byMe: !isRegularMessage(m) },
+				chat: { id: chat.id._serialized, title: "", isGroup: isGroupChat(chat), muted: isMutedChat(chat), locked: true },
+			});
+			return;
+		}
 		const info = messageInfo(m);
 		if (describingIn && describingIn === (chat.id._serialized || chat.id.toString())) {
 			// Meta AI describing a photo for Alt+P: the description is read out by itself.
@@ -6084,6 +6531,8 @@
 	function hookChatList(C) {
 		on(C.Chat, "change:unreadCount", chatsChanged);
 		on(C.Chat, "change:t", chatsChanged);
+		// Also when the user locks one on the phone.
+		on(C.Chat, "change:isLocked", chatsChanged);
 		on(C.Chat, "add", chatsChanged);
 		on(C.Chat, "remove", chatsChanged);
 		if (C.Status?.on) {
@@ -6287,6 +6736,20 @@
 		eventInfo: eventInfo,
 		respondToEvent: respondToEvent,
 		createEvent: createEvent,
+		pollAbilities: pollAbilities,
+		hasLockCode: hasLockCode,
+		unlockChats: unlockChats,
+		lockChats: lockChats,
+		setChatLocked: setChatLocked,
+		chatPrivacy: chatPrivacy,
+		setChatPrivacy: setChatPrivacy,
+		setMyTag: setMyTag,
+		findGifs: findGifs,
+		sendGif: sendGif,
+		scheduleState: scheduleState,
+		scheduleText: scheduleText,
+		scheduledMessages: scheduledMessages,
+		cancelScheduled: cancelScheduled,
 		postTextStatus: postTextStatus,
 		myStatuses: myStatuses,
 		deleteMyStatus: deleteMyStatus,

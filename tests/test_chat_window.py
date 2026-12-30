@@ -14,6 +14,8 @@ from whatsAppAccess.whatsApp import WhatsAppError
 METHODS = {
     "_failed", "_sendRecording", "_leaveRecording", "_keepVoiceNote", "_takeVoiceNote", "_takeUnsent", "_onPutBack",
     "_discardRecording", "_showContactInfo", "_insertMention", "_edit", "_cancelEdit",
+    "_schedule",
+    "_pickLocked", "_lockAgain", "_setLocked", "_withCode",
 }  # fmt: skip
 
 
@@ -67,6 +69,7 @@ def world():
     window._unsent = Unsent()
     window._unsent.onPutBack = window._onPutBack
     window._sendingIn = set()
+    window._unlockedId = ""
     window._attachments = []
     window._mentions = {}
     window._mentionsBeforeEdit = {}
@@ -177,3 +180,55 @@ def test_mentioning_someone_in_an_edit_keeps_the_drafts_mentions(world):
     assert world._mentions == {"Sari": "2"}
     world._cancelEdit()
     assert world._mentions == {"Budi": "1"}
+
+
+def test_a_message_that_was_not_scheduled_comes_back_to_the_box(world):
+    world._hasRecording = False
+    message = Message("besok ya")
+    world._schedule(world.chat, message, "", 2000000000)
+    world.jobs[0].work()
+    world.session.scheduleText.assert_called_once_with("a", "besok ya", 2000000000, "", [])
+    world._unsent.onPutBack = None
+    _fail(world, "scheduleFailed")
+    assert world._unsent.text("a") == "besok ya"
+
+
+def test_a_message_that_may_still_be_scheduled_does_not_come_back(world):
+    world._schedule(world.chat, Message("besok ya"), "", 2000000000)
+    _fail(world, "sendPending")
+    assert world._unsent.text("a") == ""
+
+
+def test_leaving_a_locked_chat_locks_it_again(world):
+    world._unlockedId = "a"
+    world._lockAgain()
+    world._lockAgain()
+    world.jobs.pop().work()
+    world.session.lockChats.assert_called_once_with()
+    assert world.jobs == []
+
+
+def test_locked_chats_are_locked_again_when_there_are_none(world):
+    world._pickLocked([])
+    world.jobs.pop().work()
+    world.session.lockChats.assert_called_once_with()
+    assert world.said == ["No locked chats"]
+
+
+def test_without_a_code_on_the_phone_none_is_asked_for(world):
+    world._withCode(MagicMock())
+    world.jobs.pop().done(False)
+    assert world.said == ["lockNoCode"]
+    world._askCode.assert_not_called()
+
+
+def test_a_chat_that_was_locked_closes(world):
+    world._setLocked(world.chat, True)
+    world._askCode.return_value = "1234"
+    world.jobs.pop().done(True)
+    job = world.jobs.pop()
+    job.work()
+    world.session.setChatLocked.assert_called_once_with("a", True, "1234")
+    world.showChats.assert_not_called()
+    job.done(None)
+    world.showChats.assert_called_once_with()

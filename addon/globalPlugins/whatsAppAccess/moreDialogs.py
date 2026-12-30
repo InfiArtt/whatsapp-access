@@ -147,10 +147,22 @@ def _okCancel(
 	sizer.Add(buttons, 0, wx.ALIGN_RIGHT | wx.ALL, 8)
 
 
-class CreatePollDialog(wx.Dialog):
-	"""A question, its options one per line, and whether several answers are allowed, as WhatsApp's poll."""
+def _typedTime(date: str, clock: str) -> int | None:
+	"""Unix seconds for a date typed as day/month/year and a time as hours:minutes, or None."""
+	try:
+		return int(time.mktime(time.strptime(f"{date.strip()} {clock.strip()}", "%d/%m/%Y %H:%M")))
+	except (ValueError, OverflowError):
+		return None
 
-	def __init__(self, parent: wx.Window) -> None:
+
+class CreatePollDialog(wx.Dialog):
+	"""A question, its options one per line, and whether several answers are allowed, as WhatsApp's poll. An end
+	and hidden voters are offered where WhatsApp has them."""
+
+	def __init__(self, parent: wx.Window, abilities: dict) -> None:
+		"""
+		:param abilities: What WhatsAppSession.pollAbilities returned.
+		"""
 		# Translators: The title of the dialog that makes a poll.
 		super().__init__(parent, title=_("Create poll"))
 		sizer = wx.BoxSizer(wx.VERTICAL)
@@ -167,8 +179,28 @@ class CreatePollDialog(wx.Dialog):
 		self.multiple = wx.CheckBox(self, label=_("Allow &multiple answers"))
 		self.multiple.SetValue(True)
 		sizer.Add(self.multiple, 0, wx.ALL, 8)
+		# Translators: A checkbox in the poll dialog, like WhatsApp's: nobody sees who chose what.
+		self.hideVoters = wx.CheckBox(self, label=_("&Hide who voted"))
+		self.hideVoters.Show(bool(abilities.get("hideVoters")))
+		sizer.Add(self.hideVoters, 0, wx.ALL, 8)
+		self.date = self.time = None
+		if abilities.get("endTime"):
+			self.date = _labeled(
+				self,
+				sizer,
+				# Translators: The label of the date a poll ends, typed as day/month/year.
+				_("&End date (day/month/year), or empty for no end:"),
+				lambda: wx.TextCtrl(self),
+			)
+			self.time = _labeled(
+				self,
+				sizer,
+				# Translators: The label of the time a poll ends, typed as hours:minutes.
+				_("End &time (hours:minutes):"),
+				lambda: wx.TextCtrl(self, value="20:00"),
+			)
 		# Translators: The button that sends a poll.
-		_okCancel(self, sizer, _("&Send"), lambda: messageText.pollProblem(*self.values()[:2]))
+		_okCancel(self, sizer, _("&Send"), self._problem)
 		self.SetSizerAndFit(sizer)
 		self.CentreOnParent()
 		self.question.SetFocus()
@@ -176,6 +208,93 @@ class CreatePollDialog(wx.Dialog):
 	def values(self) -> tuple[str, list[str], bool]:
 		options = [line.strip() for line in self.options.GetValue().splitlines() if line.strip()]
 		return self.question.GetValue().strip(), options, not self.multiple.GetValue()
+
+	def endTime(self) -> int | None:
+		"""When voting ends, in Unix seconds; 0 for never, None when what was typed cannot be read."""
+		if self.date is None or not self.date.GetValue().strip():
+			return 0
+		return _typedTime(self.date.GetValue(), self.time.GetValue())
+
+	def _problem(self) -> str:
+		if text := messageText.pollProblem(*self.values()[:2]):
+			return text
+		end = self.endTime()
+		if end is None:
+			# Translators: Reported when the date or time of a message to schedule, or a poll's end, cannot be read.
+			return _("Type the date and time like 25/12/2026 and 10:00")
+		if end and end <= time.time():
+			# Translators: Reported when a poll would end in the past.
+			return _("Choose an end that is still to come")
+		return ""
+
+
+class GifDialog(wx.Dialog):
+	"""Finds GIFs by a word and sends the chosen one. It opens with the popular ones."""
+
+	def __init__(self, window: "ChatWindow", gifs: list[dict]) -> None:
+		# Translators: The title of the dialog that finds and sends a GIF.
+		super().__init__(window, title=_("Send a GIF"), style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+		self._window = window
+		self._gifs: list[dict] = []
+		# Which search is the newest: an older one that answers late is left out.
+		self._searches = 0
+		sizer = wx.BoxSizer(wx.VERTICAL)
+		self.search = _labeled(
+			self,
+			sizer,
+			# Translators: The label of the box that finds GIFs. Enter in it searches.
+			_("Se&arch GIFs, then press Enter:"),
+			lambda: wx.TextCtrl(self, style=wx.TE_PROCESS_ENTER, size=(500, -1)),
+		)
+		self.search.Bind(wx.EVT_TEXT_ENTER, lambda evt: self._find())
+		self.list = _labeled(
+			self,
+			sizer,
+			# Translators: The label of the list of GIFs found.
+			_("&GIFs:"),
+			lambda: wx.ListBox(self, size=(500, 260)),
+		)
+		self.list.Bind(wx.EVT_LISTBOX_DCLICK, lambda evt: self.EndModal(wx.ID_OK) if self._gifs else None)
+		# Translators: The button that sends the chosen GIF.
+		_okCancel(self, sizer, _("&Send"), self._problem)
+		self._show(gifs)
+		self.SetSizerAndFit(sizer)
+		self.CentreOnParent()
+		self.search.SetFocus()
+
+	def _problem(self) -> str:
+		# Translators: Reported when Send is pressed with no GIF in the list.
+		return "" if self._gifs else _("No GIF chosen")
+
+	def _show(self, gifs: list[dict]) -> None:
+		self._gifs = gifs
+		# Translators: A GIF without a description, in the list of GIFs, with its number.
+		lines = [gif["name"] or _("GIF {number}").format(number=n) for n, gif in enumerate(gifs, 1)]
+		self.list.Set(lines)
+		if lines:
+			self.list.SetSelection(0)
+
+	def _find(self) -> None:
+		query = self.search.GetValue().strip()
+		self._searches += 1
+		search = self._searches
+
+		def found(gifs: list[dict]) -> None:
+			if not self or search != self._searches:
+				return
+			self._show(gifs)
+			if gifs:
+				self.list.SetFocus()
+			else:
+				# Translators: Reported when a search found no GIFs.
+				ui.message(_("No GIFs found"))
+
+		# Translators: Said while GIFs are looked for.
+		ui.message(_("Searching…"))
+		self._window._run(lambda: self._window.session.findGifs(query), found)
+
+	def chosen(self) -> str:
+		return self._gifs[max(0, self.list.GetSelection())]["id"]
 
 
 class CreateEventDialog(wx.Dialog):
@@ -253,6 +372,184 @@ class CreateEventDialog(wx.Dialog):
 		if self.call.GetValue():
 			options["callType"] = "voice"
 		return options
+
+
+class ScheduleMessageDialog(wx.Dialog):
+	"""A message for WhatsApp to send later: its text, a photo or video if wanted, and the date and time."""
+
+	def __init__(
+		self, parent: wx.Window, state: dict, text: str, choosePhoto: Callable[[wx.Window], str]
+	) -> None:
+		"""
+		:param state: What WhatsAppSession.scheduleState returned.
+		:param choosePhoto: Asks for a photo or video, with this dialog as the parent; "" for none.
+		"""
+		# Translators: The title of the dialog that schedules a message.
+		super().__init__(parent, title=_("Schedule message"))
+		self._state = state
+		self._choosePhoto = choosePhoto
+		self.path = ""
+		# A round time with some room, so the first one offered is not too soon by the time Enter is pressed.
+		first = time.localtime((time.time() + max(3600, state["soonest"])) // 300 * 300 + 300)
+		sizer = wx.BoxSizer(wx.VERTICAL)
+		self.text = _labeled(
+			self,
+			sizer,
+			# Translators: The label of a scheduled message's text.
+			_("&Message:"),
+			lambda: wx.TextCtrl(self, value=text, style=wx.TE_MULTILINE, size=(420, 100)),
+		)
+		self.date = _labeled(
+			self,
+			sizer,
+			# Translators: The label of an event's date, typed as day/month/year.
+			_("&Date (day/month/year):"),
+			lambda: wx.TextCtrl(self, value=time.strftime("%d/%m/%Y", first)),
+		)
+		self.time = _labeled(
+			self,
+			sizer,
+			# Translators: The label of the time a scheduled message goes out, typed as hours:minutes.
+			_("&Time (hours:minutes):"),
+			lambda: wx.TextCtrl(self, value=time.strftime("%H:%M", first)),
+		)
+		self.photo = wx.Button(self, label=self._photoLabel())
+		self.photo.Bind(wx.EVT_BUTTON, lambda evt: self._changePhoto())
+		self.photo.Show(bool(state.get("media")))
+		sizer.Add(self.photo, 0, wx.ALL, 8)
+		# Translators: The button that schedules a message.
+		_okCancel(self, sizer, _("&Schedule"), self._problem)
+		self.SetSizerAndFit(sizer)
+		self.CentreOnParent()
+		(self.date if text else self.text).SetFocus()
+
+	def _photoLabel(self) -> str:
+		if self.path:
+			# Translators: A button that takes the photo or video off a message to schedule, with its file name.
+			label = _("&Remove {file}")
+			return label.format(file=wx.Control.EscapeMnemonics(os.path.basename(self.path)))
+		# Translators: A button that adds a photo or video to a message to schedule.
+		return _("Add a &photo or video…")
+
+	def _changePhoto(self) -> None:
+		if self.path:
+			self.path = ""
+			# Translators: Said after a photo or video was taken off a message to schedule.
+			ui.message(_("Removed"))
+		else:
+			self.path = self._choosePhoto(self)
+		self.photo.SetLabel(self._photoLabel())
+		self.Fit()
+
+	def _at(self) -> int | None:
+		return _typedTime(self.date.GetValue(), self.time.GetValue())
+
+	def _problem(self) -> str:
+		if not self.text.GetValue().strip() and not self.path:
+			# Translators: Reported when the user schedules a message with nothing in it.
+			return _("Write a message first")
+		at = self._at()
+		if at is None:
+			# Translators: Reported when the date or time of a message to schedule, or a poll's end, cannot be read.
+			return _("Type the date and time like 25/12/2026 and 10:00")
+		if not self._state["soonest"] <= at - time.time() <= self._state["latest"]:
+			return scheduleTimeText(self._state["soonest"], self._state["latest"])
+		return ""
+
+	def values(self) -> tuple[str, str, int]:
+		"""The text, the path of the photo or video or "", and the time."""
+		return self.text.GetValue(), self.path, self._at() or 0
+
+
+def scheduleTimeText(soonest: int = 600, latest: int = 1209600) -> str:
+	# Translators: Reported when a message cannot be scheduled for the time the user chose.
+	return _("Choose a time from {minutes} minutes to {days} days from now").format(
+		minutes=soonest // 60, days=latest // 86400
+	)
+
+
+class ScheduledMessagesDialog(wx.Dialog):
+	"""The messages of a chat that wait for their time, to cancel."""
+
+	def __init__(self, window: "ChatWindow", chat: dict, messages: list[dict]) -> None:
+		super().__init__(
+			window,
+			# Translators: The title of the list of a chat's scheduled messages, with the chat's name.
+			title=_("Scheduled messages in {chat}").format(chat=chat.get("title", "")),
+			style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER,
+		)
+		self.window = window
+		self.chat = chat
+		self.messages = messages
+		self._busy = False
+		sizer = wx.BoxSizer(wx.VERTICAL)
+		self.list = _labeled(
+			self,
+			sizer,
+			# Translators: The label of the list of scheduled messages.
+			_("&Messages:"),
+			lambda: wx.ListBox(self, size=(600, 250)),
+		)
+		self.list.Bind(wx.EVT_KEY_DOWN, self._onKey)
+		row = wx.BoxSizer(wx.HORIZONTAL)
+		# Translators: A button that cancels the selected scheduled message, so it is never sent.
+		cancel = wx.Button(self, label=_("&Do not send it (Delete)"))
+		cancel.Bind(wx.EVT_BUTTON, lambda evt: self._cancelMessage())
+		row.Add(cancel, 0, wx.RIGHT, 6)
+		# Translators: The button that closes a list of messages.
+		row.Add(wx.Button(self, wx.ID_CANCEL, label=_("Close")))
+		sizer.Add(row, 0, wx.ALL, 8)
+		self._fill()
+		self.SetSizerAndFit(sizer)
+		self.CentreOnParent()
+		self.list.SetFocus()
+
+	def _fill(self) -> None:
+		index = max(0, self.list.GetSelection())
+		self.list.Set([messageText.scheduledLine(message) for message in self.messages])
+		if self.messages:
+			self.list.SetSelection(min(index, len(self.messages) - 1))
+
+	def _onKey(self, evt: wx.KeyEvent) -> None:
+		if evt.GetKeyCode() in (wx.WXK_DELETE, wx.WXK_NUMPAD_DELETE):
+			self._cancelMessage()
+		else:
+			evt.Skip()
+
+	def _cancelMessage(self) -> None:
+		index = self.list.GetSelection()
+		if self._busy or index == wx.NOT_FOUND:
+			return
+		message = self.messages[index]
+		if not askYesNo(
+			self,
+			# Translators: Asked before cancelling a scheduled message. {message} is its time and words.
+			_("Cancel this scheduled message? {message}").format(message=messageText.scheduledLine(message)),
+			# Translators: The title of the question before cancelling a scheduled message.
+			_("Scheduled messages"),
+		):
+			return
+		self._busy = True
+		session, chatId = self.window.session, self.chat["id"]
+
+		def done(result: Any) -> None:
+			# Translators: Reported after a scheduled message was cancelled.
+			ui.message(_("Cancelled. It will not be sent"))
+			if not self:
+				return
+			self._busy = False
+			self.messages = [m for m in self.messages if m is not message]
+			if not self.messages:
+				self.EndModal(wx.ID_OK)
+				return
+			self._fill()
+			self.list.SetFocus()
+
+		def failed(error: Exception) -> None:
+			if self:
+				self._busy = False
+
+		self.window._run(lambda: session.cancelScheduled(chatId, message["id"]), done, failed)
 
 
 def statusFonts() -> list[tuple[int, str]]:

@@ -115,12 +115,16 @@ class CallWindow(wx.Dialog):
 		# Translators: A button in a call: choose the microphone and the speaker or headphones.
 		self.devicesButton = wx.Button(self, label=_("Microphone and &speaker…"))
 		self.devicesButton.Bind(wx.EVT_BUTTON, lambda evt: self._showDevices())
+		# Translators: A button in a call: opens the chat with the other person or the group. The call goes on.
+		self.chatButton = wx.Button(self, label=_("C&hat (Ctrl+T)"))
+		self.chatButton.Bind(wx.EVT_BUTTON, lambda evt: self._openChat())
 		for button in (
 			self.answerButton,
 			self.declineButton,
 			self.muteButton,
 			self.handButton,
 			self.reactButton,
+			self.chatButton,
 			self.devicesButton,
 			self.endButton,
 		):
@@ -262,6 +266,7 @@ class CallWindow(wx.Dialog):
 			(self.muteButton, active and bool(call.get("connected"))),
 			(self.handButton, inGroup),
 			(self.reactButton, inGroup),
+			(self.chatButton, active and bool(call.get("textChatId"))),
 			(self.devicesButton, active),
 			(self.endButton, active),
 			(self.peopleLabel, inGroup),
@@ -345,6 +350,13 @@ class CallWindow(wx.Dialog):
 		self.PopupMenu(menu)
 		menu.Destroy()
 
+	def _openChat(self) -> None:
+		"""Write during the call: its chat opens, and NVDA+Alt+A comes back here."""
+		if self.chatButton.IsShown() and self.announcer.openChat is not None:
+			chatId = self.call["textChatId"]
+			self.Hide()
+			self.announcer.openChat(chatId)
+
 	def focusAction(self) -> None:
 		"""Put focus on what the user most likely wants now: Answer while ringing, End during a call."""
 		for button in (self.answerButton, self.endButton):
@@ -366,6 +378,9 @@ class CallWindow(wx.Dialog):
 			return
 		if modifiers == wx.MOD_CONTROL and key == ord("H"):
 			self.announcer.toggleHand()
+			return
+		if modifiers == wx.MOD_CONTROL and key == ord("T"):
+			self._openChat()
 			return
 		if modifiers == wx.MOD_CONTROL | wx.MOD_SHIFT and key == ord("G"):
 			self.announcer.saySpeakers()
@@ -408,6 +423,8 @@ class CallAnnouncer:
 		self._hungUpAt = 0.0
 		# Told when the call starts, changes or ends, so the WhatsApp window can show it.
 		self.onChange: Callable[[], None] | None = None
+		# Opens a chat in the WhatsApp window, for writing during the call.
+		self.openChat: Callable[[str], None] | None = None
 
 	@property
 	def inCall(self) -> bool:

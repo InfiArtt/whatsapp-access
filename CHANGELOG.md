@@ -3,6 +3,23 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
+## [0.16.0]
+
+- **Schedule message**, in the Attach menu (Alt+A), has WhatsApp send a message, or one photo or video with a
+  caption, at a date and time from 10 minutes to 14 days ahead, also when this computer is off by then.
+  **Scheduled messages**, in a chat's More options, lists those waiting; Delete cancels one. WhatsApp turns this on
+  for one account after another; until it reaches yours, the add-on says so.
+- **GIF**, in the Attach menu, finds a GIF by a word and sends it.
+- **Locked chats**: a chat's menu locks it with the secret code you made on your phone, and **Locked chats**, in
+  Settings, opens them with that code. Chats you locked on your phone are no longer in the chat list, nor in the
+  archive, starred messages and search, and a new message in one is read out without saying from whom.
+- **Member tags**: the group info says the tag each member gave themselves, and **My member tag** there changes yours.
+- A poll says when it ends or that it has ended, and whether it hides who voted. You can make such polls where
+  WhatsApp allows it.
+- **Advanced chat privacy**, in a chat's More options, says whether it is on, and turns it on or off where WhatsApp
+  allows that on a computer.
+- **Chat** (Ctrl+T) in the call window opens the call's chat, to write while you talk.
+
 ## [0.15.0]
 
 - Downloads and files you send say how far they are: at 25, 50 and 75 percent when they take more than a few

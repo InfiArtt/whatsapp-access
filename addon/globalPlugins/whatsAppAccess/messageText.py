@@ -100,6 +100,22 @@ def memberAboutLine(text: str | None) -> str:
 	return _("No About information is available.")
 
 
+def privacyReason(why: str) -> str:
+	"""Why the user cannot change advanced chat privacy here, from pageBridge.js's chatPrivacy."""
+	return {
+		# Translators: Why advanced chat privacy cannot be changed, as in chats with some businesses.
+		"notHere": _("WhatsApp does not offer it in this chat"),
+		# Translators: Why advanced chat privacy cannot be changed on this computer.
+		"phoneOnly": _("For now WhatsApp only lets you change it on your phone"),
+		# Translators: Why advanced chat privacy cannot be changed in a group.
+		"admins": _("Only the group's admins can change it"),
+		# Translators: Why advanced chat privacy cannot be turned on in a group.
+		"ai": _("It cannot be on while an AI is in the group"),
+		# Translators: Why advanced chat privacy cannot be turned off on this computer.
+		"theirs": _("The other person turned it on. You can turn it off on your phone"),
+	}[why]
+
+
 def groupMemberLine(label: str, about: str) -> str:
 	"""Keep the member's name, role and About text in one list row."""
 	label = " ".join(label.split())
@@ -480,6 +496,9 @@ def content(message: dict) -> str:
 	elif kind == "image":
 		# Translators: A photo sent in a chat.
 		label = _("Photo")
+	elif message.get("gif"):
+		# Translators: A GIF, a short moving picture without sound, sent in a chat.
+		label = _("GIF")
 	elif kind in ("video", "ptv"):
 		# Translators: A video sent in a chat.
 		label = _("Video")
@@ -595,6 +614,40 @@ def timeText(timestamp: float, now: float | None = None) -> str:
 		# Translators: When a message was sent yesterday, such as "yesterday 21:30".
 		return _("yesterday {time}").format(time=clock)
 	return time.strftime("%d/%m/%Y %H:%M", when)
+
+
+def scheduledWhen(timestamp: float, now: float | None = None) -> str:
+	"""When a scheduled message goes out."""
+	now = time.time() if now is None else now
+	when = time.localtime(timestamp)
+	clock = time.strftime("%H:%M", when)
+	if when[:3] == time.localtime(now)[:3]:
+		# Translators: When a scheduled message goes out: today.
+		return _("today at {time}").format(time=clock)
+	if when[:3] == time.localtime(now + 86400)[:3]:
+		# Translators: When a scheduled message goes out: tomorrow.
+		return _("tomorrow at {time}").format(time=clock)
+	# Translators: When a scheduled message goes out, such as "25/12/2026 at 10:00".
+	return _("{date} at {time}").format(date=time.strftime("%d/%m/%Y", when), time=clock)
+
+
+def scheduledLine(message: dict, now: float | None = None) -> str:
+	"""A scheduled message in the list of those waiting."""
+	kinds = {
+		# Translators: What a scheduled message is, in the list of scheduled messages.
+		"image": _("photo"),
+		# Translators: What a scheduled message is, in the list of scheduled messages.
+		"video": _("video"),
+	}
+	what = [part for part in (kinds.get(message["type"], ""), " ".join(message["text"].split())) if part]
+	if not what:
+		# Translators: A scheduled message whose words are not known on this computer.
+		what.append(_("message written on another device"))
+	line = f"{scheduledWhen(message['at'], now)}: {', '.join(what)}"
+	if message["failed"]:
+		# Translators: Said before a scheduled message that WhatsApp did not take.
+		line = _("Not scheduled") + ", " + line
+	return line
 
 
 def ackText(ack: int | None) -> str:
@@ -844,7 +897,12 @@ def shortened(text: str) -> str:
 
 
 def announcement(
-	message: dict, chatTitle: str, isGroup: bool, inOpenChat: bool, withContent: bool = True
+	message: dict,
+	chatTitle: str,
+	isGroup: bool,
+	inOpenChat: bool,
+	withContent: bool = True,
+	isLocked: bool = False,
 ) -> str:
 	"""What to say when a message arrives, in place of WhatsApp's notification.
 
@@ -852,6 +910,9 @@ def announcement(
 	messages say: that choice is for messages from elsewhere. Elsewhere it says where it came from, and
 	without content only who it is from.
 	"""
+	if isLocked:
+		# Translators: Read out when a message arrives in a locked chat, whose name is not said.
+		return _("New message in a locked chat")
 	said = shortened(content(message))
 	if isChatNotice(message):
 		# Translators: Something that happened in a group that is not open, such as "Family: Budi joined the group".

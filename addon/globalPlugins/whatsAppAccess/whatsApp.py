@@ -229,6 +229,20 @@ def _codeFromPageError(description: str) -> WhatsAppError:
 		"notReady",
 		"notAdmin",
 		"requestsUnavailable",
+		"scheduleOff",
+		"scheduleNotHere",
+		"scheduleTime",
+		"scheduleLimit",
+		"scheduleFailed",
+		"pollOptionOff",
+		"pollEnded",
+		"chatLocked",
+		"lockNoCode",
+		"lockWrongCode",
+		"privacyFailed",
+		"tagOff",
+		"tagBad",
+		"gifFailed",
 	}
 	if code in known:
 		return WhatsAppError(code, detail)
@@ -1185,8 +1199,21 @@ class WhatsAppSession:
 
 	# More for messages
 
-	def sendPoll(self, chatId: str, question: str, options: list[str], single: bool) -> None:
-		self._send("sendPoll", chatId, question, options, single, timeout=60)
+	def pollAbilities(self, chatId: str) -> dict:
+		"""endTime and hideVoters: whether WhatsApp lets a poll in this chat have them."""
+		return self._bridge("pollAbilities", chatId)
+
+	def sendPoll(
+		self,
+		chatId: str,
+		question: str,
+		options: list[str],
+		single: bool,
+		endTime: int = 0,
+		hideVoters: bool = False,
+	) -> None:
+		""":param endTime: When voting ends, in Unix seconds; 0 for never."""
+		self._send("sendPoll", chatId, question, options, single, endTime * 1000, hideVoters, timeout=60)
 
 	def pinMessage(self, messageId: str, duration: str | None) -> None:
 		"""duration is day, week or month; None unpins."""
@@ -1235,6 +1262,63 @@ class WhatsAppSession:
 	def createEvent(self, chatId: str, options: dict) -> None:
 		"""options: name, start (Unix seconds), and optionally end, description, location, callType."""
 		self._bridge("createEvent", chatId, options, timeout=60)
+
+	# GIFs
+
+	def findGifs(self, query: str) -> list[dict]:
+		"""GIFs from the service WhatsApp uses, each with id and name; popular ones without a query."""
+		return self._bridge("findGifs", query, timeout=30)
+
+	def sendGif(self, chatId: str, gifId: str) -> None:
+		"""Send one of those findGifs returned last."""
+		self._send("sendGif", chatId, gifId, timeout=120)
+
+	# Locked chats, advanced privacy and member tags
+
+	def hasLockCode(self) -> bool:
+		"""Whether the user made a secret code for locked chats on their phone."""
+		return bool(self._bridge("hasLockCode"))
+
+	def unlockChats(self, code: str) -> list[dict]:
+		"""Open the locked chats with the user's secret code, until lockChats. Returns them."""
+		return self._bridge("unlockChats", code, timeout=30)
+
+	def lockChats(self) -> None:
+		self._bridge("lockChats")
+
+	def setChatLocked(self, chatId: str, locked: bool, code: str) -> None:
+		self._bridge("setChatLocked", chatId, locked, code, timeout=30)
+
+	def chatPrivacy(self, chatId: str) -> dict:
+		"""on: whether advanced chat privacy is on. why: what keeps it from being changed here, or ""."""
+		return self._bridge("chatPrivacy", chatId)
+
+	def setChatPrivacy(self, chatId: str, on: bool) -> None:
+		self._bridge("setChatPrivacy", chatId, on, timeout=60)
+
+	def setMyTag(self, chatId: str, tag: str) -> None:
+		"""The user's own tag in a group, seen by its members; "" removes it."""
+		self._send("setMyTag", chatId, tag, timeout=60)
+
+	# Scheduled messages
+
+	def scheduleState(self, chatId: str) -> dict:
+		"""on: whether WhatsApp turned scheduling on for this account. Then also here and media, whether this chat
+		takes scheduled messages and photos, and soonest and latest, how many seconds ahead they may go."""
+		return self._bridge("scheduleState", chatId, timeout=30)
+
+	def scheduleText(
+		self, chatId: str, text: str, at: int, quotedId: str = "", mentions: list[dict] | None = None
+	) -> None:
+		"""Have WhatsApp send text at a time, in Unix seconds, also when this computer is off."""
+		self._send("scheduleText", chatId, text, at, quotedId, mentions or [], timeout=60)
+
+	def scheduledMessages(self, chatId: str) -> list[dict]:
+		"""Those waiting in a chat, soonest first: id, at, failed, type and text."""
+		return self._bridge("scheduledMessages", chatId, timeout=30)
+
+	def cancelScheduled(self, chatId: str, messageId: str) -> None:
+		self._bridge("cancelScheduled", chatId, messageId, timeout=60)
 
 	# Your status, profile and privacy
 
@@ -1350,9 +1434,11 @@ class WhatsAppSession:
 		quotedId: str = "",
 		mentions: list[dict] | None = None,
 		onProgress: Callable[[int, int], None] | None = None,
+		at: int = 0,
 	) -> None:
 		"""Send a file as a photo, video, audio or document, as WhatsApp's attach menu does. mentions are the
-		people written as "@name" in the caption, as for sendText.
+		people written as "@name" in the caption, as for sendText. With at, in Unix seconds, WhatsApp sends the
+		photo or video then.
 
 		The file goes to the page in pieces, since one DevTools message cannot carry a large file.
 		"""
@@ -1376,6 +1462,7 @@ class WhatsAppSession:
 					caption,
 					quotedId,
 					mentions or [],
+					at,
 					timeout=uploadSeconds(os.path.getsize(path)),
 				)
 		except BaseException:

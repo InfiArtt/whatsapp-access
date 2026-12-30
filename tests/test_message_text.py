@@ -807,3 +807,24 @@ def test_a_quoted_voice_message_says_how_long_it_is():
     }
     line = messageText.messageLine(message, True, now=NOW)
     assert 'quoting Sari: "Voice message, 1 min 5 sec"' in line
+
+
+def test_scheduled_messages_say_when_and_what():
+    message = {"at": NOW + 3600, "failed": False, "type": "chat", "text": "Halo\nBudi"}
+    today = time.strftime("%H:%M", time.localtime(NOW + 3600))
+    assert messageText.scheduledLine(message, NOW) == f"today at {today}: Halo Budi"
+    assert messageText.scheduledWhen(NOW + 86400, NOW).startswith("tomorrow at ")
+    message = {"at": NOW + 5 * 86400, "failed": True, "type": "image", "text": ""}
+    line = messageText.scheduledLine(message, NOW)
+    assert line.startswith("Not scheduled, ") and line.endswith(": photo")
+    message = {"at": NOW, "failed": False, "type": "", "text": ""}
+    assert messageText.scheduledLine(message, NOW).endswith("message written on another device")
+
+
+def test_a_message_in_a_locked_chat_names_nobody():
+    said = messageText.announcement({"type": "chat"}, "", isGroup=True, inOpenChat=False, isLocked=True)
+    assert said == "New message in a locked chat"
+
+
+def test_a_gif_is_not_called_a_video():
+    assert messageText.content({"type": "video", "gif": True}) == "GIF"
