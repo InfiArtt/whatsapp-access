@@ -62,4 +62,8 @@ Aramalar veya başka bir özellik çalışmazsa Ctrl+8 bölümündeki **WhatsApp
 öğesini çalıştırabilirsiniz. Bu araç, eklentinin kullandığı WhatsApp Web özelliklerini kontrol eder.
 WhatsApp Web değişiklikleri eklentide güncelleme gerektirebilir.
 
+WhatsApp Access ücretsizdir. Size yardımcı oluyorsa geliştirilmesini
+[PayPal](https://paypal.me/rafli23115) üzerinden bağış yaparak destekleyebilirsiniz. NVDA ayarlarındaki
+WhatsApp Access bölümünde de bir **bağış** düğmesi vardır.
+
 Ayrıntılar için [İngilizce kullanım kılavuzuna](https://github.com/InfiArtt/whatsapp-access#readme) bakın.

@@ -1215,6 +1215,9 @@ msgstr "rehberinizde kayıtlı değil"
 msgid "Check for updates now"
 msgstr "Güncellemeleri şimdi denetle"
 
+msgid "&Donate to support WhatsApp Access (opens PayPal)"
+msgstr "WhatsApp Access'i &desteklemek için bağış yap (PayPal'ı açar)"
+
 msgid "Checking for updates…"
 msgstr "Güncellemeler denetleniyor…"
 

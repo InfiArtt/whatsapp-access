@@ -402,6 +402,17 @@ WhatsApp tidak menyediakan akses seperti ini secara resmi. Add-on memakai WhatsA
 memakainya, dari akun Anda sendiri, tetapi ketentuan WhatsApp tidak mengizinkan mengubah cara kerja
 aplikasinya. Gunakan dengan pertimbangan Anda sendiri.
 
+## Dukung WhatsApp Access
+
+WhatsApp Access gratis, dan dibuat di waktu luang. Jika add-on ini membantu Anda, Anda bisa mendukung
+pengembangannya dengan berdonasi melalui [PayPal](https://paypal.me/rafli23115). Ada juga tombol
+**Donasi** di Pengaturan NVDA, kategori WhatsApp Access.
+
+Anda juga bisa berdonasi lewat QRIS, dari aplikasi bank atau dompet digital mana pun: simpan
+[gambar kode QRIS](qris.jpg), lalu pilih gambar itu dari galeri di pemindai QRIS aplikasi Anda. Donasi
+QRIS untuk WhatsApp Access diterima atas nama **QISTI AJA** (NMID ID1026662077126); pastikan nama itu yang
+muncul di aplikasi Anda sebelum membayar.
+
 ## Lisensi
 
 GNU General Public License, versi 2 atau lebih baru. Lihat COPYING.txt.
