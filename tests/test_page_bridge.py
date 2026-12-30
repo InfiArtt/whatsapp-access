@@ -2184,7 +2184,13 @@ const bridge = window.__waAccess;
 )
 def test_messages_go_to_the_chat_whatsapp_keeps_now(chat_id, what, mode, sent_to, moved, lookups, error):
     result = subprocess.run(
-        [NODE, "-e", MOVED_CHAT_HELPER, str(PACKAGE_DIR / "pageBridge.js"), json.dumps([chat_id, what, mode])],
+        [
+            NODE,
+            "-e",
+            MOVED_CHAT_HELPER,
+            str(PACKAGE_DIR / "pageBridge.js"),
+            json.dumps([chat_id, what, mode]),
+        ],
         capture_output=True,
         text=True,
         encoding="utf-8",
