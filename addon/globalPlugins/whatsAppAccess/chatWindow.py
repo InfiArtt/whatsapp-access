@@ -2429,6 +2429,9 @@ class ChatWindow(wx.Dialog):
 		if messageText.isJoinRequest(message) and not message.get("byMe"):
 			showJoinRequests(self, self.chat)
 			return
+		if message.get("type") == "schedule_notice":
+			self._showScheduled()
+			return
 		if message.get("type") in PLAYED_TYPES:
 			if self._playingId == message["id"]:
 				# Enter again pauses, and once more goes on from there, as WhatsApp's play button does.
@@ -4456,11 +4459,11 @@ class ChatWindow(wx.Dialog):
 		menu.Destroy()
 
 	def _isOnlyNotice(self, message: dict | None) -> bool:
-		"""Say so when the command chosen is for messages, and this is a line about the group."""
+		"""Say so when the command chosen is for messages, and this is a line of WhatsApp's own."""
 		if message is None or not messageText.isGroupNotice(message):
 			return False
 		# Translators: Said when the user tries to reply to or react to a line such as "Budi joined the group".
-		ui.message(_("This line is about the group. It cannot be replied or reacted to"))
+		ui.message(_("This line is a notice from WhatsApp. It cannot be replied or reacted to"))
 		return True
 
 	def _showMessageMenu(self, message: dict, actions: dict) -> None:

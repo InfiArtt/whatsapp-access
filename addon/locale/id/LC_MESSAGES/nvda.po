@@ -3770,8 +3770,8 @@ msgstr "Tidak diketahui"
 msgid "This call has already ended"
 msgstr "Panggilan ini sudah berakhir"
 
-msgid "This line is about the group. It cannot be replied or reacted to"
-msgstr "Baris ini tentang grup. Tidak bisa dibalas atau diberi reaksi"
+msgid "This line is a notice from WhatsApp. It cannot be replied or reacted to"
+msgstr "Baris ini pemberitahuan dari WhatsApp, jadi tidak bisa dibalas atau diberi reaksi"
 
 #. Translators: Said while a file is sent, at 25, 50 and 75 percent.
 msgid "Sending {name}, {percent} percent"
@@ -4148,3 +4148,95 @@ msgstr "Selama aktif, orang di chat ini tidak bisa mengekspornya, ponsel mereka 
 #. Translators: Asks for the code the user made on their phone for locked chats.
 msgid "Your secret code for locked chats:"
 msgstr "Kode rahasia Anda untuk chat terkunci:"
+
+#. Translators: A line in a chat, as WhatsApp's: the user had a message sent later. Enter lists those waiting.
+msgid "You scheduled a message"
+msgstr "Anda menjadwalkan pesan"
+
+#. Translators: A line in a chat, as WhatsApp's: the user canceled a message that was to be sent later.
+msgid "You deleted a scheduled message"
+msgstr "Anda menghapus pesan terjadwal"
+
+#. Translators: In place of a message: photos and videos sent as one album; each follows as a message.
+msgid "Photos and videos sent together"
+msgstr "Foto dan video yang dikirim bersama"
+
+#. Translators: In place of a message: several contact cards in one message.
+msgid "Several contacts"
+msgstr "Beberapa kontak"
+
+#. Translators: In place of a message: an invitation to a group.
+msgid "Invitation to a group"
+msgstr "Undangan ke grup"
+
+#. Translators: In place of a message: an invitation to a channel.
+msgid "Invitation to a channel"
+msgstr "Undangan ke saluran"
+
+#. Translators: In place of a message: an invitation to an event.
+msgid "Invitation to an event"
+msgstr "Undangan ke acara"
+
+#. Translators: In place of a message: a photo taken and sent at once.
+msgid "Instant photo"
+msgstr "Foto instan"
+
+#. Translators: In place of a message: a video taken and sent at once.
+msgid "Instant video"
+msgstr "Video instan"
+
+#. Translators: In place of a message: a song shared in a chat.
+msgid "Music"
+msgstr "Musik"
+
+#. Translators: In place of a message: a set of stickers.
+msgid "Sticker pack"
+msgstr "Paket stiker"
+
+#. Translators: In place of a message: the results of a poll, forwarded.
+msgid "Poll results"
+msgstr "Hasil polling"
+
+#. Translators: In place of a message: something a business sells.
+msgid "Product"
+msgstr "Produk"
+
+#. Translators: In place of a message: an order sent to a business.
+msgid "Order"
+msgstr "Pesanan"
+
+#. Translators: In place of a message: a payment or a request for one.
+msgid "Payment"
+msgstr "Pembayaran"
+
+#. Translators: In place of a message: someone asks for the user's phone number.
+msgid "Request for a phone number"
+msgstr "Permintaan nomor telepon"
+
+#. Translators: In place of a message: a business message, such as with buttons to choose from.
+msgid "Message from a business"
+msgstr "Pesan dari bisnis"
+
+#. Translators: In place of a message: what someone chose in a business's message.
+msgid "Answer to a business"
+msgstr "Jawaban untuk bisnis"
+
+#. Translators: In place of a message: a group's older messages were given to someone new.
+msgid "Earlier messages shared with a new member"
+msgstr "Pesan lama yang dibagikan ke anggota baru"
+
+#. Translators: In place of a message: a reply to a community announcement.
+msgid "Reply to an announcement"
+msgstr "Balasan untuk pengumuman"
+
+#. Translators: In place of a message: about a status.
+msgid "Status update"
+msgstr "Pembaruan status"
+
+#. Translators: In place of a message: an answer from Meta AI that has no text.
+msgid "Answer from Meta AI"
+msgstr "Jawaban dari Meta AI"
+
+#. Translators: In place of a message: a message WhatsApp Web cannot show.
+msgid "Message that can only be opened on your phone"
+msgstr "Pesan yang hanya bisa dibuka di ponsel Anda"

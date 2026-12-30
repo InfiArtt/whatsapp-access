@@ -670,6 +670,17 @@
 
 	function messageInfo(m) {
 		const type = m.type;
+		if (isScheduleNotice(m)) {
+			return {
+				id: msgId(m),
+				chatId: m.id.remote && m.id.remote._serialized,
+				fromMe: !!m.id.fromMe,
+				byMe: true,
+				type: "schedule_notice",
+				notice: SCHEDULE_NOTICES[m.subtype],
+				t: messageTime(m),
+			};
+		}
 		if (isGroupNotice(m)) {
 			return noticeInfo(m);
 		}
@@ -682,6 +693,17 @@
 				type: "group_departure",
 				t: messageTime(m),
 				sender: actor ? contactName(actor) : "",
+			};
+		}
+		if (isChatLine(m)) {
+			return {
+				id: msgId(m),
+				chatId: m.id.remote && m.id.remote._serialized,
+				fromMe: !!m.id.fromMe,
+				byMe: !!m.id.fromMe,
+				type: "chat_line",
+				t: messageTime(m),
+				text: whatsAppWords(m),
 			};
 		}
 		const info = {
@@ -750,11 +772,8 @@
 			};
 		}
 		if (!info.text && !info.caption && !MEDIA_TYPES.has(type) && type !== "chat") {
-			try {
-				info.text = String(req("WAWebFormatMsgText")({ msg: m }) || "");
-			} catch (e) {
-				// Left empty: the add-on names the type instead.
-			}
+			// Left empty without them: the add-on names the type instead.
+			info.text = whatsAppWords(m);
 		}
 		if (m.quotedMsg) {
 			try {
@@ -891,7 +910,36 @@
 
 	// Messages -------------------------------------------------------------------------------------------
 
-	const HIDDEN_TYPES = new Set(["e2e_notification", "notification_template", "gp2", "protocol", "ciphertext"]);
+	// What WhatsApp keeps for itself: votes, reactions, edits and the like, which show on the message they are for.
+	const HIDDEN_TYPES = new Set([
+		"e2e_notification", "notification_template", "gp2", "protocol", "ciphertext", "history_bundle", "debug",
+		"debug_placeholder", "event_edit_encrypted", "event_response", "keep_in_chat", "loading_media",
+		"message_edit_encrypted", "pin_message", "poll_add_option_decrypted", "poll_add_option_encrypted",
+		"poll_edit_encrypted", "poll_update", "reaction", "reaction_enc", "guest_upsell_system_msg",
+	]);
+
+	// Lines about the chat rather than messages in it, such as that someone pinned a message. They say who did it
+	// themselves; those WhatsApp has no words for are left out.
+	const LINE_TYPES = new Set(["notification", "broadcast_notification", "pinned_message"]);
+
+	function isChatLine(m) {
+		return LINE_TYPES.has(m.type) && !isScheduleNotice(m) && !!whatsAppWords(m);
+	}
+
+	function whatsAppWords(m) {
+		try {
+			return String(req("WAWebFormatMsgText")({ msg: m }) || "").trim();
+		} catch (e) {
+			return "";
+		}
+	}
+
+	// What WhatsApp writes in a chat when the user, and only they, scheduled a message or took one back.
+	const SCHEDULE_NOTICES = { scheduled_message_created: "created", scheduled_message_deleted: "deleted" };
+
+	function isScheduleNotice(m) {
+		return m.type === "notification" && m.subtype in SCHEDULE_NOTICES;
+	}
 
 	function messageTime(m) {
 		return Number(m.t) || 0;
@@ -1035,7 +1083,7 @@
 	}
 
 	function isRegularMessage(m) {
-		return !HIDDEN_TYPES.has(m.type) && !m.isNotification && !isAiPlaceholder(m) && !isWaitingScheduled(m);
+		return !HIDDEN_TYPES.has(m.type) && !LINE_TYPES.has(m.type) && !m.isNotification && !isAiPlaceholder(m) && !isWaitingScheduled(m);
 	}
 
 	function isVisibleMessage(m, chat) {
@@ -1043,7 +1091,7 @@
 			return isGroupChat(chat) && isShownNotice(m);
 		}
 		if (!isGroupDeparture(m)) {
-			return isRegularMessage(m);
+			return isRegularMessage(m) || isScheduleNotice(m) || isChatLine(m);
 		}
 		// WhatsApp shows voluntary departures only to group admins. Display its actual notice.
 		try {
@@ -6316,7 +6364,7 @@
 				emitRevoked(m);
 				return;
 			}
-			const isNotice = isGroupNotice(m) || isGroupDeparture(m);
+			const isNotice = isGroupNotice(m) || isGroupDeparture(m) || isScheduleNotice(m);
 			if (!m.isNewMsg && !(isNotice && Date.now() / 1000 - messageTime(m) < NEW_NOTICE_SECONDS)) {
 				return;
 			}
