@@ -3577,3 +3577,115 @@ msgstr "Gönderilmemiş bir sesli mesaj var"
 #. Translators: Reported when sending a voice note failed after the user went to another chat. It is kept in the chat it is for, named {chat}.
 msgid "The voice note waits in {chat}"
 msgstr "Sesli mesaj {chat} sohbetinde bekliyor"
+
+#. Translators: A button that cancels the selected scheduled message, so it is never sent.
+msgid "&Do not send it (Delete)"
+msgstr "&Gönderme (Delete)"
+
+#. Translators: The label of a scheduled message's text.
+msgid "&Message:"
+msgstr "&Mesaj:"
+
+#. Translators: A button that takes the photo or video off a message to schedule, with its file name.
+msgid "&Remove {file}"
+msgstr "{file} dosyasını &kaldır"
+
+#. Translators: The button that schedules a message.
+msgid "&Schedule"
+msgstr "&Zamanla"
+
+#. Translators: The label of the time a scheduled message goes out, typed as hours:minutes.
+msgid "&Time (hours:minutes):"
+msgstr "&Saat (saat:dakika):"
+
+#. Translators: A button that adds a photo or video to a message to schedule.
+msgid "Add a &photo or video…"
+msgstr "&Fotoğraf veya video ekle…"
+
+#. Translators: Asked before cancelling a scheduled message. {message} is its time and words.
+msgid "Cancel this scheduled message? {message}"
+msgstr "Bu zamanlanmış mesaj iptal edilsin mi? {message}"
+
+#. Translators: Reported after a scheduled message was cancelled.
+msgid "Cancelled. It will not be sent"
+msgstr "İptal edildi. Mesaj gönderilmeyecek"
+
+#. Translators: Reported when a message cannot be scheduled for the time the user chose.
+msgid "Choose a time from {minutes} minutes to {days} days from now"
+msgstr "Şu andan {minutes} dakika ile {days} gün sonrası arasında bir zaman seçin"
+
+#. Translators: Reported when a chat has no scheduled messages.
+msgid "No scheduled messages"
+msgstr "Zamanlanmış mesaj yok"
+
+#. Translators: Said before a scheduled message that WhatsApp did not take.
+msgid "Not scheduled"
+msgstr "Zamanlanamadı"
+
+#. Translators: Said after a photo or video was taken off a message to schedule.
+msgid "Removed"
+msgstr "Kaldırıldı"
+
+#. Translators: An item in the Attach menu: writes a message for WhatsApp to send later.
+msgid "Sc&hedule message…"
+msgstr "Mesaj &zamanla…"
+
+#. Translators: An item in a chat's More options menu: messages that wait for their time.
+msgid "Sch&eduled messages…"
+msgstr "&Zamanlanmış mesajlar…"
+
+#. Translators: The title of the dialog that schedules a message.
+msgid "Schedule message"
+msgstr "Mesaj zamanla"
+
+#. Translators: Reported after a message was scheduled, with when it goes out, such as "tomorrow at 10:00".
+msgid "Scheduled for {when}"
+msgstr "Zamanlandı: {when}"
+
+#. Translators: The title of the question before cancelling a scheduled message.
+msgid "Scheduled messages"
+msgstr "Zamanlanmış mesajlar"
+
+#. Translators: The title of the list of a chat's scheduled messages, with the chat's name.
+msgid "Scheduled messages in {chat}"
+msgstr "{chat} sohbetindeki zamanlanmış mesajlar"
+
+#. Translators: Reported when a chat has as many scheduled messages as WhatsApp allows.
+msgid "This chat has as many scheduled messages as WhatsApp allows. Cancel one first"
+msgstr "Bu sohbette WhatsApp'ın izin verdiği kadar zamanlanmış mesaj var. Önce birini iptal edin"
+
+#. Translators: Reported when the date or time of a message to schedule cannot be read.
+msgid "Type the date and time like 25/12/2026 and 10:00"
+msgstr "Tarihi ve saati 25/12/2026 ve 10:00 gibi yazın"
+
+#. Translators: Reported when WhatsApp did not schedule a message. More options is a button.
+msgid "WhatsApp did not schedule it. Before you try again, check Scheduled messages in More options"
+msgstr "WhatsApp mesajı zamanlamadı. Yeniden denemeden önce Diğer seçenekler'deki Zamanlanmış mesajlar'a bakın"
+
+#. Translators: Reported when WhatsApp does not let messages, or photos, be scheduled in this chat.
+msgid "WhatsApp does not let this be scheduled in this chat"
+msgstr "WhatsApp bu sohbette bunun zamanlanmasına izin vermiyor"
+
+#. Translators: Reported when the user wants to schedule a message, which WhatsApp turns on for one account after another.
+msgid "WhatsApp has not turned on scheduled messages for your account yet. Try again another day"
+msgstr "WhatsApp zamanlanmış mesajları hesabınızda henüz açmadı. Başka bir gün yeniden deneyin"
+
+#. Translators: Reported when the user schedules a message with nothing in it.
+msgid "Write a message first"
+msgstr "Önce bir mesaj yazın"
+
+#. Translators: A scheduled message whose words are not known on this computer.
+msgid "message written on another device"
+msgstr "başka bir cihazda yazılan mesaj"
+
+#. Translators: When a scheduled message goes out: today.
+msgid "today at {time}"
+msgstr "bugün {time}"
+
+#. Translators: When a scheduled message goes out: tomorrow.
+msgid "tomorrow at {time}"
+msgstr "yarın {time}"
+
+#. Translators: When a scheduled message goes out, such as "25/12/2026 at 10:00".
+msgid "{date} at {time}"
+msgstr "{date} {time}"

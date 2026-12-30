@@ -229,6 +229,11 @@ def _codeFromPageError(description: str) -> WhatsAppError:
 		"notReady",
 		"notAdmin",
 		"requestsUnavailable",
+		"scheduleOff",
+		"scheduleNotHere",
+		"scheduleTime",
+		"scheduleLimit",
+		"scheduleFailed",
 	}
 	if code in known:
 		return WhatsAppError(code, detail)
@@ -1236,6 +1241,26 @@ class WhatsAppSession:
 		"""options: name, start (Unix seconds), and optionally end, description, location, callType."""
 		self._bridge("createEvent", chatId, options, timeout=60)
 
+	# Scheduled messages
+
+	def scheduleState(self, chatId: str) -> dict:
+		"""on: whether WhatsApp turned scheduling on for this account. Then also here and media, whether this chat
+		takes scheduled messages and photos, and soonest and latest, how many seconds ahead they may go."""
+		return self._bridge("scheduleState", chatId, timeout=30)
+
+	def scheduleText(
+		self, chatId: str, text: str, at: int, quotedId: str = "", mentions: list[dict] | None = None
+	) -> None:
+		"""Have WhatsApp send text at a time, in Unix seconds, also when this computer is off."""
+		self._send("scheduleText", chatId, text, at, quotedId, mentions or [], timeout=60)
+
+	def scheduledMessages(self, chatId: str) -> list[dict]:
+		"""Those waiting in a chat, soonest first: id, at, failed, type and text."""
+		return self._bridge("scheduledMessages", chatId, timeout=30)
+
+	def cancelScheduled(self, chatId: str, messageId: str) -> None:
+		self._bridge("cancelScheduled", chatId, messageId, timeout=60)
+
 	# Your status, profile and privacy
 
 	def postTextStatus(self, text: str, colorIndex: int, font: int) -> None:
@@ -1350,9 +1375,11 @@ class WhatsAppSession:
 		quotedId: str = "",
 		mentions: list[dict] | None = None,
 		onProgress: Callable[[int, int], None] | None = None,
+		at: int = 0,
 	) -> None:
 		"""Send a file as a photo, video, audio or document, as WhatsApp's attach menu does. mentions are the
-		people written as "@name" in the caption, as for sendText.
+		people written as "@name" in the caption, as for sendText. With at, in Unix seconds, WhatsApp sends the
+		photo or video then.
 
 		The file goes to the page in pieces, since one DevTools message cannot carry a large file.
 		"""
@@ -1376,6 +1403,7 @@ class WhatsAppSession:
 					caption,
 					quotedId,
 					mentions or [],
+					at,
 					timeout=uploadSeconds(os.path.getsize(path)),
 				)
 		except BaseException:

@@ -150,7 +150,7 @@ pesan baru dan panggilan.
 **Opsi lainnya** berisi apa yang ada di menu chat dan info chat WhatsApp:
 
 - info kontak atau grup, cari di chat (Ctrl+F), pilih pesan;
-- pesan yang disematkan, media, tautan, dan dokumen, dan di grup sebutan yang belum dibaca
+- pesan yang disematkan, pesan terjadwal, media, tautan, dan dokumen, dan di grup sebutan yang belum dibaca
   (Ctrl+Shift+M);
 - di grup, memulai panggilan suara grup atau bergabung ke panggilan yang sedang berlangsung;
 - notifikasi untuk chat ini, arsipkan, bisukan, sematkan, tandai sudah atau belum dibaca, favorit
@@ -177,10 +177,15 @@ pesan baru dan panggilan.
   dibacakan tanpa tanda formatnya; Alt+C menampilkannya seperti yang ditulis.
 - Untuk membalas satu pesan, pilih pesannya lalu tekan **Alt+R**; Escape membatalkan balasan.
 - **Lampirkan** (Alt+A) membuka menu lampiran seperti di WhatsApp: **Dokumen**, **Foto dan video**,
-  **Audio**, **Kontak**, **Polling**, di grup **Acara**, dan **Stiker**. File yang dipilih lewat
+  **Audio**, **Kontak**, **Polling**, di grup **Acara**, **Stiker**, dan **Jadwalkan pesan**. File yang dipilih lewat
   Dokumen dikirim sebagai dokumen, termasuk foto; lewat yang lain dikirim sebagai foto, video, atau
   audio. Anda juga bisa menyalin file di File Explorer, atau mengambil gambar layar dengan Print Screen, lalu
   menekan **Ctrl+V** di kotak pesan; gambar dikirim sebagai foto.
+- **Jadwalkan pesan**, di menu Lampirkan, mengirim nanti: yang sudah Anda ketik, atau satu foto atau video dengan
+  tulisan itu sebagai keterangannya, pada tanggal dan jam yang Anda pilih, dari 10 menit sampai 14 hari ke depan.
+  WhatsApp yang mengirimnya, jadi komputer ini boleh mati. **Pesan terjadwal**, di Opsi lainnya, menampilkan yang masih
+  menunggu; **Delete** membatalkannya. WhatsApp mengaktifkan ini bertahap per akun, dan add-on memberi tahu kalau
+  akun Anda belum kebagian.
 - File yang Anda pilih atau tempel ditampilkan dulu sebelum dikirim, seperti di WhatsApp: daftar berisi
   nama, jenis, dan ukuran tiap file, beserta durasi, ukuran gambar, atau jumlah halamannya, dan kotak
   **keterangan** untuk file yang dipilih. Yang sudah Anda ketik di kotak pesan menjadi keterangan pertama.

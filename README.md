@@ -148,7 +148,7 @@ background for new messages and calls.
 **More options** holds what WhatsApp's chat menu and chat info hold:
 
 - contact or group info, search in chat (Ctrl+F), select messages;
-- pinned messages, media, links and documents, and in groups unread mentions (Ctrl+Shift+M);
+- pinned messages, scheduled messages, media, links and documents, and in groups unread mentions (Ctrl+Shift+M);
 - in a group, start a group voice call or join the one going on;
 - notifications for this chat, archive, mute, pin, mark as read or unread, favorites (when your
   account has them), and disappearing messages (off, 24 hours, 7 days, 90 days);
@@ -172,7 +172,7 @@ background for new messages and calls.
 - To answer one message, select it and press **Alt+R**, then write or record a voice note; Escape cancels
   the reply.
 - **Attach** (Alt+A) opens WhatsApp's attach menu: **Document**, **Photos and videos**, **Audio**,
-  **Contact**, **Poll**, in a group **Event**, and **Sticker**. Files chosen with Document go as
+  **Contact**, **Poll**, in a group **Event**, **Sticker**, and **Schedule message**. Files chosen with Document go as
   documents, even photos; with the others they go as photos, videos or audio. You can also copy files
   in File Explorer, or take a picture with Print Screen, and press **Ctrl+V** in the message box; a picture goes
   as a photo.
@@ -183,6 +183,10 @@ background for new messages and calls.
   check it and Delete removes it. **Send as a document** keeps a photo's or video's full quality, **Add
   files** or Ctrl+V adds more, and **Discard** (Escape) sends nothing: it asks first if you wrote a caption
   or chose several files. When sending fails, Enter in the message box shows the files not sent again.
+- **Schedule message**, in the Attach menu, sends later: what you typed, or one photo or video with it as the
+  caption, on the date and at the time you choose, from 10 minutes to 14 days ahead. WhatsApp sends it, so this
+  computer may be off. **Scheduled messages**, in the chat's More options, lists those waiting; **Delete** cancels
+  one. WhatsApp turns this on for one account after another, and the add-on says when yours does not have it yet.
 - While you write, the other person sees "typing…", as in WhatsApp.
 - **Translating**, only when you ask: **Ctrl+T** on a message reads it in your language (press it twice
   to show the translation to read line by line). **Ctrl+T** in the message box puts what you wrote

@@ -597,6 +597,40 @@ def timeText(timestamp: float, now: float | None = None) -> str:
 	return time.strftime("%d/%m/%Y %H:%M", when)
 
 
+def scheduledWhen(timestamp: float, now: float | None = None) -> str:
+	"""When a scheduled message goes out."""
+	now = time.time() if now is None else now
+	when = time.localtime(timestamp)
+	clock = time.strftime("%H:%M", when)
+	if when[:3] == time.localtime(now)[:3]:
+		# Translators: When a scheduled message goes out: today.
+		return _("today at {time}").format(time=clock)
+	if when[:3] == time.localtime(now + 86400)[:3]:
+		# Translators: When a scheduled message goes out: tomorrow.
+		return _("tomorrow at {time}").format(time=clock)
+	# Translators: When a scheduled message goes out, such as "25/12/2026 at 10:00".
+	return _("{date} at {time}").format(date=time.strftime("%d/%m/%Y", when), time=clock)
+
+
+def scheduledLine(message: dict, now: float | None = None) -> str:
+	"""A scheduled message in the list of those waiting."""
+	kinds = {
+		# Translators: What a scheduled message is, in the list of scheduled messages.
+		"image": _("photo"),
+		# Translators: What a scheduled message is, in the list of scheduled messages.
+		"video": _("video"),
+	}
+	what = [part for part in (kinds.get(message["type"], ""), " ".join(message["text"].split())) if part]
+	if not what:
+		# Translators: A scheduled message whose words are not known on this computer.
+		what.append(_("message written on another device"))
+	line = f"{scheduledWhen(message['at'], now)}: {', '.join(what)}"
+	if message["failed"]:
+		# Translators: Said before a scheduled message that WhatsApp did not take.
+		line = _("Not scheduled") + ", " + line
+	return line
+
+
 def ackText(ack: int | None) -> str:
 	if ack is None or ack < 2:
 		return ""

@@ -3,6 +3,13 @@
 All notable changes to WhatsApp Access are listed here. Each release on GitHub uses its section as the
 notes the add-on shows before it installs an update.
 
+## [Unreleased]
+
+- **Schedule message**, in the Attach menu (Alt+A), has WhatsApp send a message, or one photo or video with a
+  caption, at a date and time from 10 minutes to 14 days ahead, also when this computer is off by then.
+  **Scheduled messages**, in a chat's More options, lists those waiting; Delete cancels one. WhatsApp turns this on
+  for one account after another; until it reaches yours, the add-on says so.
+
 ## [0.15.0]
 
 - Downloads and files you send say how far they are: at 25, 50 and 75 percent when they take more than a few

@@ -2727,3 +2727,144 @@ def test_uploads_are_listened_to_without_changing_them(mode, progress):
         "none": None,
         "heard": [40, 70, "other"],
     }
+
+
+SCHEDULE_HELPER = r"""
+const fs = require("fs");
+const [what, mode] = [process.argv[2], process.argv[3]];
+const now = Math.floor(Date.now() / 1000);
+const wid = (value) => {
+    const [user, server] = value.split("@");
+    return { user, server, _serialized: value, toString: () => value };
+};
+const chat = { id: wid("1-2@g.us"), formattedTitle: "Keluarga" };
+const calls = [];
+const flags = {
+    scheduled_messages_sender_enabled: mode !== "off",
+    scheduled_messages_window_duration_min_seconds: 600,
+    scheduled_messages_window_duration_max_seconds: 1209600,
+};
+const modules = {
+    WAWebCollections: {
+        Chat: { get: (id) => (String(id) === "1-2@g.us" ? chat : undefined) },
+        Contact: { get: () => null },
+    },
+    WAWebWidFactory: { createWid: wid },
+    WAWebABProps: { getABPropConfigValue: (name) => flags[name] },
+    WAWebIsScheduledMessagesAvailableForChat: {
+        isScheduledMessagesAvailableForChat: () => mode !== "not-here",
+        isScheduledMediaAvailableForChat: () => mode !== "no-media",
+    },
+    WAWebWidToJid: { widToChatJid: (id) => "jid:" + id },
+    "WAWebViewMode.flow": { ViewModeType: { SCHEDULED_MESSAGE: "SCHEDULED", VISIBLE: "VISIBLE" } },
+    WAWebScheduledMsgStore: {
+        isChatAtScheduleLimit: async () => mode === "full",
+        getScheduledMessagesForChat: async () => [
+            { msgId: "a", scheduledTimestampS: 5, status: "PENDING" },
+            { msgId: "b", scheduledTimestampS: 6, status: "FAILED" },
+            { msgId: "c", scheduledTimestampS: 7, status: "PENDING" },
+        ],
+        getScheduledMsgDataForChat: async () => [
+            { msgId: "a", msgData: { type: "chat", body: "halo" } },
+            { msgId: "b", msgData: { type: "image", body: "thumbnail", caption: "foto" } },
+        ],
+    },
+    WAWebSendScheduledMsgAction: {
+        sendScheduledTextMsgToChat: async (sent) => {
+            calls.push([sent.text, sent.scheduledTimestampS - now]);
+            return mode !== "refused";
+        },
+    },
+    WAWebUnscheduleMsgAction: { unscheduleMsgAction: async (jid, id) => calls.push([jid, id]) },
+    WAWebMediaOpaqueData: { createFromData: async () => ({}) },
+    WAWebPrepRawMedia: {
+        prepRawMedia: () => ({
+            waitForPrep: async () => ({ type: mode === "odd-file" ? "document" : "image" }),
+            sendToChat: async ({ options }) => {
+                const { type, caption, isScheduledMsg, viewMode, scheduledTimestampS } = options;
+                calls.push([type, caption, isScheduledMsg, viewMode, scheduledTimestampS - now]);
+                return { messageSendResult: "OK" };
+            },
+        }),
+    },
+};
+globalThis.window = {
+    __waAccessEvent: () => {},
+    require(name) {
+        if (!(name in modules)) throw new Error("Unavailable module: " + name);
+        return modules[name];
+    },
+};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const bridge = window.__waAccess;
+const at = now + { soon: 60, late: 1300000 }[mode] || now + 7200;
+(async () => {
+    let result = "";
+    try {
+        if (what === "text") {
+            result = await bridge.scheduleText("1-2@g.us", "halo", at, "", []);
+        } else if (what === "photo") {
+            bridge.uploadStart("u");
+            result = await bridge.sendFile("1-2@g.us", "u", "a.jpg", "image/jpeg", "photo", "halo", "", [], at);
+        } else if (what === "cancel") {
+            result = await bridge.cancelScheduled("1-2@g.us", "a");
+        } else if (what === "state") {
+            result = await bridge.scheduleState("1-2@g.us");
+        } else {
+            result = await bridge.scheduledMessages("1-2@g.us");
+        }
+    } catch (e) {
+        result = e.message;
+    }
+    process.stdout.write(JSON.stringify([result, calls]));
+})();
+"""
+
+
+def _schedule(what, mode=""):
+    result = subprocess.run(
+        [NODE, "-e", SCHEDULE_HELPER, str(PACKAGE_DIR / "pageBridge.js"), what, mode],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def test_a_message_or_photo_is_scheduled():
+    assert _schedule("text") == [True, [["halo", 7200]]]
+    assert _schedule("photo") == [True, [["image", "halo", True, "SCHEDULED", 7200]]]
+
+
+@pytest.mark.parametrize(
+    ("what", "mode", "error"),
+    [
+        ("text", "off", "scheduleOff"),
+        ("text", "not-here", "scheduleNotHere"),
+        ("text", "soon", "scheduleTime"),
+        ("text", "late", "scheduleTime"),
+        ("text", "full", "scheduleLimit"),
+        ("photo", "off", "scheduleOff"),
+        ("photo", "no-media", "scheduleNotHere"),
+        ("photo", "full", "scheduleLimit"),
+        ("photo", "odd-file", "notAccepted:schedule document"),
+    ],
+)
+def test_nothing_is_sent_when_it_cannot_be_scheduled(what, mode, error):
+    # Above all not at once, which is what a photo without the schedule would do.
+    assert _schedule(what, mode) == [error, []]
+
+
+def test_whatsapp_not_scheduling_a_message_is_said():
+    assert _schedule("text", "refused")[0] == "scheduleFailed"
+
+
+def test_scheduled_messages_are_listed_and_cancelled():
+    assert _schedule("list")[0] == [
+        {"id": "a", "at": 5, "failed": False, "type": "chat", "text": "halo"},
+        {"id": "b", "at": 6, "failed": True, "type": "image", "text": "foto"},
+        {"id": "c", "at": 7, "failed": False, "type": "", "text": ""},
+    ]
+    assert _schedule("cancel") == [True, [["jid:1-2@g.us", "a"]]]
+    assert _schedule("state", "off")[0] == {"on": False}

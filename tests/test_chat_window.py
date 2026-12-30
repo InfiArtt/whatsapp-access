@@ -14,6 +14,7 @@ from whatsAppAccess.whatsApp import WhatsAppError
 METHODS = {
     "_failed", "_sendRecording", "_leaveRecording", "_keepVoiceNote", "_takeVoiceNote", "_takeUnsent", "_onPutBack",
     "_discardRecording", "_showContactInfo", "_insertMention", "_edit", "_cancelEdit",
+    "_schedule",
 }  # fmt: skip
 
 
@@ -177,3 +178,20 @@ def test_mentioning_someone_in_an_edit_keeps_the_drafts_mentions(world):
     assert world._mentions == {"Sari": "2"}
     world._cancelEdit()
     assert world._mentions == {"Budi": "1"}
+
+
+def test_a_message_that_was_not_scheduled_comes_back_to_the_box(world):
+    world._hasRecording = False
+    message = Message("besok ya")
+    world._schedule(world.chat, message, "", 2000000000)
+    world.jobs[0].work()
+    world.session.scheduleText.assert_called_once_with("a", "besok ya", 2000000000, "", [])
+    world._unsent.onPutBack = None
+    _fail(world, "scheduleFailed")
+    assert world._unsent.text("a") == "besok ya"
+
+
+def test_a_message_that_may_still_be_scheduled_does_not_come_back(world):
+    world._schedule(world.chat, Message("besok ya"), "", 2000000000)
+    _fail(world, "sendPending")
+    assert world._unsent.text("a") == ""

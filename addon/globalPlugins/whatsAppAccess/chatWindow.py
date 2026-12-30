@@ -47,10 +47,13 @@ from .moreDialogs import (
 	ManageGroupDialog,
 	PrivacyDialog,
 	ProfileDialog,
+	ScheduledMessagesDialog,
+	ScheduleMessageDialog,
 	TextStatusDialog,
 	addCopyMenu,
 	addMemberActions,
 	canManageGroup,
+	scheduleTimeText,
 	selectMemberForMenu,
 	showJoinRequests,
 	showThenAct,
@@ -322,6 +325,23 @@ def errorText(error: Exception, browserName: str = "") -> str:
 		return _("This message is no longer in the chat")
 	if code == "sendFailed":
 		return _notSentText(detail)
+	if code == "scheduleOff":
+		# Translators: Reported when the user wants to schedule a message, which WhatsApp turns on for one account
+		# after another.
+		return _("WhatsApp has not turned on scheduled messages for your account yet. Try again another day")
+	if code == "scheduleNotHere":
+		# Translators: Reported when WhatsApp does not let messages, or photos, be scheduled in this chat.
+		return _("WhatsApp does not let this be scheduled in this chat")
+	if code == "scheduleTime":
+		return scheduleTimeText()
+	if code == "scheduleLimit":
+		# Translators: Reported when a chat has as many scheduled messages as WhatsApp allows.
+		return _("This chat has as many scheduled messages as WhatsApp allows. Cancel one first")
+	if code == "scheduleFailed":
+		# Translators: Reported when WhatsApp did not schedule a message. More options is a button.
+		return _(
+			"WhatsApp did not schedule it. Before you try again, check Scheduled messages in More options"
+		)
 	if code == "sendPending":
 		# Translators: Reported when a message or file has not gone out after a long wait, as without a
 		# connection. WhatsApp goes on trying, so the user need not send it again.
@@ -3351,6 +3371,8 @@ class ChatWindow(wx.Dialog):
 			items.append((_("&Event…"), self._createEvent))
 		# Translators: An item in the Attach menu: sends one of the user's stickers.
 		items.append((_("&Sticker…"), self._sendSticker))
+		# Translators: An item in the Attach menu: writes a message for WhatsApp to send later.
+		items.append((_("Sc&hedule message…"), self._scheduleMessage))
 		for label, handler in items:
 			item = menu.Append(wx.ID_ANY, label)
 			menu.Bind(wx.EVT_MENU, lambda evt, handler=handler: handler(), item)
@@ -4885,6 +4907,8 @@ class ChatWindow(wx.Dialog):
 		isGroup = bool(chat.get("isGroup"))
 		# Translators: An item in a chat's More options menu: pinned messages of this chat.
 		add(menu, _("&Pinned messages"), self._showPinned)
+		# Translators: An item in a chat's More options menu: messages that wait for their time.
+		add(menu, _("Sch&eduled messages…"), self._showScheduled)
 		self._addMediaMenu(menu, chat, add)
 		if isGroup:
 			# Translators: An item in a group's More options menu: messages that mention the user, not read yet.
@@ -5237,6 +5261,102 @@ class ChatWindow(wx.Dialog):
 			ui.message(_("Event sent"))
 
 		self._run(lambda: self.session.createEvent(chatId, options), done)
+
+	# Scheduled messages ---------------------------------------------------------------------------------
+
+	def _scheduleMessage(self) -> None:
+		if not self.chat:
+			return
+		chatId = self.chat["id"]
+
+		def show(state: dict) -> None:
+			if not self.chat or self.chat["id"] != chatId:
+				return
+			if not state.get("on") or not state.get("here"):
+				ui.message(errorText(WhatsAppError("scheduleNotHere" if state.get("on") else "scheduleOff")))
+				return
+			self._askSchedule(self.chat, state)
+
+		self._run(lambda: self.session.scheduleState(chatId), show)
+
+	def _askSchedule(self, chat: dict, state: dict) -> None:
+		# What is typed already is the message, as for a file's caption; Cancel leaves it in the box.
+		typed = self.composeBox.GetValue() if self._editing is None else ""
+		reply = self._replyTo if self._editing is None else None
+		dialog = ScheduleMessageDialog(
+			self, state, typed, lambda parent: next(iter(self._askForFiles(parent, "media")), "")
+		)
+		try:
+			if dialog.ShowModal() != wx.ID_OK:
+				return
+			text, path, at = dialog.values()
+		finally:
+			if dialog:
+				dialog.Destroy()
+		if not self or not self.chat or self.chat["id"] != chat["id"]:
+			return
+		mentions = mentionsIn(text, self._mentions)
+		if self._editing is None:
+			if typed:
+				self.composeBox.Clear()
+				self._mentions = {}
+			if reply is not None:
+				self._cancelReply(announce=False)
+		self._schedule(chat, Message(text, reply, mentions), path, at)
+
+	def _schedule(self, chat: dict, message: Message, path: str, at: int) -> None:
+		chatId = chat["id"]
+		quotedId = message.replyTo["id"] if message.replyTo else ""
+		file = Attachment(path, caption=message.text, mentions=message.mentionList()) if path else None
+
+		def work() -> None:
+			if file is None:
+				self.session.scheduleText(chatId, message.text, at, quotedId, message.mentionList())
+				return
+			with transfers.current.begin(file.name, upload=True) as transfer:
+				self.session.sendFile(
+					chatId,
+					path,
+					file.kind,
+					attachments.mimeType(path),
+					file.caption.strip(),
+					quotedId,
+					file.mentions,
+					onProgress=transfer.report,
+					at=at,
+				)
+
+		def done(result: Any) -> None:
+			sounds.play(sounds.SENT)
+			# Translators: Reported after a message was scheduled, with when it goes out, such as "tomorrow at 10:00".
+			ui.message(_("Scheduled for {when}").format(when=messageText.scheduledWhen(at)))
+
+		def failed(error: Exception) -> None:
+			if not _mayStillGo(error):
+				self._unsent.putBack(chatId, messages=[] if file else [message], files=[file] if file else [])
+
+		self._run(work, done, failed, onLost=failed)
+
+	def _showScheduled(self) -> None:
+		if not self.chat:
+			return
+		chat = self.chat
+
+		def show(messages: list[dict]) -> None:
+			if not self.chat or self.chat["id"] != chat["id"]:
+				return
+			if not messages:
+				# Translators: Reported when a chat has no scheduled messages.
+				ui.message(_("No scheduled messages"))
+				return
+			dialog = ScheduledMessagesDialog(self, chat, messages)
+			try:
+				dialog.ShowModal()
+			finally:
+				if dialog:
+					dialog.Destroy()
+
+		self._run(lambda: self.session.scheduledMessages(chat["id"]), show)
 
 	# Managing chats and groups -------------------------------------------------------------------------
 

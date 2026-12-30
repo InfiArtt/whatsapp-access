@@ -991,8 +991,13 @@
 		};
 	}
 
+	// WhatsApp keeps a scheduled message among the chat's own until its time, marked so its page leaves it out.
+	function isWaitingScheduled(m) {
+		return !!m.isScheduledMsg && m.viewMode === req("WAWebViewMode.flow").ViewModeType.SCHEDULED_MESSAGE;
+	}
+
 	function isRegularMessage(m) {
-		return !HIDDEN_TYPES.has(m.type) && !m.isNotification && !isAiPlaceholder(m);
+		return !HIDDEN_TYPES.has(m.type) && !m.isNotification && !isAiPlaceholder(m) && !isWaitingScheduled(m);
 	}
 
 	function isVisibleMessage(m, chat) {
@@ -1262,6 +1267,119 @@
 		await sendIn(getChat(chatId), (chat) =>
 			req("WAWebSendTextMsgChatAction").sendTextMsgToChat(chat, mentionInto(options, chat, text, mentions), options)
 		);
+		return true;
+	}
+
+	// Scheduled messages ---------------------------------------------------------------------------------
+
+	// Whether WhatsApp lets the user schedule in this chat, which it turns on for one account after another,
+	// and how many seconds ahead a message may go.
+	async function scheduleState(chatId) {
+		const chat = getChat(chatId);
+		let props;
+		try {
+			props = req("WAWebABProps");
+			if (!props.getABPropConfigValue("scheduled_messages_sender_enabled")) {
+				return { on: false };
+			}
+		} catch (e) {
+			// A WhatsApp without scheduled messages.
+			return { on: false };
+		}
+		const available = req("WAWebIsScheduledMessagesAvailableForChat");
+		return {
+			on: true,
+			here: !!available.isScheduledMessagesAvailableForChat(chat),
+			media: !!available.isScheduledMediaAvailableForChat(chat),
+			soonest: Number(props.getABPropConfigValue("scheduled_messages_window_duration_min_seconds")) || 600,
+			latest: Number(props.getABPropConfigValue("scheduled_messages_window_duration_max_seconds")) || 1209600,
+		};
+	}
+
+	// Asked before sending: where WhatsApp refuses, it only opens a dialog in its own page, which nobody sees.
+	async function checkSchedule(chat, at, isMedia) {
+		const state = await scheduleState(String(chat.id));
+		if (!state.on) {
+			throw new Error("scheduleOff");
+		}
+		if (!state.here || (isMedia && !state.media)) {
+			throw new Error("scheduleNotHere");
+		}
+		const ahead = at - Date.now() / 1000;
+		if (!(ahead >= state.soonest && ahead <= state.latest)) {
+			throw new Error("scheduleTime");
+		}
+		const jid = req("WAWebWidToJid").widToChatJid(chat.id);
+		if (await req("WAWebScheduledMsgStore").isChatAtScheduleLimit(jid)) {
+			throw new Error("scheduleLimit");
+		}
+	}
+
+	async function scheduleText(chatId, text, at, quotedId, mentions) {
+		if (typeof text !== "string" || !text.trim()) {
+			throw new Error("emptyMessage");
+		}
+		const options = quotedId ? { quotedMsg: getMsg(quotedId) } : {};
+		if ((mentions || []).some((mention) => mention.id === EVERYONE_ID)) {
+			options.maybeNonJidMentioned = true;
+		}
+		await sendIn(getChat(chatId), async (chat) => {
+			await checkSchedule(chat, at, false);
+			const isScheduled = await req("WAWebSendScheduledMsgAction").sendScheduledTextMsgToChat({
+				chat: chat,
+				text: mentionInto(options, chat, text, mentions),
+				scheduledTimestampS: at,
+				options: options,
+			});
+			if (!isScheduled) {
+				// It says no more than that, and may have kept the message in its list.
+				throw new Error("scheduleFailed");
+			}
+		});
+		return true;
+	}
+
+	// What sendToChat needs besides a photo's or video's own options for it to wait until its time.
+	function scheduleOptions(at) {
+		return {
+			isScheduledMsg: true,
+			scheduledTimestampS: at,
+			viewMode: req("WAWebViewMode.flow").ViewModeType.SCHEDULED_MESSAGE,
+		};
+	}
+
+	async function scheduledMessages(chatId) {
+		const chat = getChat(chatId);
+		let store;
+		try {
+			store = req("WAWebScheduledMsgStore");
+		} catch (e) {
+			return [];
+		}
+		const jid = req("WAWebWidToJid").widToChatJid(chat.id);
+		const waiting = await store.getScheduledMessagesForChat(jid);
+		const known = new Map((await store.getScheduledMsgDataForChat(jid)).map((s) => [s.msgId, s.msgData]));
+		return waiting.map((s) => {
+			// One this computer cannot read can still be cancelled.
+			const data = known.get(s.msgId) || {};
+			let text = String((data.type === "chat" ? data.body : data.caption) || "");
+			for (const wid of data.mentionedJidList || []) {
+				text = text.split("@" + wid.user).join("@" + contactName(wid));
+			}
+			return {
+				id: s.msgId,
+				at: s.scheduledTimestampS,
+				failed: s.status === "FAILED",
+				type: data.type || "",
+				text: text,
+			};
+		});
+	}
+
+	async function cancelScheduled(chatId, messageId) {
+		const chat = getChat(chatId);
+		const jid = req("WAWebWidToJid").widToChatJid(chat.id);
+		await req("WAWebUnscheduleMsgAction").unscheduleMsgAction(jid, messageId);
 		return true;
 	}
 
@@ -3966,8 +4084,9 @@
 		} catch (e) {}
 	}
 
-	// kind is photo, video, audio or document, as the add-on decided from the file's name.
-	async function sendFile(chatId, uploadId, name, mime, kind, caption, quotedId, mentions) {
+	// kind is photo, video, audio or document, as the add-on decided from the file's name. With at, a time in
+	// seconds, a photo or video is scheduled for then.
+	async function sendFile(chatId, uploadId, name, mime, kind, caption, quotedId, mentions, at) {
 		const parts = uploads.get(uploadId);
 		uploads.delete(uploadId);
 		bufferStarted.delete(uploadId);
@@ -3977,12 +4096,22 @@
 		const asked = chatOrStatus(chatId);
 		const options = quotedId ? { quotedMsg: getMsg(quotedId) } : {};
 		const file = new File(parts, name, { type: mime || "application/octet-stream" });
-		const { prep, size } = await (kind === "audio" ? prepareSound(file) : prepareFile(file, kind));
+		const { prep, size, media } = await (kind === "audio" ? prepareSound(file) : prepareFile(file, kind));
+		if (at) {
+			if (!["image", "video"].includes(media && media.type)) {
+				throw new Error("notAccepted:schedule " + (media && media.type));
+			}
+			options.type = media.type;
+			Object.assign(options, scheduleOptions(at));
+		}
 		watchUploads();
 		transfers.set(uploadId, { done: 0, total: size });
 		sendingFiles.add(uploadId);
 		try {
-			await sendIn(asked, (chat) => {
+			await sendIn(asked, async (chat) => {
+				if (at) {
+					await checkSchedule(chat, at, true);
+				}
 				if (caption && kind !== "audio") {
 					options.caption = mentionInto(options, chat, caption, mentions);
 				}
@@ -5898,6 +6027,13 @@
 			}
 			emitMessage(m, chat);
 		});
+		// One the user scheduled was among the messages already, and shows once its time has come.
+		on(C.Msg, "change:viewMode", (m) => {
+			const chat = m.isScheduledMsg && m.id && m.id.remote && C.Chat.get(m.id.remote);
+			if (chat && isListedChat(chat) && isVisibleMessage(m, chat)) {
+				emitMessage(m, chat);
+			}
+		});
 	}
 
 	function emitMessage(m, chat) {
@@ -6287,6 +6423,10 @@
 		eventInfo: eventInfo,
 		respondToEvent: respondToEvent,
 		createEvent: createEvent,
+		scheduleState: scheduleState,
+		scheduleText: scheduleText,
+		scheduledMessages: scheduledMessages,
+		cancelScheduled: cancelScheduled,
 		postTextStatus: postTextStatus,
 		myStatuses: myStatuses,
 		deleteMyStatus: deleteMyStatus,
