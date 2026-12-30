@@ -3319,3 +3319,39 @@ msgstr "{addon} belum terpasang"
 #. {time} is when it was pasted, such as 14.05.03.
 msgid "Pasted picture {time}"
 msgstr "Gambar tempelan {time}"
+
+#. Translators: Said while a file is sent, at 25, 50 and 75 percent.
+msgid "Sending {name}, {percent} percent"
+msgstr "Mengirim {name}, {percent} persen"
+
+#. Translators: Said while a file is downloaded, at 25, 50 and 75 percent.
+msgid "Downloading {name}, {percent} percent"
+msgstr "Mengunduh {name}, {percent} persen"
+
+#. Translators: How far a file being sent is, said when the user asks. {size} is such as 12 MB.
+msgid "Sending {name}, {percent} percent of {size}"
+msgstr "Mengirim {name}, {percent} persen dari {size}"
+
+#. Translators: How far a download is, said when the user asks. {size} is such as 12 MB.
+msgid "Downloading {name}, {percent} percent of {size}"
+msgstr "Mengunduh {name}, {percent} persen dari {size}"
+
+#. Translators: Said when the user asks about a file being sent whose progress is not known yet.
+msgid "Sending {name}, {seconds} seconds so far"
+msgstr "Mengirim {name}, sudah {seconds} detik"
+
+#. Translators: Said when the user asks about a download whose progress is not known yet.
+msgid "Downloading {name}, {seconds} seconds so far"
+msgstr "Mengunduh {name}, sudah {seconds} detik"
+
+#. Translators: Stands for the name of a photo or other file that has none, when saying its progress.
+msgid "file"
+msgstr "file"
+
+#. Translators: Said when the user asks how far downloads and uploads are, and there are none.
+msgid "No downloads or uploads in progress"
+msgstr "Tidak ada unduhan atau kiriman yang sedang berjalan"
+
+#. Translators: In the keyboard shortcuts list.
+msgid "How far downloads and uploads are"
+msgstr "Sudah sampai mana unduhan dan kiriman file"

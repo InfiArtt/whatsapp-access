@@ -203,7 +203,7 @@ dinyalakan di sana untuk mikrofon dua kanal, tetapi WhatsApp di iPhone tidak mem
 | Alt+Y | Memberi reaksi emoji. |
 | Alt+R | Membalasnya. |
 | Alt+F | Meneruskannya ke satu chat atau lebih, sama seperti **Teruskan** di menunya (tombol Applications). Pesan Anda maupun pesan orang lain, apa pun yang boleh diteruskan menurut WhatsApp: tidak untuk panggilan, pemberitahuan, atau pesan yang dihapus. |
-| Alt+D | Menyimpan filenya ke folder pilihan Anda. |
+| Alt+D | Menyimpan filenya ke folder pilihan Anda. File yang butuh waktu memberi tahu sudah sampai mana di 25, 50, dan 75 persen, begitu juga file yang Anda kirim; **Ctrl+J** di mana saja di jendela langsung menyebutkannya. |
 | Alt+L | Membuka tautan di dalamnya, di browser biasa Anda. Di pesan bertautan, Tab dari daftar pesan juga menuju tombol untuk setiap tautan. Link WhatsApp dibuka di sini: link undangan grup menanyakan apakah Anda ingin bergabung, link channel apakah Anda ingin mengikutinya, dan link wa.me membuka chat itu. |
 | Alt+I | Untuk pesan Anda: siapa yang menerima, membaca, dan memutarnya, dan kapan. |
 | Alt+P | Meta AI mendeskripsikan foto, lalu deskripsinya dibacakan. Foto dikirim ke chat Anda dengan Meta AI beserta pertanyaannya, seperti yang bisa Anda lakukan di WhatsApp, dan tetap tersimpan di sana bersama jawabannya. Pertanyaannya ada di pengaturan add-on, dan Anda bisa menulis pertanyaan sendiri. |

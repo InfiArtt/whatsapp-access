@@ -757,3 +757,55 @@ def test_a_video_takes_the_place_of_the_one_before_and_is_not_closed_by_it():
     assert session.closePreview(second["generation"]) is True
     assert closed == ["V1", "V2"]
     session.close()
+
+
+def test_a_download_tells_its_progress(tmp_path, monkeypatch):
+    monkeypatch.setattr(whatsApp, "PROGRESS_SECONDS", 0.01)
+    told = threading.Event()
+    seen = []
+    browser = downloading("video.mp4")
+    session = session_for(browser)
+    bridge = session._bridge
+
+    def slowBridge(function, *args, **kwargs):
+        if function == "downloadStart":
+            assert told.wait(5)
+        return bridge(function, *args, **kwargs)
+
+    def evaluate(expression, *args):
+        if "transferProgress" in expression:
+            assert expression == 'window.__waAccess.transferProgress("M1")'
+            return {"done": 30, "total": 120}
+        return original(expression, *args)
+
+    def progress(done, total):
+        seen.append((done, total))
+        told.set()
+
+    original = session._evaluate
+    monkeypatch.setattr(session, "_bridge", slowBridge)
+    monkeypatch.setattr(session, "_evaluate", evaluate)
+    path = session.download("M1", folder=str(tmp_path), onProgress=progress)
+    assert (tmp_path / "video.mp4").read_bytes() == b"hello"
+    assert path and seen[0] == (30, 120)
+
+
+def test_failing_to_ask_for_progress_does_not_stop_a_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(whatsApp, "PROGRESS_SECONDS", 0.01)
+    session = session_for(page({"window.__waAccess.install()": True, **LINKED}))
+    asked = threading.Event()
+
+    def evaluate(expression, *args):
+        if "transferProgress" in expression:
+            asked.set()
+            raise whatsApp.WhatsAppError("failed")
+
+    def bridge(function, *args, **kwargs):
+        if function == "sendFile":
+            assert asked.wait(5)
+
+    monkeypatch.setattr(session, "_evaluate", evaluate)
+    monkeypatch.setattr(session, "_bridge", bridge)
+    file = tmp_path / "a.pdf"
+    file.write_bytes(b"x")
+    session.sendFile("1@c.us", str(file), "document", "application/pdf", onProgress=lambda done, total: None)

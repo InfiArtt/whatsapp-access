@@ -1386,3 +1386,62 @@ def test_whatsapp_stays_available_while_the_user_is_at_the_window():
         check=True,
     )
     assert json.loads(result.stdout) == [True, True, 1, False, False]
+
+
+UPLOADS_HELPER = r"""
+const fs = require("fs");
+const source = fs.readFileSync(process.argv[1], "utf8").replace(/\r\n/g, "\n");
+const start = source.indexOf("\t// How far files are, for the add-on");
+const end = source.indexOf("\t// kind is photo, video, audio or document", start);
+globalThis.window = globalThis;
+const heard = [];
+const modules = {
+    WAWebHttpExtendedFetch: { extendedFetch: (url, options) => { options.onProgress({ loaded: 40 }); return url; } },
+    WAWebMainThreadUploadManagerHandler: {
+        registerUploadCallbacks: (id, callbacks) => { callbacks.handleUploadProgress(70); callbacks.other(); return id; },
+    },
+};
+const [mode] = JSON.parse(process.argv[2]);
+const req = (name) => {
+    if (mode === "changed") throw new Error("gone");
+    return modules[name];
+};
+const [watch, progress, transfers, sending] = new Function(
+    "req", source.slice(start, end) + "; return [watchUploads, transferProgress, transfers, sendingFiles];")(req);
+watch();
+watch();
+transfers.set("U1", { done: 0, total: 100 });
+sending.add("U1");
+if (mode === "two") sending.add("U2");
+const out = { values: [], progress: [] };
+const post = { method: "post", onProgress: (event) => heard.push(event.loaded) };
+out.values.push(modules.WAWebHttpExtendedFetch.extendedFetch("url", post));
+out.progress.push(progress("U1").done);
+out.values.push(modules.WAWebMainThreadUploadManagerHandler.registerUploadCallbacks("id", {
+    handleUploadProgress: (bytes) => heard.push(bytes), other: () => heard.push("other") }));
+out.progress.push(progress("U1").done);
+out.none = progress("other");
+out.heard = heard;
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+@pytest.mark.parametrize(
+    ("mode", "progress"),
+    # Two files at once: nobody says whose bytes they are. Changed: WhatsApp no longer has these functions.
+    [("one", [40, 70]), ("two", [0, 0]), ("changed", [0, 0])],
+)
+def test_uploads_are_listened_to_without_changing_them(mode, progress):
+    result = subprocess.run(
+        [NODE, "-e", UPLOADS_HELPER, str(PACKAGE_DIR / "pageBridge.js"), json.dumps([mode])],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    assert json.loads(result.stdout) == {
+        "values": ["url", "id"],
+        "progress": progress,
+        "none": None,
+        "heard": [40, 70, "other"],
+    }
